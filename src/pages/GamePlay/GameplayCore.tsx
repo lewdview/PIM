@@ -1552,6 +1552,7 @@ export default function Game() {
   const noteWindowStartRef = useRef(0);
   const unresolvedNotesCountRef = useRef(0);
   const lastNoteTimeRef = useRef(0);
+  const tailSilentSinceRef = useRef<number | null>(null);
   const progressPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const countdownTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollGamepadRef = useRef<((t: number) => void) | null>(null);
@@ -7441,13 +7442,48 @@ export default function Game() {
     // timer calls finishGame independently if the player doesn't act.
     if (phaseRef.current === "playing" && !isRewinding) {
       const audio = audioRef.current;
+      // PERF: O(1) end check using pre-computed counter instead of O(N) .every()
+      const allDone = unresolvedNotesCountRef.current <= 0;
+
       // Only treat audio as "ended" if it naturally finished (not paused for rewind)
       const audioEnded = audio ? audio.ended : false;
 
-      // End the level when the audio ends, not at the last note: charts whose
-      // final note lands well before the song ends (e.g. Day 335 "Beauty")
-      // must play the tail through instead of cutting the song off.
-      if (audioEnded || t >= song.duration) {
+      // Tail rule: once the notes are done, keep playing while the audio is
+      // still audibly going — a chart whose final note lands well before the
+      // song ends (e.g. Day 335 "Beauty"'s final chorus) must play its tail
+      // through — but finish promptly when the tail is just blank air. The
+      // gameplay analyser (wired for the visualizer) reads the live signal;
+      // silence must hold for 1.5s so a brief dramatic pause doesn't cut a
+      // real tail short. With no analyser (CORS fallback path) we keep the
+      // old early finish.
+      if (tailSilentSinceRef.current !== null && t < tailSilentSinceRef.current) {
+        tailSilentSinceRef.current = null; // time went backwards (rewind)
+      }
+      const pastLastNote = allDone && t > lastNoteTimeRef.current + 1.2;
+      let tailDone = false;
+      if (pastLastNote) {
+        const analyser = gameplayAnalyserRef.current;
+        const data = gameplayAnalyserDataRef.current;
+        if (!analyser || !data) {
+          tailDone = true;
+        } else {
+          analyser.getByteFrequencyData(data);
+          let audible = false;
+          for (let i = 0; i < data.length; i++) {
+            if (data[i] > 8) { audible = true; break; }
+          }
+          if (audible) {
+            tailSilentSinceRef.current = null;
+          } else {
+            if (tailSilentSinceRef.current === null) tailSilentSinceRef.current = t;
+            if (t - tailSilentSinceRef.current >= 1.5) tailDone = true;
+          }
+        }
+      } else {
+        tailSilentSinceRef.current = null;
+      }
+
+      if (tailDone || audioEnded || t >= song.duration) {
         finishGame();
         return;
       }
