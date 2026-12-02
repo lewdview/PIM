@@ -7441,13 +7441,13 @@ export default function Game() {
     // timer calls finishGame independently if the player doesn't act.
     if (phaseRef.current === "playing" && !isRewinding) {
       const audio = audioRef.current;
-      // PERF: O(1) end check using pre-computed counter instead of O(N) .every()
-      const allDone = unresolvedNotesCountRef.current <= 0;
-
       // Only treat audio as "ended" if it naturally finished (not paused for rewind)
       const audioEnded = audio ? audio.ended : false;
 
-      if ((allDone && t > lastNoteTimeRef.current + 1.2) || audioEnded || t >= song.duration) {
+      // End the level when the audio ends, not at the last note: charts whose
+      // final note lands well before the song ends (e.g. Day 335 "Beauty")
+      // must play the tail through instead of cutting the song off.
+      if (audioEnded || t >= song.duration) {
         finishGame();
         return;
       }
