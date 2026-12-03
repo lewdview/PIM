@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronRight, FastForward, Package, X } from 'lucide-react';
 import FoilPackFace from '@/components/foil/FoilPackFace';
 import { FOIL_BODY_CLIP, FOIL_CONFETTI, FOIL_STRIP_CLIP } from '@/components/foil/foilTear';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta } from '@/game/campaign';
 import { PLAYGAMA_MONTH } from '@/platform/playgama/month';
 import type { GameSong } from '@/game/api';
 import { audioManager } from '@/game/audio';
@@ -36,7 +36,7 @@ const reducedMotion = () => {
 
 type Phase = 'sealed' | 'tear' | 'flip' | 'summary';
 
-const chapter = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+const chapter = chapterMeta(PLAYGAMA_MONTH);
 const TEAR_MS = 420;
 
 export default function PackReveal({ songs, regularCount, onClose, primary, onAlbum, from }: {

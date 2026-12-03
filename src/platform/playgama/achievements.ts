@@ -8,7 +8,7 @@
 import type { GameSong } from '@/game/api';
 import { getHighScore, getMedalForSong } from '@/game/progress';
 import { hasClearedSong, type ChapterProgress } from '@/game/chapterStory';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta } from '@/game/campaign';
 import { ACHIEVEMENTS, type AchievementDef } from './achievementList';
 import { unlockPortalAchievement } from './bridge';
 import { PLAYGAMA_MONTH } from './month';
@@ -46,7 +46,7 @@ function readSent(): string[] {
 }
 
 export function achievementStates(songs: GameSong[], p: ChapterProgress): AchievementState[] {
-  const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+  const meta = chapterMeta(PLAYGAMA_MONTH);
   const medals = songs.map((s) => getMedalForSong(s.id));
   const deluxeMedals = songs.map((s) => getMedalForSong(deluxeId(s.id)));
   const plats = medals.filter((m) => m === 'PLATINUM').length;

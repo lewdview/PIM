@@ -27,6 +27,23 @@ export const CHAPTERS: ChapterMeta[] = [
   { month: 12, name: t('DECEMBER'),  sub: t('TRANSMISSION END'),  diff: 'BRUTAL', dc: '#FF003C', platNeeded: 7, mapX: 26, mapY: 68, mood: 'dark'  },
 ];
 
+/** The greatest hits build (--month=13): one track from each week of the year, not a month. */
+export const GREATEST_HITS_MONTH = 13;
+export const GREATEST_HITS_META: ChapterMeta = {
+  month: GREATEST_HITS_MONTH, name: t('GREATEST HITS'), sub: t('ONE SONG A WEEK'), diff: 'MEDIUM', dc: '#FFD60A', platNeeded: 7, mapX: 50, mapY: 50, mood: 'dark',
+};
+
+/** A chapter's meta by month number, including the greatest hits; January for anything unknown. */
+export function chapterMeta(month: number): ChapterMeta {
+  if (month === GREATEST_HITS_MONTH) return GREATEST_HITS_META;
+  return CHAPTERS.find((c) => c.month === month) ?? CHAPTERS[0];
+}
+
+/** "Chapter 03", or "Greatest hits" for the greatest hits build. */
+export function chapterLabel(month: number): string {
+  return month === GREATEST_HITS_MONTH ? t('Greatest hits') : t('Chapter {n}', { n: String(month).padStart(2, '0') });
+}
+
 /**
  * Calculates the imposed difficulty level for a campaign stage.
  * Rules:
@@ -39,7 +56,8 @@ export function calculateCampaignDifficulty(monthNum: number, stageIndex: number
 
   // Base starting level ramps from 1 (January) to 7 (December)
   // This satisfies "overall easy - brutal by december"
-  const baseLevel = 1 + Math.floor((monthNum - 1) * (6 / 11));
+  // The greatest hits spans the whole year in one run, so it starts at January's level.
+  const baseLevel = monthNum === GREATEST_HITS_MONTH ? 1 : 1 + Math.floor((monthNum - 1) * (6 / 11));
   
   // Ramp from baseLevel up to 9 for regular tracks
   const targetLevel = 9;

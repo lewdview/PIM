@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { ExternalLink, Gift, Heart, MessageCircle, Share2, Star, Users, X } from 'lucide-react';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta, GREATEST_HITS_MONTH } from '@/game/campaign';
 import { PLAYGAMA_MONTH, canBuyBundle, ownsBonusBundle } from '@/platform/playgama/month';
 import { externalLinksAllowed, runSocialAction, socialActions, type SocialAction } from '@/platform/playgama/bridge';
 import '@/styles/monthPanels.css';
@@ -24,7 +24,7 @@ const SOCIAL: Record<SocialAction, { label: string; icon: typeof Star }> = {
 };
 
 export default function MonthAbout({ onClose, onBuyBundle }: { onClose: () => void; onBuyBundle?: () => void }) {
-  const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+  const meta = chapterMeta(PLAYGAMA_MONTH);
   const [actions, setActions] = useState<SocialAction[]>([]);
   useEffect(() => setActions(socialActions()), []);
   const links = externalLinksAllowed();
@@ -52,7 +52,9 @@ export default function MonthAbout({ onClose, onBuyBundle }: { onClose: () => vo
             <h3>{t('The game')}</h3>
             <p>
               {t('PIM (Poetry in Motion) turns those songs into a rhythm game. Your timing shapes the mix: hit cleanly and the song stays pristine, miss and it starts to break up.')}
-              {' '}{t('This is')} <b>{meta.name}</b>{t(', chapter {n} of twelve, one for each month of the year.', { n: PLAYGAMA_MONTH })}
+              {' '}{meta.month === GREATEST_HITS_MONTH
+                ? <>{t('This is the')} <b>{t('greatest hits')}</b>{t(': one song th3scr1b3 picked from each week of the year. Each one opens on the day it first came out.')}</>
+                : <>{t('This is')} <b>{meta.name}</b>{t(', chapter {n} of twelve, one for each month of the year.', { n: PLAYGAMA_MONTH })}</>}
             </p>
           </section>
           <section className="ma-help">

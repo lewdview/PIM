@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocation, useParams, useSearch } from 'wouter';
 import { loadCatalog, type GameSong } from '@/game/api';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta, chapterLabel } from '@/game/campaign';
 import { getMonthStory, MOOD_LABEL, songsForMonth, splitChapter, type MonthStory, type StoryBeat } from '@/game/chapterStory';
 import { PLAYGAMA_MONTH } from '@/platform/playgama/month';
 import { markStorySeen, type StorySceneId } from '@/platform/playgama/storyScenes';
@@ -18,8 +18,7 @@ import '@/styles/monthEnding.css';
 import { t } from '@/i18n';
 
 const HOME = `/chapter/${PLAYGAMA_MONTH}`;
-const pad = (n: number) => String(n).padStart(2, '0');
-const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+const meta = chapterMeta(PLAYGAMA_MONTH);
 
 export default function MonthStoryScene() {
   const { id = '' } = useParams<{ id: string }>();
@@ -68,11 +67,11 @@ function buildScenes(id: string, story: MonthStory, songs: GameSong[], toRun: bo
   const byDay = (day?: number) => (day ? songs.find((s) => s.day === day) : undefined);
   const chapterChip = (extra?: ReactNode) => (
     <div className="ca-hud me-hud">
-      <span className="ca-chip" data-tone="hot">{t('Chapter {n}', { n: pad(meta.month) })}</span>
+      <span className="ca-chip" data-tone="hot">{chapterLabel(meta.month)}</span>
       {extra}
     </div>
   );
-  const { regular, bonus } = splitChapter(songs);
+  const { regular, bonus } = splitChapter(songs, meta.month);
 
   if (id === 'prologue') {
     const p = story.prologue;

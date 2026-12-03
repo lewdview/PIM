@@ -13,3 +13,6 @@ export function monthMediaEntries(
   bombshellMap: Record<string, unknown>,
   withBombshell: boolean,
 ): MonthMediaEntry[];
+
+export const GREATEST_HITS: number;
+export const GREATEST_HITS_DAYS: number[];

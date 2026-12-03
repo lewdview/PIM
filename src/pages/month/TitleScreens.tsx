@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { loadCatalog, type GameSong } from '@/game/api';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta, chapterLabel } from '@/game/campaign';
 import { chapterProgress, hasClearedSong, songsForMonth, type ChapterProgress } from '@/game/chapterStory';
 import { Play, ListMusic, Settings } from 'lucide-react';
 import { hasFirstFinish } from '@/platform/playgama/runMode';
@@ -79,7 +79,7 @@ function useMonthCovers(): MonthState {
     loadCatalog().then((catalog) => {
       if (!alive) return;
       const songs = songsForMonth(catalog, PLAYGAMA_MONTH);
-      const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+      const meta = chapterMeta(PLAYGAMA_MONTH);
       setState({
         covers: songs.map((s) => s.coverArt).filter((c): c is string => !!c),
         count: songs.length,
@@ -110,7 +110,7 @@ function CoverWall({ covers, className }: { covers: string[]; className: string 
 export default function TitleScreens({ onStart, onSettings }: { onStart: (path: string | null) => void; onSettings: () => void }) {
   const [phase, setPhase] = useState<'intro' | 'start'>('intro');
   const { covers, count, songs, progress } = useMonthCovers();
-  const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+  const meta = chapterMeta(PLAYGAMA_MONTH);
   const style = { ['--ch' as string]: meta.dc };
 
   useEffect(() => {
@@ -136,7 +136,7 @@ function Intro({ style, covers, name, onSkip }: { style: CSSProperties; covers: 
       <img className="mt-intro-logo" src={LOGO} alt="PIM: Poetry in Motion" />
       <CoverWall covers={covers} className="mt-intro-wall" />
       <div className="mt-intro-month">
-        <small>{t('Chapter {n}', { n: String(PLAYGAMA_MONTH).padStart(2, '0') })}</small>
+        <small>{chapterLabel(PLAYGAMA_MONTH)}</small>
         <b>{name}</b>
       </div>
       <div className="mt-flash" />

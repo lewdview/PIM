@@ -13,6 +13,13 @@
  *
  *   npm run build:playgama -- --month=1 [--media-dir=PATH] [--no-bombshell] [--no-album] [--bonus-price=2] [--public-token=TOKEN]
  *   npm run build:playgama -- --month=all ...    (all twelve, or a list: --month=2,3)
+ *   npm run build:playgama -- --greatest-hits ...  (same as --month=13)
+ *
+ *   - the greatest hits ships th3scr1b3's 52 weekly picks (GREATEST_HITS_DAYS in
+ *     monthMedia.mjs) with no bonus songs; each track opens on its release day.
+ *     Its audio is 128 kbps so all 52 fit under 300 MB on every portal.
+ *   - --audio-kbps=N sets the bundled songs' MP3 bitrate (default 160, or 128 for
+ *     the greatest hits).
  *
  *   - ships only that month's charts and lyrics, and bundles its songs, covers
  *     and (unless --no-bombshell) one Bombshell artwork per track, re-encoded
@@ -57,6 +64,7 @@ const out = path.join(root, 'dist-playgama');
 const MONTH_NAMES = [
   'january', 'february', 'march', 'april', 'may', 'june',
   'july', 'august', 'september', 'october', 'november', 'december',
+  'greatest-hits',
 ];
 
 const args = Object.fromEntries(
@@ -67,7 +75,7 @@ const args = Object.fromEntries(
 );
 // --month=all (or a list such as --month=1,2,3) builds one zip per month in turn.
 if (typeof args.month === 'string' && (args.month === 'all' || args.month.includes(','))) {
-  const months = args.month === 'all' ? MONTH_NAMES.map((_, i) => i + 1) : args.month.split(',').map(Number);
+  const months = args.month === 'all' ? MONTH_NAMES.slice(0, 12).map((_, i) => i + 1) : args.month.split(',').map(Number);
   const rest = process.argv.slice(2).filter((a) => !a.startsWith('--month'));
   for (const m of months) {
     console.log(`\n[build-playgama] ==== ${MONTH_NAMES[m - 1] ?? m} ====`);
@@ -81,9 +89,9 @@ if (!PORTALS.includes(portal)) {
   console.error(`[build-playgama] --portal must be one of ${PORTALS.join(', ')}.`);
   process.exit(1);
 }
-const month = args.month ? Number(args.month) : 0;
-if (args.month && !(Number.isInteger(month) && month >= 1 && month <= 12)) {
-  console.error('[build-playgama] --month must be 1-12.');
+const month = args['greatest-hits'] ? 13 : args.month ? Number(args.month) : 0;
+if (args.month && !(Number.isInteger(month) && month >= 1 && month <= 13)) {
+  console.error('[build-playgama] --month must be 1-12, or 13 for the greatest hits.');
   process.exit(1);
 }
 const withBombshell = month > 0 && !args['no-bombshell'];
@@ -93,6 +101,11 @@ const mediaDir = typeof args['media-dir'] === 'string' ? path.resolve(args['medi
 const placeholderMedia = !!args['placeholder-media'];
 const bombshellDir = typeof args['bombshell-dir'] === 'string' ? path.resolve(args['bombshell-dir']) : null;
 const cacheDir = typeof args['cache-dir'] === 'string' ? path.resolve(args['cache-dir']) : null;
+const audioKbps = Number(args['audio-kbps']) || (month === 13 ? 128 : 160);
+if (!(audioKbps >= 64 && audioKbps <= 320)) {
+  console.error('[build-playgama] --audio-kbps must be 64-320.');
+  process.exit(1);
+}
 const STORAGE_BASE = (process.env.VITE_STORAGE_BASE_URL || 'https://files.th3scr1b3.art').replace(/\/?$/, '/');
 
 const zipPath = path.join(root, month ? `pim-${portal}-${MONTH_NAMES[month - 1]}.zip` : `pim-${portal}.zip`);
@@ -154,7 +167,7 @@ const buildVersion = (() => {
   const git = (...a) => { try { return execFileSync('git', a, { cwd: root }).toString().trim(); } catch { return ''; } };
   const sha = git('rev-parse', '--short=7', 'HEAD') || 'nogit';
   const dirty = git('status', '--porcelain', '--untracked-files=no') ? '-dirty' : '';
-  return `${month ? `m${p2(month)}` : 'all'}-${stamp}-${sha}${dirty}${month && !withAlbum ? '-noalbum' : ''}${portal === 'playgama' ? '' : `-${portal}`}`;
+  return `${month === 13 ? 'gh' : month ? `m${p2(month)}` : 'all'}-${stamp}-${sha}${dirty}${month && !withAlbum ? '-noalbum' : ''}${portal === 'playgama' ? '' : `-${portal}`}`;
 })();
 
 console.log(`[build-playgama] vite build (portal ${portal}${month ? `, month ${month}` : ''}, version ${buildVersion})`);
@@ -379,7 +392,7 @@ async function buildMonth() {
   const entries = monthMediaEntries(month, dayFileMap, bombshellMap, withBombshell);
   const tmp = fs.mkdtempSync(path.join(out, '.media-src-'));
   const missing = [];
-  console.log(`[build-playgama] bundling ${entries.length} media files for ${MONTH_NAMES[month - 1]} (${days.size} tracks)` +
+  console.log(`[build-playgama] bundling ${entries.length} media files for ${MONTH_NAMES[month - 1]} (${days.size} tracks, audio ${audioKbps} kbps)` +
     (placeholderMedia ? ' as PLACEHOLDERS' : mediaDir ? ` from ${mediaDir}` : ` from ${STORAGE_BASE}`));
   for (const entry of entries) {
     const dest = path.join(out, entry.local);
@@ -395,7 +408,7 @@ async function buildMonth() {
       continue;
     }
     if (entry.kind === 'audio') {
-      run('ffmpeg', ['-loglevel', 'error', '-y', '-i', src, '-vn', '-codec:a', 'libmp3lame', '-b:a', '160k', dest]);
+      run('ffmpeg', ['-loglevel', 'error', '-y', '-i', src, '-vn', '-codec:a', 'libmp3lame', '-b:a', `${audioKbps}k`, dest]);
     } else {
       run('ffmpeg', ['-loglevel', 'error', '-y', '-i', src, '-vf', "scale='min(1280,iw)':-2", '-q:v', '3', dest]);
     }

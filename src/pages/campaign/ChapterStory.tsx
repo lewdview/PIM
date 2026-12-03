@@ -16,7 +16,7 @@ import { Link, useLocation, useParams } from 'wouter';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Lock, Pause, Play, Film, CheckCircle2, Gift, Sparkles, Trophy, X, Settings, Info, Flag, Headphones, BookOpen, Share2, Cpu, Layers, Footprints } from 'lucide-react';
 import { loadCatalog, isSongTimeLocked, getModifierForSong, type GameSong } from '@/game/api';
 import { getMedalForSong, getHighScore } from '@/game/progress';
-import { CHAPTERS, calculateCampaignDifficulty, levelToTier } from '@/game/campaign';
+import { CHAPTERS, calculateCampaignDifficulty, chapterLabel, chapterMeta, levelToTier, GREATEST_HITS_MONTH } from '@/game/campaign';
 import { audioManager } from '@/game/audio';
 import { useVaultStore, ownsCardForDay } from '@/store/useVaultStore';
 import { purchasePack } from '@/services/vaultService';
@@ -86,6 +86,8 @@ function gridCols(): number {
 interface WeekPage {
   label: string;
   /** Index range into the chapter's songs (regular, then bonus). */
+  /** Short tab text: W1, W2… (or the first week number in the greatest hits). */
+  tab: string;
   start: number;
   end: number;
   bonus?: boolean;
@@ -93,13 +95,19 @@ interface WeekPage {
 
 const WEEK_LEN = 7;
 
-/** Weeks of seven tracks (the last one shorter), then one page for the bonus songs. */
-function weekPages(regular: GameSong[], bonus: GameSong[]): WeekPage[] {
+/**
+ * Weeks of seven tracks (the last one shorter), then one page for the bonus songs.
+ * In the greatest hits each track is already a week, so a page holds weeks 1 to 7, 8 to 14…
+ */
+function weekPages(regular: GameSong[], bonus: GameSong[], greatestHits = false): WeekPage[] {
   const pages: WeekPage[] = [];
   for (let start = 0; start < regular.length; start += WEEK_LEN) {
-    pages.push({ label: t('Week {n}', { n: pages.length + 1 }), start, end: Math.min(regular.length, start + WEEK_LEN) });
+    const end = Math.min(regular.length, start + WEEK_LEN);
+    pages.push(greatestHits
+      ? { label: t('Weeks {from} to {to}', { from: start + 1, to: end }), tab: String(start + 1), start, end }
+      : { label: t('Week {n}', { n: pages.length + 1 }), tab: t('W{n}', { n: pages.length + 1 }), start, end });
   }
-  if (bonus.length) pages.push({ label: t('Bonus'), start: regular.length, end: regular.length + bonus.length, bonus: true });
+  if (bonus.length) pages.push({ label: t('Bonus'), tab: '★', start: regular.length, end: regular.length + bonus.length, bonus: true });
   return pages;
 }
 
@@ -118,7 +126,7 @@ export default function ChapterStory() {
   const { month } = useParams<{ month: string }>();
   const [, setLocation] = useLocation();
   const monthNum = MONTH_BUILD ? PLAYGAMA_MONTH : Math.min(12, Math.max(1, parseInt(month ?? '1', 10) || 1));
-  const meta = CHAPTERS.find((c) => c.month === monthNum) ?? CHAPTERS[0];
+  const meta = chapterMeta(monthNum);
   const prev = CHAPTERS.find((c) => c.month === monthNum - 1);
   const next = CHAPTERS.find((c) => c.month === monthNum + 1);
   const story = getMonthStory(monthNum);
@@ -247,8 +255,9 @@ export default function ChapterStory() {
     // unlockRev: re-evaluate after a purchase or rewarded ad.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [songs, progress, unlockRev]);
-  // Every song in a monthly build ships with it, so release dates don't apply.
-  const timeLockedSong = (s: GameSong) => !MONTH_BUILD && isSongTimeLocked(s);
+  // Every song in a monthly build ships with it, so release dates don't apply; the greatest
+  // hits keeps them, so its last weeks open on the day each song came out.
+  const timeLockedSong = (s: GameSong) => (!MONTH_BUILD || monthNum === GREATEST_HITS_MONTH) && isSongTimeLocked(s);
 
   // Acts: the story file's three acts over the regular tracks, then an epilogue of bonus stages.
   const groups = useMemo<ActGroup[]>(() => {
@@ -484,7 +493,7 @@ export default function ChapterStory() {
 
   // The monthly build shows one week of tracks at a time so the art can be big;
   // the bonus songs get a page of their own.
-  const weeks = useMemo<WeekPage[]>(() => (MONTH_BUILD && progress ? weekPages(progress.regular, progress.bonus) : []), [progress]);
+  const weeks = useMemo<WeekPage[]>(() => (MONTH_BUILD && progress ? weekPages(progress.regular, progress.bonus, monthNum === GREATEST_HITS_MONTH) : []), [progress, monthNum]);
   const weekIdx = Math.max(0, weeks.findIndex((w) => selectedIdx >= w.start && selectedIdx < w.end));
   const prevWeek = useRef(weekIdx);
   const [weekAnim, setWeekAnim] = useState<{ from: number; dir: 1 | -1 } | null>(null);
@@ -564,7 +573,7 @@ export default function ChapterStory() {
           <ArcadeBackdrop />
           <div className="mb-title">
             <div className="ca-hud">
-              <span className="ca-chip" data-tone="hot">{t('Chapter {n}', { n: pad(meta.month) })}</span>
+              <span className="ca-chip" data-tone="hot">{chapterLabel(meta.month)}</span>
               <span className="ca-chip">{meta.sub}</span>
             </div>
             <SlamTitle text={meta.name} className="ca-title--ch" delay={250} />
@@ -572,7 +581,7 @@ export default function ChapterStory() {
           <div className="mb-progress">
             <div className="cs-stats ca-stats">
               <span><b>{progress.cleared}/{progress.regular.length}</b> {t('cleared')}</span>
-              <span><b>✦ {progress.platinums}/{meta.platNeeded}</b> {t('platinum for bonus')}</span>
+              {progress.bonus.length > 0 && <span><b>✦ {progress.platinums}/{meta.platNeeded}</b> {t('platinum for bonus')}</span>}
               <span><b>{t(meta.diff.toLowerCase())}</b></span>
             </div>
             <div className="cs-bar" aria-label={t('{pct}% cleared', { pct })}><span style={{ width: `${pct}%` }} /></div>
@@ -640,7 +649,7 @@ export default function ChapterStory() {
                     <button key={w.label} type="button" role="tab" className="mb-week-tab" aria-selected={i === weekIdx}
                       data-bonus={w.bonus || undefined} data-done={done === w.end - w.start || undefined}
                       onClick={() => goWeek(i)}>
-                      <b>{w.bonus ? '★' : t('W{n}', { n: i + 1 })}</b>
+                      <b>{w.tab}</b>
                       <small>{done}/{w.end - w.start}</small>
                     </button>
                   );

@@ -8,7 +8,7 @@
  * with the rest of the progress. The previous good copy sits next to it.
  */
 import { cachedCatalog, type GameSong } from '@/game/api';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta } from '@/game/campaign';
 import { chapterProgress, isStageUnlocked, songsForMonth } from '@/game/chapterStory';
 import { isBonusSongBought, PLAYGAMA_MONTH } from './month';
 import { hasFirstFinish } from './runMode';
@@ -83,7 +83,7 @@ function rng(): number {
 export function chapterPool(songs?: GameSong[]): AlbumPool | null {
   const list = songs ?? (cachedCatalog() ? songsForMonth(cachedCatalog()!, PLAYGAMA_MONTH) : null);
   if (!list?.length) return null;
-  const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+  const meta = chapterMeta(PLAYGAMA_MONTH);
   const p = chapterProgress(list, meta);
   const n = p.regular.length;
   return {

@@ -13,11 +13,12 @@ const port = Number(process.env.PORT || 5173);
 const isPlaygama = process.env.VITE_PLATFORM === "playgama";
 // Monthly Playgama builds (`npm run build:playgama -- --month=1`): one chapter of the
 // campaign with its songs bundled. 0 means the full Playgama build.
-const playgamaMonth = isPlaygama ? Math.min(12, Math.max(0, Number(process.env.PIM_PLAYGAMA_MONTH) || 0)) : 0;
+// 13 is the greatest hits (one picked song per week of the year; see monthMedia.mjs).
+const playgamaMonth = isPlaygama ? Math.min(13, Math.max(0, Number(process.env.PIM_PLAYGAMA_MONTH) || 0)) : 0;
 const playgamaBombshell = playgamaMonth > 0 && process.env.PIM_PLAYGAMA_BOMBSHELL === "1";
 // Chapter card album. scripts/build-playgama.mjs turns it on unless the build passes --no-album.
 const playgamaAlbum = playgamaMonth > 0 && process.env.PIM_PLAYGAMA_ALBUM === "1";
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "GreatestHits"];
 // Must match the productId in the Playgama dashboard's in-app purchase catalog.
 const bonusProductId = `PIM_${MONTH_NAMES[Math.max(0, playgamaMonth - 1)]}_Bonus`;
 // Bridge prices Playgama products in Gam: 10 Gam = 1 USD.
@@ -135,7 +136,8 @@ function playgamaPackaging(): Plugin {
             advancedBanners: { menu: MENU_BANNERS },
           },
           // The month's five bonus songs, sold as one non-consumable bundle.
-          ...(playgamaMonth ? { payments: [{ id: bonusProductId, playgama: { amount: Math.round(bonusPriceUsd * 10) } }] } : {}),
+          // The greatest hits has no bonus songs, so it sells no bundle.
+          ...(playgamaMonth && playgamaMonth !== 13 ? { payments: [{ id: bonusProductId, playgama: { amount: Math.round(bonusPriceUsd * 10) } }] } : {}),
           ...(playgamaMonth ? { leaderboards: [{ id: leaderboardId, isMain: true }] } : {}),
           // Medals, platinums and endings (src/platform/playgama/achievements.ts).
           ...(playgamaMonth ? { achievements: ACHIEVEMENTS } : {}),

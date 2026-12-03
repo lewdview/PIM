@@ -49,7 +49,8 @@ export function isBonusSongBought(songId: string): boolean {
 }
 
 export const canUnlockWithAd = () => PLAYGAMA_MONTH > 0 && isRewardedSupported();
-export const canBuyBundle = () => PLAYGAMA_MONTH > 0 && isPaymentsSupported();
+// The greatest hits (13) has no bonus songs to sell.
+export const canBuyBundle = () => PLAYGAMA_MONTH > 0 && PLAYGAMA_MONTH !== 13 && isPaymentsSupported();
 
 export async function unlockSongWithAd(songId: string): Promise<boolean> {
   const granted = await showRewarded('bonus_song');

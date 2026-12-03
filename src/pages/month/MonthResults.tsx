@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useLocation, useParams } from 'wouter';
 import { ArrowLeft, Film, Gift, Lock, Package, Play, RotateCcw, Share2, Trophy } from 'lucide-react';
 import { getSongById, loadCatalog, type GameSong } from '@/game/api';
-import { CHAPTERS, levelToTier } from '@/game/campaign';
+import { levelToTier, chapterMeta } from '@/game/campaign';
 import { getHighScore } from '@/game/progress';
 import {
   chapterProgress, hasClearedSong, isStageUnlocked, songsForMonth, type ChapterProgress,
@@ -115,7 +115,7 @@ type NextStep =
   | { kind: 'chapter-complete' }
   | { kind: 'done' };
 
-const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+const meta = chapterMeta(PLAYGAMA_MONTH);
 
 export default function MonthResults() {
   const { songId = '' } = useParams<{ songId: string }>();

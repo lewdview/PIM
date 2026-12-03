@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useLocation, useParams } from 'wouter';
 import { Lock, MessageCircle } from 'lucide-react';
 import { loadCatalog, type GameSong } from '@/game/api';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta, chapterLabel } from '@/game/campaign';
 import { getMedalForSong } from '@/game/progress';
 import { chapterProgress, getMonthStory, songsForMonth, type ChapterProgress, type MonthStory } from '@/game/chapterStory';
 import { audioManager } from '@/game/audio';
@@ -29,8 +29,7 @@ const DISCORD_INVITE = 'https://discord.gg/x3wSdrpJeV';
 const MEDAL_COLOR: Record<string, string> = {
   PLATINUM: '#39FF14', GOLD: '#FFC21A', SILVER: '#C9D3E6', BRONZE: '#E08A45',
 };
-const pad = (n: number) => String(n).padStart(2, '0');
-const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+const meta = chapterMeta(PLAYGAMA_MONTH);
 
 export interface Scene {
   key: string;
@@ -167,7 +166,7 @@ function musicFor(ending: EndingId, { songs, progress, story }: Data): GameSong 
 
 function buildScenes(ending: EndingId, { songs, progress, story }: Data): Scene[] {
   const titleOf = (day?: number) => songs.find((s) => s.day === day)?.title;
-  const chapterChip = <div className="ca-hud me-hud"><span className="ca-chip" data-tone="hot">{t('Chapter {n}', { n: pad(meta.month) })}</span><span className="ca-chip">{meta.name}</span></div>;
+  const chapterChip = <div className="ca-hud me-hud"><span className="ca-chip" data-tone="hot">{chapterLabel(meta.month)}</span><span className="ca-chip">{meta.name}</span></div>;
   const intro: Scene = {
     key: 'intro',
     ms: 3800,
@@ -303,7 +302,7 @@ function buildScenes(ending: EndingId, { songs, progress, story }: Data): Scene[
         body: (
           <div className="me-credit-card">
             <p className="me-credit-head">PIM: Poetry in Motion</p>
-            <p>{t('Chapter {n}', { n: pad(meta.month) })} · {meta.name}</p>
+            <p>{chapterLabel(meta.month)} · {meta.name}</p>
             <p className="me-credit-gap">{t('Music by')}</p>
             <p className="me-credit-big">th3scr1b3</p>
             <p className="me-credit-big">{t('th3scr1b3 is Bryan Meason')}</p>
@@ -316,7 +315,7 @@ function buildScenes(ending: EndingId, { songs, progress, story }: Data): Scene[
         ms: 0,
         body: (
           <>
-            <SlamTitle text={t('Chapter {n} complete', { n: pad(meta.month) })} className="ca-title--ch me-word" />
+            <SlamTitle text={t('{label} complete', { label: chapterLabel(meta.month) })} className="ca-title--ch me-word" />
             <p className="me-line">{meta.month < 12 ? t('{n} to go.', { n: 12 - meta.month }) : t('The year is complete.')}</p>
             <p className="me-hint">{t('Listening mode unlocked: every song of {month} with its lyrics, on the chapter screen.', { month: meta.name.toLowerCase() })}</p>
             <p className="me-hint">{t('One more ending is hidden here: platinum every Deluxe chart.')}</p>

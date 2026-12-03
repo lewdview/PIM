@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useLocation } from 'wouter';
 import { ArrowLeft, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { loadCatalog, type GameSong } from '@/game/api';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta } from '@/game/campaign';
 import { getMedalForSong } from '@/game/progress';
 import { chapterProgress, getMonthStory, getTrackStory, songsForMonth } from '@/game/chapterStory';
 import { loadLyricsForDay, type TimedLine } from '@/pages/GamePlay/trackLyrics';
@@ -19,7 +19,7 @@ import '@/styles/monthListen.css';
 import { t } from '@/i18n';
 
 const HOME = `/chapter/${PLAYGAMA_MONTH}`;
-const meta = CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+const meta = chapterMeta(PLAYGAMA_MONTH);
 const pad = (n: number) => String(n).padStart(2, '0');
 const clock = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}` : '0:00');
 

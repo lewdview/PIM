@@ -13,7 +13,8 @@ import type { GameSong } from './api';
 import { getMedalForSong, getHighScore, getChapterPlatinums } from './progress';
 import { hasModeFinish } from '@/platform/playgama/runMode';
 import type { ChapterMeta } from './campaign';
-import { getMonthNumFromDay } from '@/utils/dayCalc';
+import { getCurrentDay, getMonthNumFromDay } from '@/utils/dayCalc';
+import { GREATEST_HITS, GREATEST_HITS_DAYS } from '@/platform/playgama/monthMedia.mjs';
 
 /** A track that marks a turn in an act; `line` is its hook when it has lyrics. */
 export interface StoryBeat {
@@ -89,6 +90,10 @@ export function getTrackStory(day: number): TrackStory | undefined {
 export const BONUS_COUNT = 5;
 
 export function songsForMonth(catalog: GameSong[], month: number): GameSong[] {
+  if (month === GREATEST_HITS) {
+    const picks = new Set(GREATEST_HITS_DAYS);
+    return catalog.filter((s) => s.day !== undefined && picks.has(s.day)).sort((a, b) => a.day - b.day);
+  }
   return catalog
     .filter((s) => {
       if (s.day !== undefined) return getMonthNumFromDay(s.day) === month;
@@ -99,8 +104,9 @@ export function songsForMonth(catalog: GameSong[], month: number): GameSong[] {
     .sort((a, b) => a.day - b.day);
 }
 
-export function splitChapter(songs: GameSong[]) {
-  const hasBonus = songs.length > BONUS_COUNT;
+/** The greatest hits (month 13) has no bonus stages: all 52 weeks are regular tracks. */
+export function splitChapter(songs: GameSong[], month = 0) {
+  const hasBonus = month !== GREATEST_HITS && songs.length > BONUS_COUNT;
   return {
     regular: hasBonus ? songs.slice(0, -BONUS_COUNT) : songs,
     bonus: hasBonus ? songs.slice(-BONUS_COUNT) : [],
@@ -121,10 +127,12 @@ export interface ChapterProgress {
   platinums: number;
   bonusUnlocked: boolean;
   complete: boolean;
+  /** Greatest hits: a track stays shut until its release day, even once the one before is cleared. */
+  timeGated: boolean;
 }
 
 export function chapterProgress(songs: GameSong[], meta: ChapterMeta): ChapterProgress {
-  const { regular, bonus } = splitChapter(songs);
+  const { regular, bonus } = splitChapter(songs, meta.month);
   const cleared = regular.filter(hasClearedSong).length;
   const platinums = getChapterPlatinums(regular.map((s) => s.id));
   return {
@@ -134,6 +142,7 @@ export function chapterProgress(songs: GameSong[], meta: ChapterMeta): ChapterPr
     platinums,
     bonusUnlocked: bonus.length === 0 || platinums >= meta.platNeeded,
     complete: regular.length > 0 && cleared >= regular.length,
+    timeGated: meta.month === GREATEST_HITS,
   };
 }
 
@@ -143,6 +152,8 @@ export function chapterProgress(songs: GameSong[], meta: ChapterMeta): ChapterPr
  */
 export function isStageUnlocked(idx: number, p: ChapterProgress): boolean {
   if (idx < 0) return false;
+  const song = idx < p.regular.length ? p.regular[idx] : p.bonus[idx - p.regular.length];
+  if (p.timeGated && song && song.day > getCurrentDay()) return false;
   if (idx < p.regular.length) return idx === 0 || hasClearedSong(p.regular[idx - 1]);
   if (!p.bonusUnlocked) return false;
   const b = idx - p.regular.length;

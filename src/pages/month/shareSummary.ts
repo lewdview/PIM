@@ -2,7 +2,7 @@
 // (see platform/playgama/shareCard.ts for the card and text formats).
 
 import type { GameSong } from '@/game/api';
-import { CHAPTERS } from '@/game/campaign';
+import { chapterMeta } from '@/game/campaign';
 import { getMedalForSong } from '@/game/progress';
 import { hasClearedSong, type ChapterProgress } from '@/game/chapterStory';
 import { PLAYGAMA_MONTH } from '@/platform/playgama/month';
@@ -11,7 +11,7 @@ import { ENDING_INFO, endingStates } from '@/platform/playgama/endings';
 import { achievementStates } from '@/platform/playgama/achievements';
 import type { ProgressSummary } from '@/platform/playgama/shareCard';
 
-export const monthMeta = () => CHAPTERS.find((c) => c.month === PLAYGAMA_MONTH) ?? CHAPTERS[0];
+export const monthMeta = () => chapterMeta(PLAYGAMA_MONTH);
 
 export function monthSummary(songs: GameSong[], p: ChapterProgress): ProgressSummary {
   const meta = monthMeta();

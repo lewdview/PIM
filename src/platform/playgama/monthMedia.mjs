@@ -10,8 +10,20 @@ const MONTHS = [
 
 const pad3 = (n) => String(n).padStart(3, '0');
 
-/** Days (1-365) of the given month, from day_file_map.json. */
+/**
+ * The greatest hits build ("--month=13"): one song for each seven-day week of
+ * the year, picked by th3scr1b3. Week N covers days 7N-6 to 7N (week 52 also
+ * holds day 365). Each song opens on its own release day, so the last weeks
+ * stay locked until the day the song came out.
+ */
+export const GREATEST_HITS = 13;
+export const GREATEST_HITS_DAYS = [
+  4, 13, 15, 26, 31, 39, 47, 51, 59, 64, 74, 82, 91, 92, 102, 110, 113, 126, 133, 138, 146, 148, 160, 164, 169, 180, 185, 194, 201, 207, 213, 218, 230, 236, 240, 249, 259, 263, 267, 276, 283, 291, 298, 302, 310, 321, 329, 332, 341, 348, 355, 364,
+];
+
+/** Days (1-365) of the given month, from day_file_map.json; the picks for the greatest hits. */
 export function monthDays(month, dayFileMap) {
+  if (month === GREATEST_HITS) return GREATEST_HITS_DAYS.filter((d) => dayFileMap[String(d)]);
   return Object.values(dayFileMap)
     .filter((e) => e && e.month === MONTHS[month - 1])
     .map((e) => e.day)
