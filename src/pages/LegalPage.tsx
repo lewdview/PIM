@@ -17,7 +17,7 @@ export default function LegalPage() {
         <h1 className="text-4xl font-bold tracking-tight" style={{ color: 'var(--color-light-cream)' }}>
           Legal & Disclaimer
         </h1>
-        <p className="text-sm opacity-60 font-mono">Last Updated: April 2026</p>
+        <p className="text-sm opacity-60 font-mono">Last Updated: December 2026</p>
       </header>
 
       <section className="space-y-8 prose prose-invert max-w-none">
@@ -52,9 +52,17 @@ export default function LegalPage() {
             <h2 className="text-lg font-bold m-0">Privacy & Data</h2>
           </div>
           <p className="text-sm leading-relaxed opacity-80">
-            We value your privacy. Your wallet address is used solely for the purpose of identifying 
-            your digital collection and facilitating transactions. We do not collect personally 
-            identifiable information (PII) beyond what is publicly available on the blockchain.
+            We value your privacy. Your wallet address is used solely for the purpose of identifying
+            your digital collection and facilitating transactions. To run the game we also store your
+            username, gameplay records and scores, and your card collection.
+          </p>
+          <p className="text-sm leading-relaxed opacity-80">
+            Visitor identification &mdash; we use DataMoon (datamoon.com) to see who visits the site.
+            Its tag records the pages you view, time spent on them, your device and browser, IP address
+            and approximate location, and how you reached us. DataMoon matches visits against its
+            identity graph: on the free plan that shows us the company a visitor came from, and on a
+            paid plan it can show the person&apos;s name, work email and LinkedIn profile. The tag does
+            not load when your browser sends a Global Privacy Control (GPC) signal.
           </p>
         </div>
 
