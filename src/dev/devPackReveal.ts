@@ -73,6 +73,7 @@ export function buildDevPack(type: DevPackType, count: number): { cards: OwnedCa
     price: 'DEV',
     cardCount: count,
     revealType: type,
+    fixture: true,
   };
   return { cards, meta };
 }

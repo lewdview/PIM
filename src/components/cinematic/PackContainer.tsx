@@ -832,8 +832,9 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
       const oldTotal = useVaultStore.getState().fragments[card.id] ?? 0;
       const newTotal = Math.min(10, oldTotal + totalGain);
 
-      // Sync fragment count to database and store state ONLY ONCE per pack session
-      useVaultStore.getState().syncFragments(card.id, newTotal);
+      // Sync fragment count to database and store state ONLY ONCE per pack session.
+      // Dev fixture packs show the tally but never write their mock cards' shards.
+      if (!meta.fixture) useVaultStore.getState().syncFragments(card.id, newTotal);
 
       return {
         cardId: card.id,
@@ -851,7 +852,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
     setFragmentRewards(rewards);
     setShardsGranted(true);
     return rewards;
-  }, [cards]);
+  }, [cards, meta.fixture]);
 
   // Auto-grant shards when the pack opens — no manual decrypter click required.
   // Re-fires for each new pack (shardsGranted is cleared by the cards-change reset).

@@ -83,6 +83,8 @@ export interface RevealPackMeta {
   coverImage?: string;
   redirectPath?: string;
   showRipAnother?: boolean;
+  /** Dev fixture pack (src/dev/devPackReveal.ts): never persist rewards for its mock cards. */
+  fixture?: boolean;
 }
 
 interface VaultState {
