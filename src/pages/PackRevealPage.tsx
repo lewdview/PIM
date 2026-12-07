@@ -17,6 +17,7 @@ import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { audioManager } from '../game/audio';
 import { haptics } from '../utils/haptics';
 import { useLoadingToast } from '../store/useLoadingToast';
+import { readDevPackParams, buildDevPack } from '../dev/devPackReveal';
 
 export default function PackRevealPage() {
   const [, setLocation] = useLocation();
@@ -52,6 +53,15 @@ export default function PackRevealPage() {
   // Check for Stripe Session ID on mount if revealCards is empty
   useEffect(() => {
     if (revealCards.length === 0) {
+      // Dev only: ?devPack=cinematic|tap|slide&cards=N opens a mock pack (src/dev/devPackReveal.ts).
+      const devPack = import.meta.env.DEV ? readDevPackParams(window.location.search) : null;
+      if (devPack) {
+        // The query stays in the URL: StrictMode re-runs this effect, and a reload replays the pack.
+        const { cards, meta } = buildDevPack(devPack.type, devPack.count);
+        setAccumulatedCards(cards);
+        startReveal(cards, meta);
+        return;
+      }
       const params = new URLSearchParams(window.location.search);
       const sessionId = params.get('session_id');
       const category = (params.get('category') || 'taste') as PackCategory;
