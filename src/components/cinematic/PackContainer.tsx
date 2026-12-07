@@ -652,10 +652,11 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
   const [hasDecryptedFragments, setHasDecryptedFragments] = useState(false);
   const [shardsGranted, setShardsGranted] = useState(false);
   const [decrypterPhase, setDecrypterPhase] = useState<'idle' | 'shaking' | 'bursting' | 'revealed'>('idle');
-  // Dock, player bar and 365 pill stay hidden from the tear until every card is flipped and
-  // the shard tally is closed, so they never cover Continue / Decrypt / Inspect.
-  const revealSettled = (phase === 'layout' || phase === 'inspect') && flippedCards.size >= cards.length;
-  useChromeHold(cards.length > 0 && (!revealSettled || showFragmentDecrypter));
+  // Dock, player bar and 365 pill stay hidden for as long as the pack screen is up. The final
+  // spread (layout / inspect) still has Continue, Cast and Share pinned to the bottom of this
+  // full-screen overlay, and the phone dock sat right on top of Continue once it came back.
+  // The chrome returns when the player leaves the reveal and this component unmounts.
+  useChromeHold(cards.length > 0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<ShardParticle[]>([]);
   const animationFrameRef = useRef<number | null>(null);
@@ -1305,6 +1306,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
   return (
     <div
       ref={containerRef}
+      data-pack-phase={phase}
       onMouseMove={handleMouseMove}
       style={{
         position: 'fixed', inset: 0, zIndex: 80,
