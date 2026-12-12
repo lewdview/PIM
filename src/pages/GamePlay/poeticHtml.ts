@@ -1,8 +1,8 @@
 // Poetic Lines, drawn with HTML-in-Canvas.
 //
 // Chrome's HTML-in-Canvas API (origin trial) lets a <canvas> draw its own child elements
-// with ctx.drawElementImage(). Here the sung line, the hero word, its colour ghosts and
-// the next/previous lines are real styled HTML (CSS strokes, gradient
+// with ctx.drawElementImage(). Here the sung line, the hero word, its colour ghosts,
+// every other word of the line and the next line are real styled HTML (CSS strokes, gradient
 // fill, layered neon glow) living inside the Poetic Lines overlay canvas. The browser
 // rasterises each element only when its text or styling changes (about once per sung word);
 // every frame after that is a plain image blit, with the slam, drift and chromatic split
@@ -86,7 +86,6 @@ const CSS = `
   -webkit-text-stroke:var(--bw) var(--edge);text-align:center}
 .pim-ph .sung{color:var(--cA);--edge:var(--eA);opacity:.92}
 .pim-ph .todo{color:transparent;-webkit-text-stroke:var(--ow) var(--cB);--edge:var(--eB);opacity:.75}
-.pim-ph .slot{visibility:hidden}
 .pim-ph-hero .w{--edge:var(--eB)}
 .pim-ph-hero .w span{background:linear-gradient(180deg,#fff 18%,var(--cB) 62%,var(--cA) 92%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
@@ -105,22 +104,25 @@ function ensureStyle(): void {
 
 // ── the layer ────────────────────────────────────────────────────────────────
 
-export type PoeticPart = "prev" | "line" | "hero" | "ghostA" | "ghostB" | "next";
-const PARTS: PoeticPart[] = ["prev", "line", "hero", "ghostA", "ghostB", "next"];
-const PART_CLASS: Record<PoeticPart, string> = {
-  prev: "pim-ph pim-ph-prev",
-  line: "pim-ph pim-ph-line",
+/**
+ * Parts are created on first use and named by the caller: "L<line>.<word>.<look>" for the
+ * words of a line (look = todo | sung | hero | ga | gb) and "N<line>" for a ghosted next line.
+ */
+export type PoeticPart = string;
+export type PartKind = "word" | "hero" | "ghost" | "next";
+const KIND_CLASS: Record<PartKind, string> = {
+  word: "pim-ph pim-ph-word",
   hero: "pim-ph pim-ph-hero",
-  ghostA: "pim-ph pim-ph-ghost",
-  ghostB: "pim-ph pim-ph-ghost",
+  ghost: "pim-ph pim-ph-ghost",
   next: "pim-ph pim-ph-next",
 };
+const LINE_OF = /^[LN](\d+)/;
 
 /** One word in a built element: its text, its box width and its look. */
 export interface PhWord {
   text: string;
   width: number;
-  cls?: "sung" | "todo" | "slot" | "";
+  cls?: "sung" | "todo" | "";
 }
 
 /** How a part is built: font size, gap between words, padding for glow, and the words. */
@@ -155,6 +157,7 @@ export class PoeticHtmlLayer {
   private readonly keys = new Map<PoeticPart, string>();
   private readonly boxes = new Map<PoeticPart, PhBox>();
   private readonly draw: DrawElementImage;
+  private kept = "";
   private fails = 0;
   private hadSuccess = false;
   disabled = false;
@@ -164,23 +167,23 @@ export class PoeticHtmlLayer {
     ensureStyle();
     canvas.setAttribute("content", "drawable");
     canvas.setAttribute("layoutsubtree", "");
-    for (const p of PARTS) {
-      const el = document.createElement("div");
-      el.className = PART_CLASS[p];
-      el.setAttribute("drawable", "");
-      el.setAttribute("aria-hidden", "true");
-      canvas.appendChild(el);
-      this.els.set(p, el);
-    }
     const fn = (ctx as unknown as { drawElementImage: DrawElementImage }).drawElementImage;
     this.draw = fn.bind(ctx);
   }
 
   /** Rebuild a part's DOM only when `key` changes; returns its border-box size. */
-  set(part: PoeticPart, key: string, build: () => PhSpec): PhBox {
+  set(part: PoeticPart, key: string, build: () => PhSpec, kind: PartKind = part.endsWith(".hero") ? "hero" : "word"): PhBox {
     const old = this.boxes.get(part);
     if (old && this.keys.get(part) === key) return old;
-    const el = this.els.get(part)!;
+    let el = this.els.get(part);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = KIND_CLASS[kind];
+      el.setAttribute("drawable", "");
+      el.setAttribute("aria-hidden", "true");
+      this.canvas.appendChild(el);
+      this.els.set(part, el);
+    }
     const spec = build();
     const frag = document.createDocumentFragment();
     let contentW = 0;
@@ -211,6 +214,27 @@ export class PoeticHtmlLayer {
     this.keys.set(part, key);
     this.boxes.set(part, box);
     return box;
+  }
+
+  has(part: PoeticPart): boolean {
+    return this.boxes.has(part);
+  }
+
+  /** Remove the elements of lines outside [from, to]; they will not be drawn again. */
+  keepLines(from: number, to: number): void {
+    const range = `${from}|${to}`;
+    if (range === this.kept) return;
+    this.kept = range;
+    for (const [part, el] of this.els) {
+      const m = LINE_OF.exec(part);
+      if (!m) continue;
+      const n = Number(m[1]);
+      if (n >= from && n <= to) continue;
+      el.remove();
+      this.els.delete(part);
+      this.keys.delete(part);
+      this.boxes.delete(part);
+    }
   }
 
   /** Draw a part with its border box centred on (cx, cy) in the current transform. */

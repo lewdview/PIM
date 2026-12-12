@@ -950,6 +950,168 @@ function measureLineCentered(
   };
 }
 
+// ── Poetic Lines word motion: random entrances + decay ──────────────────────
+//
+// Every word gets its own entrance, picked at random but fixed per word (seeded from the
+// line's start time and the word's place), so a replay looks the same. Once sung, a word
+// decays: it sinks, tilts, shrinks and dims to an ember while shedding cover-coloured ash.
+// Both renderers (canvas text and HTML-in-Canvas) use these, so they move identically.
+
+export type PoeticEntrance = "slam" | "pop" | "rise" | "drop" | "spin" | "stretch" | "glitch" | "bounce";
+const ENTRANCES: PoeticEntrance[] = ["slam", "pop", "rise", "drop", "spin", "stretch", "glitch", "bounce"];
+/** Seconds a sung word takes to decay to an ember. */
+const DECAY_S = 1.6;
+/** Opacity a fully decayed word keeps (relative to its sung look). */
+const DECAY_FLOOR = 0.3;
+const ASH_PER_WORD = 7;
+
+function hash01(n: number): number {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+function wordSeed(line: TimedLine, i: number): number {
+  return hash01(line.start * 1000 + i * 7.31);
+}
+export function entranceFor(line: TimedLine, i: number): PoeticEntrance {
+  return ENTRANCES[Math.floor(wordSeed(line, i) * ENTRANCES.length) % ENTRANCES.length];
+}
+
+interface WordPose {
+  dx: number;
+  dy: number;
+  sx: number;
+  sy: number;
+  rot: number;
+  alpha: number;
+  /** Chromatic split distance for the hero ghosts. */
+  split: number;
+}
+const REST: WordPose = { dx: 0, dy: 0, sx: 1, sy: 1, rot: 0, alpha: 1, split: 0 };
+
+/** Pose of the word being sung, `u` = 0..1 through the word. */
+function entrancePose(kind: PoeticEntrance, u: number, size: number, seed: number): WordPose {
+  const p = { ...REST, split: size * 0.035 * (1 - u) };
+  const e = easeOutCubic(clamp01(u / 0.35));
+  switch (kind) {
+    case "slam": {
+      const k = u < 0.2 ? 1.45 - 0.5 * (u / 0.2) : 0.95 + 0.05 * clamp01((u - 0.2) / 0.3);
+      p.sx = p.sy = k;
+      break;
+    }
+    case "pop": {
+      const k = u < 0.3 ? 0.55 + 0.75 * (u / 0.3) : 1.3 - 0.3 * clamp01((u - 0.3) / 0.4);
+      p.sx = p.sy = k;
+      break;
+    }
+    case "rise":
+      p.dy = (1 - e) * size * 0.45;
+      p.alpha = 0.25 + 0.75 * e;
+      break;
+    case "drop": {
+      // Falls in from above and lands with a small bounce.
+      const land = clamp01(u / 0.28);
+      p.dy = land < 1 ? -(1 - land * land) * size * 0.7 : -Math.abs(Math.sin((u - 0.28) * 9)) * size * 0.06 * (1 - u);
+      break;
+    }
+    case "spin":
+      p.rot = (seed < 0.5 ? -1 : 1) * (1 - e) * 0.5;
+      p.sx = p.sy = 0.7 + 0.3 * e;
+      break;
+    case "stretch":
+      p.sx = 1 + 0.6 * (1 - e);
+      p.sy = 1 - 0.4 * (1 - e);
+      break;
+    case "glitch": {
+      // Hard sideways jumps that settle, with a wider colour split.
+      const step = Math.floor(u * 24);
+      const j = (hash01(seed * 97 + step) - 0.5) * 2;
+      p.dx = j * size * 0.12 * (1 - e);
+      p.split = size * 0.09 * (1 - u * 0.7);
+      break;
+    }
+    case "bounce":
+      p.dy = -Math.abs(Math.sin(u * Math.PI * 2)) * size * 0.16 * (1 - u * 0.5);
+      break;
+  }
+  return p;
+}
+
+/** Pose of a sung word `age` seconds after it ended. */
+function decayPose(age: number, size: number, seed: number): WordPose {
+  const k = easeOutCubic(clamp01(age / DECAY_S));
+  return {
+    dx: (seed - 0.5) * size * 0.08 * k,
+    dy: size * 0.16 * k,
+    sx: 1 - 0.1 * k,
+    sy: 1 - 0.14 * k,
+    rot: (seed - 0.5) * 0.12 * k,
+    alpha: 1 - (1 - DECAY_FLOOR) * k,
+    split: 0,
+  };
+}
+
+/** Ash falling off a decaying word: stateless, a function of the word's age. */
+function drawAsh(ctx: CanvasRenderingContext2D, cx: number, cy: number, ww: number, size: number, age: number, seed: number, color: string): void {
+  if (age <= 0 || age >= DECAY_S * 1.4) return;
+  const life = age / (DECAY_S * 1.4);
+  ctx.fillStyle = color;
+  for (let k = 0; k < ASH_PER_WORD; k++) {
+    const r1 = hash01(seed * 31 + k * 1.7);
+    const r2 = hash01(seed * 53 + k * 2.3);
+    const delay = r2 * 0.35;
+    const a = clamp01((life - delay) / (1 - delay));
+    if (a <= 0 || a >= 1) continue;
+    const x = cx + (r1 - 0.5) * ww * 0.9 + Math.sin(age * 3 + k) * size * 0.05;
+    const y = cy + size * 0.25 + a * size * (0.6 + r2 * 0.9);
+    const sz = Math.max(1.5, size * (0.02 + r1 * 0.025)) * (1 - a * 0.5);
+    ctx.globalAlpha = 0.75 * (1 - a);
+    ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+  }
+}
+
+/** Where each word of a line sits, and how it is moving at time t. */
+interface PlacedWord {
+  i: number;
+  cx: number;
+  state: "sung" | "active" | "todo";
+  pose: WordPose;
+  /** 0..1 through the word while active. */
+  u: number;
+  /** Seconds since the word ended (sung words only). */
+  age: number;
+  seed: number;
+}
+function placeWords(line: TimedLine, L: CenteredLayout, W: number, t: number, activeIdx: number, animate: boolean): PlacedWord[] {
+  const out: PlacedWord[] = [];
+  let x = W / 2 - L.total / 2;
+  for (let i = 0; i < line.words.length; i++) {
+    const w = line.words[i];
+    const ww = L.widths[i];
+    const seed = wordSeed(line, i);
+    const isActive = i === activeIdx;
+    const isSung = activeIdx >= 0 ? i < activeIdx : t >= w.end;
+    const u = clamp01((t - w.start) / Math.max(0.001, w.end - w.start));
+    const age = Math.max(0, t - w.end);
+    const state = isActive ? "active" : isSung ? "sung" : "todo";
+    const pose = !animate
+      ? REST
+      : isActive
+        ? entrancePose(entranceFor(line, i), u, L.size, seed)
+        : isSung
+          ? decayPose(age, L.size, seed)
+          : REST;
+    out.push({ i, cx: x + ww / 2, state, pose, u, age, seed });
+    x += ww + L.spacing;
+  }
+  return out;
+}
+
+function applyPose(ctx: CanvasRenderingContext2D, x: number, y: number, p: WordPose): void {
+  ctx.translate(x + p.dx, y + p.dy);
+  if (p.rot) ctx.rotate(p.rot);
+  if (p.sx !== 1 || p.sy !== 1) ctx.scale(p.sx, p.sy);
+}
+
 export function drawLyricBackdrop(ctx: CanvasRenderingContext2D, o: LyricBackdropOpts): void {
   const { W, H, t, lines, colors, animate, layer = "all" } = o;
   if (W <= 0 || H <= 0) return;
@@ -1004,58 +1166,59 @@ export function drawLyricBackdrop(ctx: CanvasRenderingContext2D, o: LyricBackdro
   const lineAge = t - line.start;
   const { baseY, maxW, fontPx: lineFont } = lyricBand(W, H, o.avoid);
 
-  // ── Previous line drifts up and dissolves during the first 0.45s of a new line.
+  // ── Previous line drifts up and dissolves during the first 0.45s of a new line; each
+  // word keeps decaying (and shedding ash) from wherever it had got to.
   if (animate && li > 0 && lineAge < 0.45) {
     const prev = lines[li - 1];
     const k = easeOutCubic(lineAge / 0.45);
-    const L = layoutLineCentered(ctx, prev, maxW, lineFont);
-    ctx.font = `400 ${L.size}px ${BACKDROP_FONT}`;
+    const P = layoutLineCentered(ctx, prev, maxW, lineFont);
     ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.globalAlpha = 0.6 * (1 - k);
-    ctx.fillStyle = cA;
-    let x = W / 2 - L.total / 2;
-    const y = baseY - k * H * 0.08;
-    prev.words.forEach((w, i) => {
-      borderText(ctx, w.text.toUpperCase(), x, y, L.size, edgeA);
-      ctx.fillText(w.text.toUpperCase(), x, y);
-      x += L.widths[i] + L.spacing;
-    });
+    ctx.textAlign = "center";
+    const py = baseY - k * H * 0.08;
+    for (const pw of placeWords(prev, P, W, t, -1, true)) {
+      const txt = prev.words[pw.i].text.toUpperCase();
+      ctx.save();
+      drawAsh(ctx, pw.cx + pw.pose.dx, py + pw.pose.dy, P.widths[pw.i], P.size, pw.age, pw.seed, cA);
+      ctx.restore();
+      ctx.save();
+      applyPose(ctx, pw.cx, py, pw.pose);
+      ctx.font = `400 ${P.size}px ${BACKDROP_FONT}`;
+      ctx.globalAlpha = 0.92 * pw.pose.alpha * (1 - k);
+      borderText(ctx, txt, 0, 0, P.size, edgeA);
+      ctx.fillStyle = cA;
+      ctx.fillText(txt, 0, 0);
+      ctx.restore();
+    }
   }
 
-  // ── Current line: big, set across the sky, revealed as it's sung.
+  // ── Current line: big, set across the sky; each word enters its own way and decays once sung.
   const intro = animate ? easeOutCubic(clamp01(lineAge / 0.35)) : 1;
   const L = layoutLineCentered(ctx, line, maxW, lineFont);
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  let x = W / 2 - L.total / 2;
   const y = baseY + (1 - intro) * H * 0.05;
-  for (let i = 0; i < line.words.length; i++) {
-    const w = line.words[i];
+  const placed = placeWords(line, L, W, t, activeIdx, animate);
+  for (const pw of placed) {
+    const w = line.words[pw.i];
     const txt = w.text.toUpperCase();
-    const ww = L.widths[i];
-    const cx = x + ww / 2;
-    const isActive = i === activeIdx;
-    const isSung = activeIdx >= 0 ? i < activeIdx : t >= w.end;
-    const u = clamp01((t - w.start) / Math.max(0.001, w.end - w.start));
-
+    const ww = L.widths[pw.i];
+    const p = pw.pose;
+    if (pw.state === "sung" && animate) {
+      ctx.save();
+      drawAsh(ctx, pw.cx + p.dx, y + p.dy, ww, L.size, pw.age, pw.seed, cA);
+      ctx.restore();
+    }
     ctx.save();
-    ctx.translate(cx, y);
+    applyPose(ctx, pw.cx, y, p);
     ctx.font = `400 ${L.size}px ${BACKDROP_FONT}`;
-    ctx.globalAlpha = intro;
-    if (isActive) {
-      // Slam-in: overshoot then settle.
-      if (animate) {
-        const slam = u < 0.2 ? 1.45 - 0.5 * (u / 0.2) : 0.95 + 0.05 * clamp01((u - 0.2) / 0.3);
-        ctx.scale(slam, slam);
-        // Chromatic split ghosts.
-        const split = L.size * 0.035 * (1 - u);
+    if (pw.state === "active") {
+      if (animate && p.split > 0) {
         ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = 0.55 * intro;
+        ctx.globalAlpha = 0.55 * intro * p.alpha;
         ctx.fillStyle = cA;
-        ctx.fillText(txt, -split, 0);
+        ctx.fillText(txt, -p.split, 0);
         ctx.fillStyle = cB;
-        ctx.fillText(txt, split, 0);
+        ctx.fillText(txt, p.split, 0);
         ctx.globalCompositeOperation = "source-over";
       }
       // Gradient-filled hero word with glow.
@@ -1063,7 +1226,7 @@ export function drawLyricBackdrop(ctx: CanvasRenderingContext2D, o: LyricBackdro
       g.addColorStop(0, "#ffffff");
       g.addColorStop(0.55, cB);
       g.addColorStop(1, cA);
-      ctx.globalAlpha = intro;
+      ctx.globalAlpha = intro * p.alpha;
       borderText(ctx, txt, 0, 0, L.size, edgeB);
       ctx.shadowColor = cB;
       // PERF: capped; at L.size * 0.45 the blur radius grew to 40px+ on large screens.
@@ -1073,10 +1236,10 @@ export function drawLyricBackdrop(ctx: CanvasRenderingContext2D, o: LyricBackdro
       ctx.shadowBlur = 0;
       // Underline sweep tracks word progress.
       ctx.fillStyle = cC;
-      ctx.fillRect(-ww / 2, L.size * 0.52, ww * u, Math.max(2, L.size * 0.045));
-    } else if (isSung) {
-      // Sung words take the cover's first colour.
-      ctx.globalAlpha = 0.92 * intro;
+      ctx.fillRect(-ww / 2, L.size * 0.52, ww * pw.u, Math.max(2, L.size * 0.045));
+    } else if (pw.state === "sung") {
+      // Sung words take the cover's first colour, then decay.
+      ctx.globalAlpha = 0.92 * intro * p.alpha;
       borderText(ctx, txt, 0, 0, L.size, edgeA);
       ctx.fillStyle = cA;
       ctx.fillText(txt, 0, 0);
@@ -1089,7 +1252,6 @@ export function drawLyricBackdrop(ctx: CanvasRenderingContext2D, o: LyricBackdro
       ctx.strokeText(txt, 0, 0);
     }
     ctx.restore();
-    x += ww + L.spacing;
   }
 
   // ── Next line, ghosted beneath.
@@ -1133,7 +1295,6 @@ export function drawLyricTextHtml(ctx: CanvasRenderingContext2D, layer: PoeticHt
   const lineAge = t - line.start;
   const { baseY, maxW, fontPx: lineFont } = lyricBand(W, H, o.avoid);
   const L = layoutLineCentered(ctx, line, maxW, lineFont);
-  const sizeKey = `${fontGen}|${Math.round(L.size * 10)}`;
   const baseVars = (size: number): Record<string, string> => ({
     "--cA": cA, "--cB": cB, "--cC": cC, "--eA": eA, "--eB": eB, "--eC": eC,
     "--bw": `${Math.max(2, size * 0.09)}px`,
@@ -1142,84 +1303,106 @@ export function drawLyricTextHtml(ctx: CanvasRenderingContext2D, layer: PoeticHt
 
   ctx.save();
   try {
-    // ── Previous line drifts up and dissolves.
-    if (animate && li > 0 && lineAge < 0.45) {
+    // Every look a word can take (still to come, sung, hero + its two colour ghosts) is built
+    // a line ahead under its own name, so the browser already has a picture of each when it
+    // is needed: nothing is drawn from a stale snapshot when a word or line changes.
+    const wordSpec = (txt: string, width: number, size: number, cls: "sung" | "todo" | "") => ({
+      size, spacing: 0, pad: size * 0.25,
+      words: [{ text: txt, width, cls }],
+      vars: baseVars(size),
+    });
+    const buildLine = (lidx: number): CenteredLayout => {
+      const ln = lines[lidx];
+      const LL = layoutLineCentered(ctx, ln, maxW, lineFont);
+      const key = `${fontGen}|${Math.round(LL.size * 10)}|${colorKey}`;
+      ln.words.forEach((w, i) => {
+        const txt = w.text.toUpperCase();
+        const ww = LL.widths[i];
+        const glowRoom = { ...wordSpec(txt, ww, LL.size, ""), pad: LL.size * 1.1 }; // the snapshot is cut at the border box
+        layer.set(`L${lidx}.${i}.todo`, key, () => wordSpec(txt, ww, LL.size, "todo"));
+        layer.set(`L${lidx}.${i}.sung`, key, () => wordSpec(txt, ww, LL.size, "sung"));
+        layer.set(`L${lidx}.${i}.hero`, key, () => ({ ...glowRoom, inner: true }));
+        layer.set(`L${lidx}.${i}.ga`, key, () => ({ ...glowRoom, vars: { ...baseVars(LL.size), "--g": cA, "--bw": "0px" } }), "ghost");
+        layer.set(`L${lidx}.${i}.gb`, key, () => ({ ...glowRoom, vars: { ...baseVars(LL.size), "--g": cB, "--bw": "0px" } }), "ghost");
+      });
+      return LL;
+    };
+    const buildNext = (lidx: number) => {
+      const ln = lines[lidx];
+      if (!ln || !ln.words.length) return null;
+      const N = layoutLineCentered(ctx, ln, maxW * 0.8, H * 0.045);
+      layer.set(`N${lidx}`, `${fontGen}|${Math.round(N.size * 10)}|${colorKey}`, () => ({
+        size: N.size, spacing: N.spacing, pad: N.size * 0.25,
+        words: ln.words.map((w, i) => ({ text: w.text.toUpperCase(), width: N.widths[i], cls: "" as const })),
+        vars: baseVars(N.size),
+      }), "next");
+      return N;
+    };
+    buildLine(li);
+    if (lines[li + 1]?.words.length) buildLine(li + 1);
+    const N = buildNext(li + 1);
+    buildNext(li + 2);
+    layer.keepLines(li - 1, li + 2);
+
+    // ── Previous line drifts up and dissolves; its words keep decaying, shedding ash.
+    if (animate && li > 0 && lineAge < 0.45 && layer.has(`L${li - 1}.0.sung`)) {
       const prev = lines[li - 1];
       const k = easeOutCubic(lineAge / 0.45);
       const P = layoutLineCentered(ctx, prev, maxW, lineFont);
-      layer.set("prev", `${li - 1}|${fontGen}|${Math.round(P.size * 10)}|${colorKey}`, () => ({
-        size: P.size, spacing: P.spacing, pad: P.size * 0.25,
-        words: prev.words.map((w, i) => ({ text: w.text.toUpperCase(), width: P.widths[i], cls: "sung" as const })),
-        vars: baseVars(P.size),
-      }));
-      ctx.globalAlpha = (0.6 / 0.92) * (1 - k);
-      layer.drawCentered("prev", W / 2, baseY - k * H * 0.08);
+      const py = baseY - k * H * 0.08;
+      for (const pw of placeWords(prev, P, W, t, -1, true)) {
+        ctx.save();
+        drawAsh(ctx, pw.cx + pw.pose.dx, py + pw.pose.dy, P.widths[pw.i], P.size, pw.age, pw.seed, cA);
+        ctx.restore();
+        ctx.save();
+        applyPose(ctx, pw.cx, py, pw.pose);
+        ctx.globalAlpha = pw.pose.alpha * (1 - k);
+        layer.drawCentered(`L${li - 1}.${pw.i}.sung`, 0, 0);
+        ctx.restore();
+      }
     }
 
-    // ── Current line; the active word's slot is left empty for the hero.
+    // ── Current line: each word enters its own way and decays once sung.
     const intro = animate ? easeOutCubic(clamp01(lineAge / 0.35)) : 1;
     const y = baseY + (1 - intro) * H * 0.05;
-    layer.set("line", `${li}|${activeIdx}|${activeIdx < 0 ? line.words.filter((w) => t >= w.end).length : ""}|${sizeKey}|${colorKey}`, () => ({
-      size: L.size, spacing: L.spacing, pad: L.size * 0.25,
-      words: line.words.map((w, i) => ({
-        text: w.text.toUpperCase(),
-        width: L.widths[i],
-        cls: i === activeIdx ? ("slot" as const) : (activeIdx >= 0 ? i < activeIdx : t >= w.end) ? ("sung" as const) : ("todo" as const),
-      })),
-      vars: baseVars(L.size),
-    }));
-    ctx.globalAlpha = intro;
-    layer.drawCentered("line", W / 2, y);
-
-    // ── Hero word: slam, chromatic split, gradient fill with layered glow, progress sweep.
-    if (activeIdx >= 0) {
-      const w = line.words[activeIdx];
-      const txt = w.text.toUpperCase();
-      const ww = L.widths[activeIdx];
-      let x = W / 2 - L.total / 2;
-      for (let i = 0; i < activeIdx; i++) x += L.widths[i] + L.spacing;
-      const cx = x + ww / 2;
-      const u = clamp01((t - w.start) / Math.max(0.001, w.end - w.start));
-      const key = `${li}|${activeIdx}|${sizeKey}|${colorKey}`;
-      const one = (cls: "" | "sung") => ({
-        // Glow needs room: the snapshot is cut at the element's border box.
-        size: L.size, spacing: 0, pad: L.size * 1.1,
-        words: [{ text: txt, width: ww, cls }],
-        vars: baseVars(L.size),
-      });
-      layer.set("hero", key, () => ({ ...one(""), inner: true }));
-      ctx.save();
-      ctx.translate(cx, y);
-      if (animate) {
-        const slam = u < 0.2 ? 1.45 - 0.5 * (u / 0.2) : 0.95 + 0.05 * clamp01((u - 0.2) / 0.3);
-        ctx.scale(slam, slam);
-        const split = L.size * 0.035 * (1 - u);
-        layer.set("ghostA", key, () => ({ ...one(""), vars: { ...baseVars(L.size), "--g": cA, "--bw": "0px" } }));
-        layer.set("ghostB", key, () => ({ ...one(""), vars: { ...baseVars(L.size), "--g": cB, "--bw": "0px" } }));
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = 0.55 * intro;
-        layer.drawCentered("ghostA", -split, 0);
-        layer.drawCentered("ghostB", split, 0);
-        ctx.globalCompositeOperation = "source-over";
+    for (const pw of placeWords(line, L, W, t, activeIdx, animate)) {
+      const ww = L.widths[pw.i];
+      const p = pw.pose;
+      const name = `L${li}.${pw.i}`;
+      if (pw.state === "active") {
+        // Hero word: random entrance, chromatic split, gradient fill with layered glow, progress sweep.
+        ctx.save();
+        applyPose(ctx, pw.cx, y, p);
+        if (animate && p.split > 0) {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.55 * intro * p.alpha;
+          layer.drawCentered(`${name}.ga`, -p.split, 0);
+          layer.drawCentered(`${name}.gb`, p.split, 0);
+          ctx.globalCompositeOperation = "source-over";
+        }
+        ctx.globalAlpha = intro * p.alpha;
+        layer.drawCentered(`${name}.hero`, 0, 0);
+        ctx.fillStyle = cC;
+        ctx.fillRect(-ww / 2, L.size * 0.52, ww * pw.u, Math.max(2, L.size * 0.045));
+        ctx.restore();
+        continue;
       }
-      ctx.globalAlpha = intro;
-      layer.drawCentered("hero", 0, 0);
-      ctx.fillStyle = cC;
-      ctx.fillRect(-ww / 2, L.size * 0.52, ww * u, Math.max(2, L.size * 0.045));
+      if (pw.state === "sung" && animate) {
+        ctx.save();
+        drawAsh(ctx, pw.cx + p.dx, y + p.dy, ww, L.size, pw.age, pw.seed, cA);
+        ctx.restore();
+      }
+      ctx.save();
+      applyPose(ctx, pw.cx, y, p);
+      ctx.globalAlpha = intro * p.alpha;
+      layer.drawCentered(`${name}.${pw.state}`, 0, 0);
       ctx.restore();
     }
 
     // ── Next line, ghosted beneath.
-    const next = lines[li + 1];
-    if (next && next.words.length) {
-      const N = layoutLineCentered(ctx, next, maxW * 0.8, H * 0.045);
-      layer.set("next", `${li + 1}|${fontGen}|${Math.round(N.size * 10)}|${colorKey}`, () => ({
-        size: N.size, spacing: N.spacing, pad: N.size * 0.25,
-        words: next.words.map((w, i) => ({ text: w.text.toUpperCase(), width: N.widths[i], cls: "" as const })),
-        vars: baseVars(N.size),
-      }));
+    if (N) {
       ctx.globalAlpha = 0.55 * intro;
-      layer.drawCentered("next", W / 2, baseY + L.size * 0.95);
+      layer.drawCentered(`N${li + 1}`, W / 2, baseY + L.size * 0.95);
     }
     ctx.restore();
     layer.report(true);
