@@ -38,7 +38,8 @@ import { refineAndBlendEdges, disposeCanvas, drawMovingGasAura } from './drawHel
 import JudgmentBadge, { getJudgmentBadgeSvgHtml, getJudgmentStreamItemHtml } from './JudgmentBadge';
 import GameplayVisualizer from './GameplayVisualizer';
 import TutorialOverlay, { type TutorialStepType } from './TutorialOverlay';
-import { loadLyricsForDay, drawTrackLyrics, drawLyricBackdrop, type TimedLine, type LyricAvoidRect } from './trackLyrics';
+import { loadLyricsForDay, drawTrackLyrics, drawLyricBackdrop, drawLyricTextHtml, type TimedLine, type LyricAvoidRect } from './trackLyrics';
+import { PoeticHtmlLayer, htmlInCanvasSupported, htmlLyricsWanted } from './poeticHtml';
 
 // Fixed HUD blocks per style that Poetic Lines words fit around (Neon / Console / Beta).
 const LYRIC_AVOID_SELECTOR = '.neon-hud-left, .neon-hud-score, .neon-hud-combo, .pim-rail-strip-row, .pim-rail-panel, .gameplay-hud-left-wing, .gameplay-hud-right-wing, [data-lyric-avoid]';
@@ -1197,11 +1198,25 @@ export default function Game() {
   // reads clientWidth/clientHeight (that forced a layout every frame after HUD DOM writes).
   const lyricOverlaySizeRef = useRef({ w: 0, h: 0 });
   const lyricOverlayObserver = useRef<ResizeObserver | null>(null);
+  // Where Chrome's HTML-in-Canvas is available, the words are real HTML drawn into the overlay.
+  const poeticHtmlRef = useRef<PoeticHtmlLayer | null>(null);
   const setLyricOverlayEl = useCallback((el: HTMLCanvasElement | null) => {
     lyricOverlayObserver.current?.disconnect();
     lyricOverlayObserver.current = null;
+    poeticHtmlRef.current?.dispose();
+    poeticHtmlRef.current = null;
     lyricOverlayRef.current = el;
     if (!el) return;
+    if (htmlInCanvasSupported() && htmlLyricsWanted()) {
+      const octx = el.getContext('2d');
+      if (octx) {
+        try {
+          poeticHtmlRef.current = new PoeticHtmlLayer(el, octx);
+        } catch {
+          poeticHtmlRef.current = null;
+        }
+      }
+    }
     lyricOverlaySizeRef.current = { w: el.clientWidth, h: el.clientHeight };
     const ro = new ResizeObserver(() => {
       lyricOverlaySizeRef.current = { w: el.clientWidth, h: el.clientHeight };
@@ -4223,16 +4238,20 @@ export default function Game() {
           octx.setTransform(dpr, 0, 0, dpr, 0, 0);
           measureLyricAvoid(lyricOverlay, nowMs);
           const av = lyricAvoidRef.current;
-          drawLyricBackdrop(octx, {
+          const lyricOpts = {
             W: oW,
             H: oH,
             t,
             lines: trackLyricsRef.current.lines,
             colors: laneColorsRef.current,
             animate: optsRef.current.bgAnimation,
-            layer: 'text',
+            layer: 'text' as const,
             avoid: av.rects,
-          });
+          };
+          const htmlLayer = poeticHtmlRef.current;
+          if (!htmlLayer || !drawLyricTextHtml(octx, htmlLayer, lyricOpts)) {
+            drawLyricBackdrop(octx, lyricOpts);
+          }
         }
       }
     }

@@ -8,6 +8,7 @@
 import { getArchetypeProjection, type PovMode } from "./projections";
 import type { TrackArchetype } from "./archetypes";
 import { supabase } from "@/services/supabaseClient";
+import type { PoeticHtmlLayer } from "./poeticHtml";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -1100,4 +1101,160 @@ export function drawLyricBackdrop(ctx: CanvasRenderingContext2D, o: LyricBackdro
   }
 
   ctx.restore();
+}
+
+// ── Poetic Lines through HTML-in-Canvas ─────────────────────────────────────
+//
+// Same layout and motion as the "text" layer of drawLyricBackdrop, but every piece of type
+// is a real HTML element inside the overlay canvas (see poeticHtml.ts). The DOM is rebuilt
+// only when a line, a sung word or the screen size changes; each frame just places the
+// browser's snapshots with canvas transforms. Returns false if anything threw, after
+// clearing what was drawn, so the caller can paint the canvas-text version instead.
+
+export function drawLyricTextHtml(ctx: CanvasRenderingContext2D, layer: PoeticHtmlLayer, o: LyricBackdropOpts): boolean {
+  const { W, H, t, lines, colors, animate } = o;
+  if (layer.disabled) return false;
+  if (W <= 0 || H <= 0) return true;
+  const li = findActiveLineIdx(lines, t);
+  if (li < 0) return true;
+  const [cA, cB, cC] = colors;
+  const eA = opposingBorder(cA);
+  const eB = opposingBorder(cB);
+  const eC = opposingBorder(cC);
+  const colorKey = `${cA}${cB}${cC}`;
+  const line = lines[li];
+  const activeIdx = findActiveWordIdx(line, t);
+  const lineAge = t - line.start;
+  const { baseY, maxW, fontPx: lineFont } = lyricBand(W, H, o.avoid);
+  const L = layoutLineCentered(ctx, line, maxW, lineFont);
+  const sizeKey = `${fontGen}|${Math.round(L.size * 10)}`;
+  const baseVars = (size: number): Record<string, string> => ({
+    "--cA": cA, "--cB": cB, "--cC": cC, "--eA": eA, "--eB": eB, "--eC": eC,
+    "--bw": `${Math.max(2, size * 0.09)}px`,
+    "--ow": `${Math.max(1.5, size * 0.03)}px`,
+  });
+
+  ctx.save();
+  try {
+    // ── Giant outlined echo of the active word.
+    if (activeIdx >= 0) {
+      const w = line.words[activeIdx];
+      const u = clamp01((t - w.start) / Math.max(0.001, w.end - w.start));
+      const txt = w.text.toUpperCase();
+      let natW = echoWidthCache.get(txt);
+      if (natW === undefined) {
+        ctx.font = `400 100px ${BACKDROP_FONT}`;
+        natW = Math.max(1, ctx.measureText(txt).width);
+        if (echoWidthCache.size > 256) echoWidthCache.clear();
+        echoWidthCache.set(txt, natW);
+      }
+      const size = Math.min(H * 0.62, (100 * W * 0.92) / natW);
+      const ew = (natW * size) / 100;
+      layer.set("echo", `${li}|${activeIdx}|${Math.round(size)}|${fontGen}|${colorKey}`, () => ({
+        size, spacing: 0, pad: size * 0.05,
+        words: [{ text: txt, width: ew, cls: "" }],
+        vars: { ...baseVars(size), "--bw": "0px", "--ow": `${Math.max(1.5, size * 0.012)}px` },
+      }));
+      ctx.save();
+      ctx.translate(W / 2, H * 0.42);
+      ctx.rotate(animate ? -0.06 + 0.03 * Math.sin(t * 0.5) : -0.06);
+      const grow = animate ? 1 + 0.12 * easeOutCubic(u) : 1;
+      ctx.scale(grow, grow);
+      ctx.globalAlpha = animate ? 0.16 * (1 - u * 0.6) : 0.12;
+      layer.drawCentered("echo", 0, 0);
+      ctx.restore();
+    }
+
+    // ── Previous line drifts up and dissolves.
+    if (animate && li > 0 && lineAge < 0.45) {
+      const prev = lines[li - 1];
+      const k = easeOutCubic(lineAge / 0.45);
+      const P = layoutLineCentered(ctx, prev, maxW, lineFont);
+      layer.set("prev", `${li - 1}|${fontGen}|${Math.round(P.size * 10)}|${colorKey}`, () => ({
+        size: P.size, spacing: P.spacing, pad: P.size * 0.25,
+        words: prev.words.map((w, i) => ({ text: w.text.toUpperCase(), width: P.widths[i], cls: "sung" as const })),
+        vars: baseVars(P.size),
+      }));
+      ctx.globalAlpha = (0.6 / 0.92) * (1 - k);
+      layer.drawCentered("prev", W / 2, baseY - k * H * 0.08);
+    }
+
+    // ── Current line; the active word's slot is left empty for the hero.
+    const intro = animate ? easeOutCubic(clamp01(lineAge / 0.35)) : 1;
+    const y = baseY + (1 - intro) * H * 0.05;
+    layer.set("line", `${li}|${activeIdx}|${activeIdx < 0 ? line.words.filter((w) => t >= w.end).length : ""}|${sizeKey}|${colorKey}`, () => ({
+      size: L.size, spacing: L.spacing, pad: L.size * 0.25,
+      words: line.words.map((w, i) => ({
+        text: w.text.toUpperCase(),
+        width: L.widths[i],
+        cls: i === activeIdx ? ("slot" as const) : (activeIdx >= 0 ? i < activeIdx : t >= w.end) ? ("sung" as const) : ("todo" as const),
+      })),
+      vars: baseVars(L.size),
+    }));
+    ctx.globalAlpha = intro;
+    layer.drawCentered("line", W / 2, y);
+
+    // ── Hero word: slam, chromatic split, gradient fill with layered glow, progress sweep.
+    if (activeIdx >= 0) {
+      const w = line.words[activeIdx];
+      const txt = w.text.toUpperCase();
+      const ww = L.widths[activeIdx];
+      let x = W / 2 - L.total / 2;
+      for (let i = 0; i < activeIdx; i++) x += L.widths[i] + L.spacing;
+      const cx = x + ww / 2;
+      const u = clamp01((t - w.start) / Math.max(0.001, w.end - w.start));
+      const key = `${li}|${activeIdx}|${sizeKey}|${colorKey}`;
+      const one = (cls: "" | "sung") => ({
+        // Glow needs room: the snapshot is cut at the element's border box.
+        size: L.size, spacing: 0, pad: L.size * 1.1,
+        words: [{ text: txt, width: ww, cls }],
+        vars: baseVars(L.size),
+      });
+      layer.set("hero", key, () => ({ ...one(""), inner: true }));
+      ctx.save();
+      ctx.translate(cx, y);
+      if (animate) {
+        const slam = u < 0.2 ? 1.45 - 0.5 * (u / 0.2) : 0.95 + 0.05 * clamp01((u - 0.2) / 0.3);
+        ctx.scale(slam, slam);
+        const split = L.size * 0.035 * (1 - u);
+        layer.set("ghostA", key, () => ({ ...one(""), vars: { ...baseVars(L.size), "--g": cA, "--bw": "0px" } }));
+        layer.set("ghostB", key, () => ({ ...one(""), vars: { ...baseVars(L.size), "--g": cB, "--bw": "0px" } }));
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.55 * intro;
+        layer.drawCentered("ghostA", -split, 0);
+        layer.drawCentered("ghostB", split, 0);
+        ctx.globalCompositeOperation = "source-over";
+      }
+      ctx.globalAlpha = intro;
+      layer.drawCentered("hero", 0, 0);
+      ctx.fillStyle = cC;
+      ctx.fillRect(-ww / 2, L.size * 0.52, ww * u, Math.max(2, L.size * 0.045));
+      ctx.restore();
+    }
+
+    // ── Next line, ghosted beneath.
+    const next = lines[li + 1];
+    if (next && next.words.length) {
+      const N = layoutLineCentered(ctx, next, maxW * 0.8, H * 0.045);
+      layer.set("next", `${li + 1}|${fontGen}|${Math.round(N.size * 10)}|${colorKey}`, () => ({
+        size: N.size, spacing: N.spacing, pad: N.size * 0.25,
+        words: next.words.map((w, i) => ({ text: w.text.toUpperCase(), width: N.widths[i], cls: "" as const })),
+        vars: baseVars(N.size),
+      }));
+      ctx.globalAlpha = 0.55 * intro;
+      layer.drawCentered("next", W / 2, baseY + L.size * 0.95);
+    }
+    ctx.restore();
+    layer.report(true);
+    return true;
+  } catch {
+    ctx.restore();
+    // Wipe whatever this frame managed to draw before the canvas text goes on top.
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.restore();
+    layer.report(false);
+    return false;
+  }
 }
