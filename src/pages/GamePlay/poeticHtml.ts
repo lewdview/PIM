@@ -1,8 +1,8 @@
 // Poetic Lines, drawn with HTML-in-Canvas.
 //
 // Chrome's HTML-in-Canvas API (origin trial) lets a <canvas> draw its own child elements
-// with ctx.drawElementImage(). Here the sung line, the hero word, its colour ghosts, the
-// giant echo word and the next/previous lines are real styled HTML (CSS strokes, gradient
+// with ctx.drawElementImage(). Here the sung line, the hero word, its colour ghosts and
+// the next/previous lines are real styled HTML (CSS strokes, gradient
 // fill, layered neon glow) living inside the Poetic Lines overlay canvas. The browser
 // rasterises each element only when its text or styling changes (about once per sung word);
 // every frame after that is a plain image blit, with the slam, drift and chromatic split
@@ -92,7 +92,6 @@ const CSS = `
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
   filter:drop-shadow(0 0 .05em var(--cB)) drop-shadow(0 0 .16em var(--cB)) drop-shadow(0 0 .3em color-mix(in srgb,var(--cB) 55%,transparent))}
 .pim-ph-ghost{color:var(--g)}
-.pim-ph-echo{color:transparent;-webkit-text-stroke:var(--ow) var(--cB)}
 .pim-ph-next .w{color:var(--cC);--edge:var(--eC)}
 `;
 
@@ -106,10 +105,9 @@ function ensureStyle(): void {
 
 // ── the layer ────────────────────────────────────────────────────────────────
 
-export type PoeticPart = "echo" | "prev" | "line" | "hero" | "ghostA" | "ghostB" | "next";
-const PARTS: PoeticPart[] = ["echo", "prev", "line", "hero", "ghostA", "ghostB", "next"];
+export type PoeticPart = "prev" | "line" | "hero" | "ghostA" | "ghostB" | "next";
+const PARTS: PoeticPart[] = ["prev", "line", "hero", "ghostA", "ghostB", "next"];
 const PART_CLASS: Record<PoeticPart, string> = {
-  echo: "pim-ph pim-ph-echo",
   prev: "pim-ph pim-ph-prev",
   line: "pim-ph pim-ph-line",
   hero: "pim-ph pim-ph-hero",

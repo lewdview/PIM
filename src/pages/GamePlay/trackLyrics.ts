@@ -219,6 +219,9 @@ export interface TrackLyricDrawOpts {
   stage: number;
   /** Active-word highlight, derived from the track's cover-art lane colors. */
   highlightColor?: string;
+  /** Cover-art lane colors [A, B, C]: words take the Poetic Lines look (sung = A,
+   *  active = white→B→A gradient with glow, still to come = B outline). */
+  colors?: [string, string, string];
   /** HUD blocks (CSS px). The decal's far edge is pulled down the track to clear them. */
   avoid?: LyricAvoidRect[];
 }
@@ -233,9 +236,62 @@ function easeOutCubic(u: number): number {
 
 // Flat fallback: per-word scaling at a single projected anchor. Used when the
 // active POV has no road-like surface to paint onto (sideways / radial modes).
+// ── Poetic colouring for road paint ─────────────────────────────────────────
+// Same look as Poetic Lines: sung words in the cover's first colour, the sung-now word
+// in a white→B→A gradient with a glow, words still to come as a B outline, each over a
+// dark border in the colour opposite its fill. Draws at (x, y) with the context's own
+// alignment; `size` is the font size in the current units, `left` true when the text
+// starts at x (textAlign "left") so the gradient can be centred on the word.
+type RoadWordState = "sung" | "active" | "todo";
+function paintRoadWord(
+  c: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  size: number,
+  state: RoadWordState,
+  colors: [string, string, string],
+  glowBoost: boolean,
+  flashHue: number
+): void {
+  const [cA, cB] = colors;
+  if (state === "sung") {
+    borderText(c, text, x, 0, size, opposingBorder(cA));
+    c.fillStyle = cA;
+    c.fillText(text, x, 0);
+    return;
+  }
+  if (state === "todo") {
+    borderText(c, text, x, 0, size, opposingBorder(cB));
+    c.lineWidth = Math.max(1.5, size * 0.035);
+    c.strokeStyle = cB;
+    c.strokeText(text, x, 0);
+    return;
+  }
+  borderText(c, text, x, 0, size, opposingBorder(cB));
+  if (flashHue >= 0) {
+    c.fillStyle = `hsl(${flashHue}, 100%, 72%)`;
+  } else {
+    const g = c.createLinearGradient(0, -size / 2, 0, size / 2);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.55, cB);
+    g.addColorStop(1, cA);
+    c.fillStyle = g;
+  }
+  c.shadowColor = cB;
+  c.shadowBlur = glowBoost ? 30 : 16;
+  c.fillText(text, x, 0);
+  c.shadowBlur = 0;
+}
+
+function roadColors(opts: TrackLyricDrawOpts): [string, string, string] {
+  if (opts.colors) return opts.colors;
+  const h = opts.highlightColor || "#ffffff";
+  return [h, h, h];
+}
+
 function drawFlatTrackLyrics(ctx: CanvasRenderingContext2D, opts: TrackLyricDrawOpts): void {
   const { W, H, t, lines, povMode, archetype, stage } = opts;
-  const highlight = opts.highlightColor || "#ffffff";
+  const colors = roadColors(opts);
   if (!lines.length || W <= 0 || H <= 0) return;
 
   // Find the active line for this song time.
@@ -378,22 +434,11 @@ function drawFlatTrackLyrics(ctx: CanvasRenderingContext2D, opts: TrackLyricDraw
 
       ctx.translate(0, dy);
       ctx.scale(sx, sy);
-      ctx.globalAlpha = alpha * (isActive ? 1 : isSung ? 0.5 : 0.3);
-
-      ctx.fillStyle =
-      flashHue >= 0 ? `hsl(${flashHue}, 100%, 72%)` : isActive ? highlight : "#ffffff";
-      if (glow) {
-        ctx.shadowColor = highlight;
-        ctx.shadowBlur = 26;
-      }
-      // Dark outline keeps words readable over bright track art (scales with type).
-      ctx.strokeStyle = "rgba(0,0,0,0.8)";
-      ctx.lineWidth = Math.max(2, fontSize * 0.032);
+      ctx.globalAlpha = alpha * (isActive ? 1 : isSung ? 0.92 : 0.75);
 
       // Draw centered: text was measured in font units, scale handles perspective.
       const drawX = -widths[i] / 2;
-      ctx.strokeText(w.text, drawX, 0);
-      ctx.fillText(w.text, drawX, 0);
+      paintRoadWord(ctx, w.text, drawX, fontSize, isActive ? "active" : isSung ? "sung" : "todo", colors, glow, flashHue);
       ctx.restore();
 
       x += wW + spacing * s;
@@ -518,7 +563,7 @@ function paintDecal(
   c: CanvasRenderingContext2D,
   line: TimedLine,
   t: number,
-  highlight: string,
+  colors: [string, string, string],
   rows: number[][],
   widths: number[],
   fontPx: number,
@@ -553,16 +598,8 @@ function paintDecal(
       c.save();
       c.translate(x + wW / 2, yc + fx.dy * fontPx * s);
       c.scale(s * fx.k, s * fx.k);
-      c.globalAlpha = fx.alpha * (isActive ? 1 : isSung ? 0.55 : 0.32);
-      c.fillStyle = fx.flashHue >= 0 ? `hsl(${fx.flashHue}, 100%, 72%)` : isActive ? highlight : "#ffffff";
-      if (fx.glow || isActive) {
-        c.shadowColor = highlight;
-        c.shadowBlur = fx.glow ? 34 : 14;
-      }
-      c.strokeStyle = "rgba(0,0,0,0.85)";
-      c.lineWidth = Math.max(3, fontPx * 0.05);
-      c.strokeText(w.text, 0, 0);
-      c.fillText(w.text, 0, 0);
+      c.globalAlpha = fx.alpha * (isActive ? 1 : isSung ? 0.92 : 0.75);
+      paintRoadWord(c, w.text, 0, fontPx, isActive ? "active" : isSung ? "sung" : "todo", colors, fx.glow, fx.flashHue);
       c.restore();
 
       x += wW + spacing * s;
@@ -590,7 +627,7 @@ export function drawTrackLyrics(ctx: CanvasRenderingContext2D, opts: TrackLyricD
   if (li < 0) return;
   const line = lines[li];
   if (line.words.length === 0) return;
-  const highlight = opts.highlightColor || "#ffffff";
+  const colors = roadColors(opts);
 
   // ── Typeset flat: shrink type until the line wraps into ≤ DECAL_MAX_ROWS rows.
   const budget = DECAL_W * DECAL_FILL;
@@ -634,7 +671,7 @@ export function drawTrackLyrics(ctx: CanvasRenderingContext2D, opts: TrackLyricD
   if (activeIdx < 0) for (const w of line.words) if (t >= w.end) sung++;
   const activeWord = activeIdx >= 0 ? line.words[activeIdx] : null;
   const moving = activeWord && ANIMATED_FX.has(activeWord.effect) ? t.toFixed(3) : "";
-  const sig = `${li}|${fontGen}|${highlight}|${activeIdx}|${sung}|${moving}|${line.words.length}|${line.start}`;
+  const sig = `${li}|${fontGen}|${colors.join(",")}|${activeIdx}|${sung}|${moving}|${line.words.length}|${line.start}`;
   if (!decalCanvas && typeof document !== "undefined") decalCanvas = document.createElement("canvas");
   if (!decalCanvas) return drawFlatTrackLyrics(ctx, opts);
   if (sig !== decalSig || line !== decalLine) {
@@ -647,7 +684,7 @@ export function drawTrackLyrics(ctx: CanvasRenderingContext2D, opts: TrackLyricD
     if (!c) return drawFlatTrackLyrics(ctx, opts);
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, decalCanvas.width, decalCanvas.height);
-    decalH = paintDecal(c, line, t, highlight, rows, widths, fontPx, spacing, budget).h;
+    decalH = paintDecal(c, line, t, colors, rows, widths, fontPx, spacing, budget).h;
     decalSig = sig;
     decalLine = line;
     decalVersion++;
@@ -781,8 +818,7 @@ export function drawTrackLyrics(ctx: CanvasRenderingContext2D, opts: TrackLyricD
 // ── "Lyric Cinema" background ────────────────────────────────────────────────
 //
 // Full-screen kinetic typography painted on the canvas BEFORE the track:
-// a giant outlined echo of the active word, the current line set big along the
-// sky with a chromatic-split hero word, the next line ghosted beneath, the
+// the current line set big along the sky with a chromatic-split hero word, the next line ghosted beneath, the
 // previous line drifting away on change, and slow drifting light motes.
 
 export interface LyricBackdropOpts {
@@ -871,14 +907,12 @@ const MOTE_COUNT = 34;
 type CenteredLayout = { size: number; widths: number[]; spacing: number; total: number };
 // PERF: line layout only changes with the line and the screen size, so measure once, not every frame.
 const centeredLayoutCache = new WeakMap<TimedLine, Map<string, CenteredLayout>>();
-const echoWidthCache = new Map<string, number>();
 // Measurements taken in a fallback font are wrong once Anton (or any web font) arrives,
 // so every finished font load starts a fresh cache generation.
 let fontGen = 0;
 if (typeof document !== 'undefined' && document.fonts?.addEventListener) {
   document.fonts.addEventListener('loadingdone', () => {
     fontGen++;
-    echoWidthCache.clear();
   });
 }
 
@@ -969,34 +1003,6 @@ export function drawLyricBackdrop(ctx: CanvasRenderingContext2D, o: LyricBackdro
   const activeIdx = findActiveWordIdx(line, t);
   const lineAge = t - line.start;
   const { baseY, maxW, fontPx: lineFont } = lyricBand(W, H, o.avoid);
-
-  // ── Giant outlined echo of the active word, filling the screen behind everything.
-  if (activeIdx >= 0) {
-    const w = line.words[activeIdx];
-    const u = clamp01((t - w.start) / Math.max(0.001, w.end - w.start));
-    const txt = w.text.toUpperCase();
-    let natW = echoWidthCache.get(txt);
-    if (natW === undefined) {
-      ctx.font = `400 100px ${BACKDROP_FONT}`;
-      natW = Math.max(1, ctx.measureText(txt).width);
-      if (echoWidthCache.size > 256) echoWidthCache.clear();
-      echoWidthCache.set(txt, natW);
-    }
-    const size = Math.min(H * 0.62, (100 * W * 0.92) / natW);
-    ctx.save();
-    ctx.translate(W / 2, H * 0.42);
-    ctx.rotate(animate ? -0.06 + 0.03 * Math.sin(t * 0.5) : -0.06);
-    const grow = animate ? 1 + 0.12 * easeOutCubic(u) : 1;
-    ctx.scale(grow, grow);
-    ctx.font = `400 ${size}px ${BACKDROP_FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.globalAlpha = animate ? 0.16 * (1 - u * 0.6) : 0.12;
-    ctx.lineWidth = Math.max(1.5, size * 0.012);
-    ctx.strokeStyle = cB;
-    ctx.strokeText(txt, 0, 0);
-    ctx.restore();
-  }
 
   // ── Previous line drifts up and dissolves during the first 0.45s of a new line.
   if (animate && li > 0 && lineAge < 0.45) {
@@ -1136,35 +1142,6 @@ export function drawLyricTextHtml(ctx: CanvasRenderingContext2D, layer: PoeticHt
 
   ctx.save();
   try {
-    // ── Giant outlined echo of the active word.
-    if (activeIdx >= 0) {
-      const w = line.words[activeIdx];
-      const u = clamp01((t - w.start) / Math.max(0.001, w.end - w.start));
-      const txt = w.text.toUpperCase();
-      let natW = echoWidthCache.get(txt);
-      if (natW === undefined) {
-        ctx.font = `400 100px ${BACKDROP_FONT}`;
-        natW = Math.max(1, ctx.measureText(txt).width);
-        if (echoWidthCache.size > 256) echoWidthCache.clear();
-        echoWidthCache.set(txt, natW);
-      }
-      const size = Math.min(H * 0.62, (100 * W * 0.92) / natW);
-      const ew = (natW * size) / 100;
-      layer.set("echo", `${li}|${activeIdx}|${Math.round(size)}|${fontGen}|${colorKey}`, () => ({
-        size, spacing: 0, pad: size * 0.05,
-        words: [{ text: txt, width: ew, cls: "" }],
-        vars: { ...baseVars(size), "--bw": "0px", "--ow": `${Math.max(1.5, size * 0.012)}px` },
-      }));
-      ctx.save();
-      ctx.translate(W / 2, H * 0.42);
-      ctx.rotate(animate ? -0.06 + 0.03 * Math.sin(t * 0.5) : -0.06);
-      const grow = animate ? 1 + 0.12 * easeOutCubic(u) : 1;
-      ctx.scale(grow, grow);
-      ctx.globalAlpha = animate ? 0.16 * (1 - u * 0.6) : 0.12;
-      layer.drawCentered("echo", 0, 0);
-      ctx.restore();
-    }
-
     // ── Previous line drifts up and dissolves.
     if (animate && li > 0 && lineAge < 0.45) {
       const prev = lines[li - 1];
