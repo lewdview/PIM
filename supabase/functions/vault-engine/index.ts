@@ -1293,7 +1293,9 @@ serve(async (req) => {
         } catch (genErr) {
           // Don't let a mint failure swallow the player's payment.
           if (cryptoPaymentKey) await releaseCryptoPayment(svc, cryptoPaymentKey);
-          if (cost > 0 && !isTokenPack) {
+          // Both V⚡ charge paths (decrement_tokens and claim_token_pack_atomic) already took the
+          // tokens; give them back. The token-pack daily-limit ledger row stays, by design.
+          if (cost > 0) {
             await svc.rpc('increment_tokens', { user_uuid: user.id, amount: cost });
           }
           throw genErr;
@@ -1316,7 +1318,8 @@ serve(async (req) => {
         const profileUpdate: Record<string, any> = {
           total_pulls: newTotalPulls, pulls_since_rare_plus: newPullsSinceRarePlus,
           pity_counter: newPityCounter,
-          tokens_spent_total: (cost > 0 && !isTokenPack) ? (profile?.tokens_spent_total || 0) + cost : (profile?.tokens_spent_total || 0),
+          // tokens_spent_total is maintained by decrement_tokens / claim_token_pack_atomic; writing a
+          // value read before the charge here would undo their increment.
           daily_standard_purchased: dailyStandard,
           daily_premium_purchased: dailyPremium,
           last_purchase_day: today,
@@ -2280,6 +2283,8 @@ serve(async (req) => {
           stripe_session_id: bundlePaymentKey,
           pack_category: 'token_bundle',
           pack_size: size,
+          tier: size, // production NOT NULL column
+          card_count: 0,
           amount_cents: bundlePriceCents,
           currency: 'usdc',
           status: 'completed',
@@ -2426,6 +2431,8 @@ serve(async (req) => {
             stripe_session_id: session.id,
             pack_category: category,
             pack_size: size || 'single',
+            tier: size || 'single', // production NOT NULL column
+            card_count: tier.cardCount || 0, // production NOT NULL column
             amount_cents: tier.priceCents,
             currency: 'usd',
             status: 'pending',
