@@ -2,6 +2,17 @@
 -- No historical reward is revoked or reissued here. See docs/reward-payment-rollout.md.
 begin;
 
+-- Production's stripe_orders predates the repo's shape: it has tier/card_count/fulfilled_at
+-- (both NOT NULL first two) and lacks pack_size/currency/completed_at. Add whichever side is
+-- missing so receipts from every writer (Stripe, USDC, old rows) fit one table.
+alter table public.stripe_orders
+  add column if not exists pack_size text,
+  add column if not exists currency text,
+  add column if not exists completed_at timestamptz,
+  add column if not exists tier text,
+  add column if not exists card_count integer,
+  add column if not exists fulfilled_at timestamptz;
+
 create table if not exists public.vault_fulfillments (
   operation_key text primary key,
   owner_id uuid not null references auth.users(id),
@@ -254,10 +265,12 @@ begin
         where id=v_op.owner_id returning tokens into v_tokens;
       v_result := v_result || jsonb_build_object('isTokenBundle',true,'tokenAmount',v_amount,'newBalance',v_tokens);
     end if;
-    insert into public.stripe_orders(user_id,stripe_session_id,pack_category,pack_size,amount_cents,currency,status,cards_minted,completed_at)
-      values(v_op.owner_id,v_op.details->>'sessionId',v_op.category,v_op.size,
-        (v_op.details->>'amountCents')::integer,v_op.details->>'currency','completed',v_cards,now())
-      on conflict(stripe_session_id) do update set status='completed',cards_minted=excluded.cards_minted,completed_at=now();
+    insert into public.stripe_orders(user_id,stripe_session_id,pack_category,pack_size,tier,card_count,
+        amount_cents,currency,status,cards_minted,completed_at,fulfilled_at)
+      values(v_op.owner_id,v_op.details->>'sessionId',v_op.category,v_op.size,v_op.size,jsonb_array_length(v_cards),
+        (v_op.details->>'amountCents')::integer,v_op.details->>'currency','completed',v_cards,now(),now())
+      on conflict(stripe_session_id) do update set status='completed',cards_minted=excluded.cards_minted,
+        card_count=excluded.card_count,completed_at=now(),fulfilled_at=now();
   elsif v_op.kind = 'claw' then
     insert into public.claw_pulls(owner_id,category,size,won,card_count)
       values(v_op.owner_id,v_op.category,v_op.size,(v_op.details->>'won')::boolean,jsonb_array_length(v_cards));

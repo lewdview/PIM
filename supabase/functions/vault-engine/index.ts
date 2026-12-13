@@ -288,6 +288,8 @@ async function claimCryptoPayment(
     stripe_session_id: key,
     pack_category: category,
     pack_size: size,
+    tier: size, // production NOT NULL column
+    card_count: 0, // production NOT NULL column; the claim precedes minting
     amount_cents: amountCents,
     currency: 'usdc',
     status: 'pending',

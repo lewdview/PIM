@@ -54,8 +54,10 @@ create function public.normalize_song_id(v text) returns text language sql immut
 create table public.gameplay_records(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users,
  song_id text, accuracy numeric, medal text, timestamp timestamptz default now(), pack_rewarded boolean default false,reward_tier text default 'none');
 create table public.campaign_clears(user_id uuid,song_id text,medal text,primary key(user_id,song_id));
-create table public.stripe_orders(stripe_session_id text primary key,user_id uuid references auth.users,pack_category text,
- pack_size text,amount_cents integer,currency text,status text,cards_minted jsonb,completed_at timestamptz);
+-- Mirrors production's deployed stripe_orders (checked 2026-12-13), not the repo's assumed shape.
+create table public.stripe_orders(id uuid primary key default gen_random_uuid(),stripe_session_id text not null unique,
+ user_id uuid not null references auth.users,pack_category text not null,tier text not null,card_count integer not null,
+ amount_cents integer not null,status text default 'pending',cards_minted jsonb,created_at timestamptz default now(),fulfilled_at timestamptz);
 """
 
 
