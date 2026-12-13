@@ -962,7 +962,7 @@ const ENTRANCES: PoeticEntrance[] = ["slam", "pop", "rise", "drop", "spin", "str
 /** Seconds a sung word takes to decay to an ember. */
 const DECAY_S = 1.6;
 /** Opacity a fully decayed word keeps (relative to its sung look). */
-const DECAY_FLOOR = 0.3;
+const DECAY_FLOOR = 0.18;
 const ASH_PER_WORD = 7;
 
 function hash01(n: number): number {
