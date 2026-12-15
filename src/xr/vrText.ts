@@ -1,0 +1,305 @@
+// ═══════════════════════════════════════════════════════════════
+//  PIM VR — text and icon panels
+//  DOM can't be drawn inside an immersive session, so the HUD,
+//  Poetic Lines and judgment call-outs are canvases uploaded as
+//  textures onto planes in the scene. Each panel only redraws when
+//  its content changes.
+// ═══════════════════════════════════════════════════════════════
+
+import * as THREE from 'three';
+import type { TimedLine } from '../pages/GamePlay/trackLyrics';
+import type { Judgment } from './vrEngine';
+
+export interface CanvasPanel {
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  texture: THREE.CanvasTexture;
+  commit(): void;
+  dispose(): void;
+}
+
+/** A plane of `widthM` metres backed by a canvas at `pxPerM` resolution. */
+export function makeCanvasPanel(widthM: number, heightM: number, pxPerM = 512): CanvasPanel {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(widthM * pxPerM);
+  canvas.height = Math.round(heightM * pxPerM);
+  const ctx = canvas.getContext('2d')!;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(widthM, heightM), material);
+  return {
+    mesh, canvas, ctx, texture,
+    commit() { texture.needsUpdate = true; },
+    dispose() { texture.dispose(); material.dispose(); mesh.geometry.dispose(); },
+  };
+}
+
+const HUD_FONT = '"Anton", "Impact", "Arial Narrow", sans-serif';
+const MONO_FONT = '"JetBrains Mono", "Consolas", monospace';
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function glassBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, accent: string) {
+  ctx.clearRect(0, 0, w, h);
+  roundRect(ctx, 6, 6, w - 12, h - 12, 28);
+  ctx.fillStyle = 'rgba(6, 6, 12, 0.72)';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = accent;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 18;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+}
+
+// ── HUD: score / combo / accuracy / progress ───────────────────────────────
+
+export interface HudState {
+  title: string;
+  score: number;
+  combo: number;
+  accuracy: number;
+  progress: number;
+  accent: string;
+  status?: string;
+}
+
+export function drawHud(p: CanvasPanel, s: HudState) {
+  const { ctx, canvas } = p;
+  const W = canvas.width, H = canvas.height;
+  glassBackdrop(ctx, W, H, s.accent);
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.font = `600 ${Math.round(H * 0.075)}px ${MONO_FONT}`;
+  ctx.fillText(s.title.toUpperCase().slice(0, 28), W * 0.07, H * 0.16);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `${Math.round(H * 0.24)}px ${HUD_FONT}`;
+  ctx.fillText(s.score.toLocaleString('en-US'), W * 0.07, H * 0.44);
+
+  ctx.font = `${Math.round(H * 0.15)}px ${HUD_FONT}`;
+  ctx.fillStyle = s.combo >= 10 ? s.accent : 'rgba(255,255,255,0.8)';
+  ctx.fillText(`${s.combo}× COMBO`, W * 0.07, H * 0.65);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillText(`${s.accuracy.toFixed(1)}%`, W * 0.93, H * 0.65);
+  ctx.textAlign = 'left';
+
+  // Progress rail
+  const bx = W * 0.07, by = H * 0.76, bw = W * 0.86, bh = H * 0.045;
+  roundRect(ctx, bx, by, bw, bh, bh / 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fill();
+  roundRect(ctx, bx, by, Math.max(bh, bw * Math.min(1, Math.max(0, s.progress))), bh, bh / 2);
+  ctx.fillStyle = s.accent;
+  ctx.fill();
+
+  if (s.status) {
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.font = `500 ${Math.round(H * 0.065)}px ${MONO_FONT}`;
+    ctx.fillText(s.status, bx, H * 0.92);
+  }
+  p.commit();
+}
+
+// ── Poetic Lines: the current lyric line, sung words lit ───────────────────
+
+export function drawLyricLine(
+  p: CanvasPanel,
+  line: TimedLine | null,
+  t: number,
+  colors: { sung: string; current: string; upcoming: string },
+  fallbackText?: string,
+) {
+  const { ctx, canvas } = p;
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+
+  if (!line || line.words.length === 0) {
+    if (fallbackText) {
+      ctx.textAlign = 'center';
+      ctx.font = `${Math.round(H * 0.42)}px ${HUD_FONT}`;
+      ctx.fillStyle = colors.current;
+      ctx.shadowColor = colors.current;
+      ctx.shadowBlur = 24;
+      ctx.fillText(fallbackText, W / 2, H / 2);
+      ctx.shadowBlur = 0;
+    }
+    p.commit();
+    return;
+  }
+
+  const family = line.font ? `${line.font}, ${HUD_FONT}` : HUD_FONT;
+  // Fit the line to the panel: shrink until it fits, wrap to two rows if needed.
+  let size = Math.round(H * 0.36);
+  const space = () => size * 0.28;
+  const widthOf = () => {
+    ctx.font = `600 ${size}px ${family}`;
+    return line.words.reduce((w, wd) => w + ctx.measureText(wd.text).width, 0) + space() * (line.words.length - 1);
+  };
+  let total = widthOf();
+  while (total > W * 0.94 && size > H * 0.2) { size -= 4; total = widthOf(); }
+
+  const rows: (typeof line.words)[] = [];
+  if (total > W * 0.94) {
+    const half = Math.ceil(line.words.length / 2);
+    rows.push(line.words.slice(0, half), line.words.slice(half));
+  } else {
+    rows.push(line.words);
+  }
+
+  ctx.font = `600 ${size}px ${family}`;
+  rows.forEach((row, ri) => {
+    const rowW = row.reduce((w, wd) => w + ctx.measureText(wd.text).width, 0) + space() * (row.length - 1);
+    let x = (W - rowW) / 2;
+    const y = rows.length === 1 ? H / 2 : H * (0.3 + ri * 0.42);
+    for (const wd of row) {
+      const isCurrent = t >= wd.start && t < wd.end;
+      const isSung = t >= wd.end;
+      ctx.fillStyle = isCurrent ? colors.current : isSung ? colors.sung : colors.upcoming;
+      if (isCurrent) { ctx.shadowColor = colors.current; ctx.shadowBlur = 28; }
+      ctx.fillText(wd.text, x, y);
+      ctx.shadowBlur = 0;
+      x += ctx.measureText(wd.text).width + space();
+    }
+  });
+  p.commit();
+}
+
+// ── Results card ───────────────────────────────────────────────────────────
+
+export interface ResultsState {
+  title: string;
+  score: number;
+  accuracy: number;
+  maxCombo: number;
+  perfectPlus: number;
+  perfects: number;
+  goods: number;
+  misses: number;
+  best: number;
+  isNewBest: boolean;
+  accent: string;
+  footer: string;
+}
+
+export function drawResults(p: CanvasPanel, r: ResultsState) {
+  const { ctx, canvas } = p;
+  const W = canvas.width, H = canvas.height;
+  glassBackdrop(ctx, W, H, r.accent);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.font = `600 ${Math.round(H * 0.05)}px ${MONO_FONT}`;
+  ctx.fillText('TRANSMISSION COMPLETE', W / 2, H * 0.11);
+
+  ctx.fillStyle = '#fff';
+  ctx.font = `${Math.round(H * 0.085)}px ${HUD_FONT}`;
+  ctx.fillText(r.title.toUpperCase().slice(0, 30), W / 2, H * 0.22);
+
+  ctx.fillStyle = r.accent;
+  ctx.shadowColor = r.accent;
+  ctx.shadowBlur = 24;
+  ctx.font = `${Math.round(H * 0.17)}px ${HUD_FONT}`;
+  ctx.fillText(`${r.accuracy.toFixed(2)}%`, W / 2, H * 0.42);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#fff';
+  ctx.font = `${Math.round(H * 0.08)}px ${HUD_FONT}`;
+  ctx.fillText(`${r.score.toLocaleString('en-US')}  ·  ${r.maxCombo}× MAX`, W / 2, H * 0.54);
+
+  const cols: [string, number, string][] = [
+    ['PERFECT+', r.perfectPlus, '#fff6a8'],
+    ['PERFECT', r.perfects, '#7cf9ff'],
+    ['GOOD', r.goods, '#a6ff8c'],
+    ['MISS', r.misses, '#ff6b81'],
+  ];
+  cols.forEach(([label, n, c], i) => {
+    const x = W * (0.16 + i * 0.227);
+    ctx.fillStyle = c;
+    ctx.font = `${Math.round(H * 0.075)}px ${HUD_FONT}`;
+    ctx.fillText(String(n), x, H * 0.68);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = `600 ${Math.round(H * 0.035)}px ${MONO_FONT}`;
+    ctx.fillText(label, x, H * 0.74);
+  });
+
+  ctx.fillStyle = r.isNewBest ? r.accent : 'rgba(255,255,255,0.6)';
+  ctx.font = `600 ${Math.round(H * 0.045)}px ${MONO_FONT}`;
+  ctx.fillText(r.isNewBest ? 'NEW VR BEST' : `VR BEST ${r.best.toLocaleString('en-US')}`, W / 2, H * 0.83);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.font = `500 ${Math.round(H * 0.04)}px ${MONO_FONT}`;
+  ctx.fillText(r.footer, W / 2, H * 0.93);
+  p.commit();
+}
+
+// ── Judgment call-outs and swipe chevrons (prerendered once) ───────────────
+
+export const JUDGMENT_COLORS: Record<Judgment, string> = {
+  'PERFECT+': '#fff6a8',
+  PERFECT: '#7cf9ff',
+  GOOD: '#a6ff8c',
+  MISS: '#ff6b81',
+};
+
+export function makeJudgmentTexture(j: Judgment): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `96px ${HUD_FONT}`;
+  const color = JUDGMENT_COLORS[j];
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 22;
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+  ctx.strokeText(j, 256, 66);
+  ctx.fillStyle = color;
+  ctx.fillText(j, 256, 66);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** An upward chevron; rotate the plane to point it any of the 8 ways. */
+export function makeChevronTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const draw = (y: number, alpha: number) => {
+    ctx.beginPath();
+    ctx.moveTo(48, y + 70);
+    ctx.lineTo(128, y);
+    ctx.lineTo(208, y + 70);
+    ctx.lineWidth = 34;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 16;
+    ctx.stroke();
+  };
+  draw(40, 1);
+  draw(120, 0.55);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
