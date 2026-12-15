@@ -25,6 +25,17 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+// Slash across the pack's tear strip, the way a player rips it open.
+async function slashPack(page: Page) {
+  const box = await page.getByTestId('pack-slash-target').boundingBox();
+  if (!box) return;
+  const y = box.y + box.height * 0.12;
+  await page.mouse.move(box.x - 30, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 14; i++) await page.mouse.move(box.x - 30 + ((box.width + 60) * i) / 14, y + Math.sin(i / 2) * 4);
+  await page.mouse.up();
+}
+
 async function chromeState(page: Page) {
   return page.evaluate((selectors) => {
     const out: Record<string, string> = { hold: String(document.body.classList.contains('pim-chrome-hold')) };
@@ -65,9 +76,14 @@ test('chrome stays hidden through the whole pack opening and returns after', asy
   await expectChromeHidden(page, isMobile);
   await page.screenshot({ path: test.info().outputPath('1-before-tear.png') });
 
-  // Tap to rip, then tap through each card (first-time unlocks wait for a tap).
+  // A tap alone no longer opens the pack: it only nudges the swipe hint.
   const vp = page.viewportSize()!;
   await page.mouse.click(vp.width / 2, vp.height / 2);
+  await page.waitForTimeout(300);
+  expect(await phase()).toBe('idle');
+
+  // Slash to rip, then tap through each card (first-time unlocks wait for a tap).
+  await slashPack(page);
   const seen = new Set<string>();
   await expect(async () => {
     const p = (await phase()) ?? 'gone';
@@ -75,7 +91,8 @@ test('chrome stays hidden through the whole pack opening and returns after', asy
     if (p !== 'layout' && p !== 'inspect') {
       const s = await chromeState(page);
       expect(s.hold, `chrome hold during ${p}`).toBe('true');
-      await page.mouse.click(vp.width / 2, p === 'idle' ? vp.height / 2 : vp.height * 0.8);
+      if (p === 'idle') await slashPack(page);
+      else await page.mouse.click(vp.width / 2, vp.height * 0.8);
     }
     expect(p).toBe('layout');
   }).toPass({ timeout: 60_000, intervals: [700] });
