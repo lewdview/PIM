@@ -12,7 +12,9 @@ import { farcasterService } from '../../services/farcasterService';
 import { Share2, Check, Sparkles } from 'lucide-react';
 import Card from '../Card';
 import FoilPackFace from '../foil/FoilPackFace';
-import { FOIL_TEAR_Y, FOIL_STRIP_CLIP, FOIL_BODY_CLIP, FOIL_CONFETTI } from '../foil/foilTear';
+import { FOIL_TEAR_Y, FOIL_CONFETTI } from '../foil/foilTear';
+import { buildSlashCut, defaultSlashCut, stripClip, bodyClip, seamPath, seamYAt, type SlashCut, type SlashPoint } from './slashTear';
+import SlashTrail, { type TrailPoint } from './SlashTrail';
 import SongUnlockReveal from './SongUnlockReveal';
 import RarityBadge from '../RarityBadge';
 import RarityRevealFX, { CardRimLight, type TierRevealState } from './RarityRevealFX';
@@ -278,9 +280,48 @@ function PackBagContents({ meta, sampleCard }: { meta: RevealPackMeta; sampleCar
   return <CyberPackBagContents meta={meta} sampleCard={sampleCard} />;
 }
 
-// ── Foil pack shell: the tear runs along the printed tear strip ───────
+// ── Slash seam: the glowing cut the finger leaves on the pack ─────────
 
-function FoilPackShell({ meta, phase }: { meta: RevealPackMeta; phase: Phase }) {
+function SlashSeam({ cut, accent, opacity = 1 }: { cut: SlashCut; accent: string; opacity?: number }) {
+  const d = seamPath(cut);
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      aria-hidden
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', zIndex: 3, opacity }}
+    >
+      <path d={d} fill="none" stroke={accent} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={0.45} style={{ filter: 'blur(4px)' }} />
+      <path d={d} fill="none" stroke="#000" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={0.85} />
+      <path d={d} fill="none" stroke="#fff" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" style={{ filter: `drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px ${accent})` }} />
+    </svg>
+  );
+}
+
+/** Light leaking out of the opened part of the cut. */
+function SlashLight({ cut, accent, phase }: { cut: SlashCut; accent: string; phase: 'live' | 'tearing' | 'torn' }) {
+  const from = phase === 'live' ? cut.from : 0;
+  const to = phase === 'live' ? cut.to : 100;
+  const strength = phase === 'live' ? 0.25 + cut.progress * 0.6 : 0.85;
+  return (
+    <motion.div
+      initial={false}
+      animate={phase === 'torn' ? { opacity: [0.9, 0.55, 0], scaleY: [1, 1.8, 2.2] } : { opacity: strength, scaleY: 1 }}
+      transition={phase === 'torn' ? { duration: 1.1, ease: 'easeOut' } : { duration: 0.08 }}
+      style={{
+        position: 'absolute', left: `${from - (phase === 'live' ? 2 : 10)}%`, width: `${to - from + (phase === 'live' ? 4 : 20)}%`,
+        top: `calc(${cut.tearY}% - 70px)`, height: '90px',
+        transformOrigin: '50% 100%',
+        background: `radial-gradient(60% 100% at 50% 100%, #fff 0%, ${accent} 35%, transparent 75%)`,
+        filter: 'blur(6px)', mixBlendMode: 'screen', pointerEvents: 'none', zIndex: 3,
+      }}
+    />
+  );
+}
+
+// ── Foil pack shell: the tear follows the player's slash across the tear strip ──
+
+function FoilPackShell({ meta, phase, cut }: { meta: RevealPackMeta; phase: Phase; cut: SlashCut | null }) {
   const isBombshell = meta.category === 'bombshell' || meta.category === 'bombshell_token' || meta.label?.toLowerCase().includes('bombshell');
   const variant = get365CardVariantStyle(meta.category || meta.label);
   const countNum = meta.cardCount >= 50 ? 50 : meta.cardCount >= 25 ? 25 : meta.cardCount >= 10 ? 10 : meta.cardCount >= 5 ? 5 : meta.cardCount >= 2 ? 2 : 1;
@@ -289,9 +330,13 @@ function FoilPackShell({ meta, phase }: { meta: RevealPackMeta; phase: Phase }) 
     () => meta.coverImage || (isBombshell ? getRandomBombshellPackCover(countNum) : getPackCoverFallback(meta.category)),
     [meta.coverImage, meta.category, isBombshell, countNum],
   );
+  const fallbackCut = useMemo(() => defaultSlashCut(FOIL_TEAR_Y), []);
+  const c = cut ?? fallbackCut;
   const isTearing = phase === 'tearing';
   const isTorn = ['snap', 'pause', 'rise', 'flipping', 'layout', 'inspect'].includes(phase);
-  const tension = phase === 'grip' || phase === 'tension';
+  const isLive = !isTorn && !isTearing && !!cut && cut.progress > 0;
+  // The strip hinges on the end the blade hasn't reached yet
+  const hinge = c.dir === 1 ? '100% 12%' : '0% 12%';
 
   const face = (
     <FoilPackFace
@@ -309,83 +354,53 @@ function FoilPackShell({ meta, phase }: { meta: RevealPackMeta; phase: Phase }) 
 
   return (
     <>
-      {/* Pack body below the tear line */}
+      {/* Pack body below the cut */}
       <motion.div
         initial={false}
         animate={isTorn ? { y: 34, opacity: 0.5, scale: 0.97 } : { y: 0, opacity: 1, scale: 1 }}
         transition={isTorn ? { duration: 0.45, ease: [0.22, 1, 0.36, 1] } : { duration: 0.2 }}
-        style={{ position: 'absolute', inset: 0, clipPath: FOIL_BODY_CLIP }}
+        style={{ position: 'absolute', inset: 0, clipPath: bodyClip(c) }}
       >
         {face}
       </motion.div>
 
-      {/* Tear strip: lifts while tearing, then flies off */}
+      {/* Tear strip: peels up behind the blade, then flies off the way it was slashed */}
       <motion.div
         initial={false}
         animate={
           isTorn
-            ? { x: 70, y: -110, rotate: 38, opacity: 0 }
+            ? { x: c.dir * 90, y: -120, rotate: c.dir * 38, opacity: 0 }
             : isTearing
-            ? { x: 0, y: -12, rotate: -9, opacity: 1 }
-            : tension
-            ? { y: -2, rotate: -1.5, opacity: 1 }
+            ? { x: 0, y: -12, rotate: c.dir * -9, opacity: 1 }
+            : isLive
+            ? { x: 0, y: -1.5 - c.progress * 4, rotate: c.dir * -c.progress * 3, opacity: 1 }
             : { x: 0, y: 0, rotate: 0, opacity: 1 }
         }
-        transition={isTorn ? { duration: 0.55, ease: [0.3, 0.6, 0.4, 1] } : { duration: 0.25, ease: 'easeOut' }}
-        style={{ position: 'absolute', inset: 0, clipPath: FOIL_STRIP_CLIP, transformOrigin: '100% 12%', zIndex: 2 }}
+        transition={isTorn ? { duration: 0.55, ease: [0.3, 0.6, 0.4, 1] } : isLive ? { duration: 0.06 } : { duration: 0.25, ease: 'easeOut' }}
+        style={{ position: 'absolute', inset: 0, clipPath: stripClip(c), transformOrigin: hinge, zIndex: 2 }}
       >
         {face}
       </motion.div>
 
-      {/* Hot seam along the tear while it opens */}
-      <AnimatePresence>
-        {isTearing && (
-          <motion.div
-            key="foil-seam"
-            initial={{ scaleX: 0, opacity: 0 }}
-            animate={{ scaleX: 1, opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.38, ease: 'easeIn' }}
-            style={{
-              position: 'absolute', left: 0, right: 0, top: `${FOIL_TEAR_Y}%`, height: 3, marginTop: -1.5,
-              transformOrigin: '0% 50%', borderRadius: 2,
-              background: '#fff', boxShadow: `0 0 10px #fff, 0 0 22px ${meta.accent}, 0 0 40px ${meta.accent}`,
-              pointerEvents: 'none', zIndex: 3,
-            }}
-          />
-        )}
-      </AnimatePresence>
+      {/* Hot seam where the blade has been */}
+      {(isLive || isTearing) && <SlashSeam cut={isTearing ? { ...c, from: 0, to: 100, progress: 1 } : c} accent={meta.accent} />}
 
       {/* Light spilling out of the opening */}
-      <AnimatePresence>
-        {(isTearing || isTorn) && (
-          <motion.div
-            key="foil-light"
-            initial={{ opacity: 0, scaleY: 0.2 }}
-            animate={isTorn ? { opacity: [0.9, 0.55, 0], scaleY: [1, 1.8, 2.2] } : { opacity: 0.85, scaleY: 1 }}
-            exit={{ opacity: 0 }}
-            transition={isTorn ? { duration: 1.1, ease: 'easeOut' } : { duration: 0.3 }}
-            style={{
-              position: 'absolute', left: '-10%', right: '-10%', top: `calc(${FOIL_TEAR_Y}% - 70px)`, height: '90px',
-              transformOrigin: '50% 100%',
-              background: `radial-gradient(60% 100% at 50% 100%, #fff 0%, ${meta.accent} 35%, transparent 75%)`,
-              filter: 'blur(6px)', mixBlendMode: 'screen', pointerEvents: 'none', zIndex: 3,
-            }}
-          />
-        )}
-      </AnimatePresence>
+      {(isLive || isTearing || isTorn) && (
+        <SlashLight cut={c} accent={meta.accent} phase={isTorn ? 'torn' : isTearing ? 'tearing' : 'live'} />
+      )}
 
-      {/* Foil confetti off the tear */}
-      {isTorn && phase === 'snap' && FOIL_CONFETTI.map((c, i) => (
+      {/* Foil confetti off the tear, thrown the way the slash went */}
+      {isTorn && phase === 'snap' && FOIL_CONFETTI.map((f, i) => (
         <motion.div
           key={i}
           initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }}
-          animate={{ x: c.dx, y: [0, c.dy, c.dy + 140], rotate: c.rot, opacity: [1, 1, 0] }}
-          transition={{ duration: 1.1, delay: c.delay, ease: 'easeOut' }}
+          animate={{ x: f.dx + c.dir * 40, y: [0, f.dy, f.dy + 140], rotate: f.rot, opacity: [1, 1, 0] }}
+          transition={{ duration: 1.1, delay: f.delay, ease: 'easeOut' }}
           style={{
-            position: 'absolute', left: `${c.x}%`, top: `${FOIL_TEAR_Y}%`,
-            width: c.w, height: c.h, borderRadius: 1,
-            background: `linear-gradient(135deg, hsl(${c.hue} 100% 80%), ${meta.accent}, hsl(${(c.hue + 120) % 360} 100% 70%))`,
+            position: 'absolute', left: `${f.x}%`, top: `${seamYAt(c, f.x)}%`,
+            width: f.w, height: f.h, borderRadius: 1,
+            background: `linear-gradient(135deg, hsl(${f.hue} 100% 80%), ${meta.accent}, hsl(${(f.hue + 120) % 360} 100% 70%))`,
             boxShadow: `0 0 6px ${meta.accent}`,
             pointerEvents: 'none', zIndex: 4,
           }}
@@ -397,15 +412,21 @@ function FoilPackShell({ meta, phase }: { meta: RevealPackMeta; phase: Phase }) 
 
 // ── Pack Shell (the bag visual) ──────────────────────────────────────
 
-function PackShell({ meta, phase, sampleCard }: { meta: RevealPackMeta; phase: Phase; sampleCard?: OwnedCard['card'] }) {
+/** Tear line for each pack design, in % from the top. */
+const CYBER_TEAR_Y = 49;
+
+function PackShell({ meta, phase, sampleCard, cut }: { meta: RevealPackMeta; phase: Phase; sampleCard?: OwnedCard['card']; cut: SlashCut | null }) {
   const packDesignStyle = useVaultStore((s) => s.packDesignStyle);
-  if (packDesignStyle !== 'cyber_cartridge') return <FoilPackShell meta={meta} phase={phase} />;
-  return <CyberPackShell meta={meta} phase={phase} sampleCard={sampleCard} />;
+  if (packDesignStyle !== 'cyber_cartridge') return <FoilPackShell meta={meta} phase={phase} cut={cut} />;
+  return <CyberPackShell meta={meta} phase={phase} sampleCard={sampleCard} cut={cut} />;
 }
 
-function CyberPackShell({ meta, phase, sampleCard }: { meta: RevealPackMeta; phase: Phase; sampleCard?: OwnedCard['card'] }) {
+function CyberPackShell({ meta, phase, sampleCard, cut }: { meta: RevealPackMeta; phase: Phase; sampleCard?: OwnedCard['card']; cut: SlashCut | null }) {
   const isTorn = ['snap', 'pause', 'rise', 'flipping', 'layout', 'inspect'].includes(phase);
   const isTearing = phase === 'tearing';
+  const fallbackCut = useMemo(() => defaultSlashCut(CYBER_TEAR_Y), []);
+  const c = cut ?? fallbackCut;
+  const isLive = !isTorn && !isTearing && !!cut && cut.progress > 0;
   const isBombshell = meta.category === 'bombshell' || meta.category === 'bombshell_token' || meta.label?.toLowerCase().includes('bombshell');
 
   return (
@@ -428,6 +449,14 @@ function CyberPackShell({ meta, phase, sampleCard }: { meta: RevealPackMeta; pha
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Live cut while the player is slashing */}
+      {isLive && (
+        <>
+          <SlashLight cut={c} accent={meta.accent} phase="live" />
+          <SlashSeam cut={c} accent={meta.accent} />
+        </>
+      )}
 
       {/* Tearing mask — visible during tear phase */}
       <AnimatePresence>
@@ -497,12 +526,12 @@ function CyberPackShell({ meta, phase, sampleCard }: { meta: RevealPackMeta; pha
           <>
             <motion.div
               key="top-half"
-              initial={{ rotateX: 0, y: 0, opacity: 1 }}
-              animate={{ rotateX: -45, y: -60, opacity: 0.3 }}
+              initial={{ rotateX: 0, x: 0, y: 0, opacity: 1 }}
+              animate={{ rotateX: -45, x: c.dir * 24, y: -60, rotate: c.dir * 6, opacity: 0.3 }}
               transition={{ duration: 0.12, ease: [0.4, 0, 0.2, 1] }}
               style={{
                 position: 'absolute', inset: 0,
-                clipPath: 'polygon(0 0, 100% 0, 98% 48%, 2% 50%)',
+                clipPath: stripClip(c),
                 borderRadius: '8px', overflow: 'hidden',
                 background: isBombshell ? 'linear-gradient(165deg, #13010b 0%, #2d031c 40%, #0d0108 100%)' : (meta.gradient || '#0a0814'), transformOrigin: 'top center',
                 border: '1.5px solid rgba(255,255,255,0.12)',
@@ -517,7 +546,7 @@ function CyberPackShell({ meta, phase, sampleCard }: { meta: RevealPackMeta; pha
               transition={{ duration: 0.12, ease: [0.4, 0, 0.2, 1] }}
               style={{
                 position: 'absolute', inset: 0,
-                clipPath: 'polygon(2% 50%, 98% 48%, 100% 100%, 0 100%)',
+                clipPath: bodyClip(c),
                 borderRadius: '8px', overflow: 'hidden',
                 background: isBombshell ? 'linear-gradient(165deg, #13010b 0%, #2d031c 40%, #0d0108 100%)' : (meta.gradient || '#0a0814'),
                 border: '1.5px solid rgba(255,255,255,0.12)',
@@ -529,6 +558,47 @@ function CyberPackShell({ meta, phase, sampleCard }: { meta: RevealPackMeta; pha
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+// ── Slash guide: shows where and which way to swipe ───────────────────
+
+function SlashGuide({ tearY, accent, nudge }: { tearY: number; accent: string; nudge: boolean }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.12 } }}
+      transition={{ duration: 0.4, delay: nudge ? 0 : 0.9 }}
+      aria-hidden
+      style={{ position: 'absolute', left: '-14%', right: '-14%', top: `${tearY}%`, height: 0, pointerEvents: 'none', zIndex: 6 }}
+    >
+      {/* Cut line */}
+      <div style={{
+        position: 'absolute', left: '10%', right: '10%', top: -1, height: 2,
+        backgroundImage: `repeating-linear-gradient(90deg, rgba(255,255,255,0.85) 0 7px, transparent 7px 13px)`,
+        filter: `drop-shadow(0 0 4px ${accent})`, opacity: 0.55,
+      }} />
+      {/* Ghost blade sweeping across */}
+      <motion.div
+        initial={{ left: '2%', opacity: 0 }}
+        animate={{ left: ['2%', '2%', '96%', '96%'], opacity: [0, 1, 1, 0] }}
+        transition={{ duration: nudge ? 0.9 : 1.6, times: [0, 0.12, 0.75, 1], repeat: nudge ? 2 : Infinity, repeatDelay: nudge ? 0.15 : 1.1, ease: 'easeInOut' }}
+        style={{ position: 'absolute', top: -14, width: 28, height: 28, marginLeft: -14 }}
+      >
+        <div style={{
+          position: 'absolute', right: 10, top: 12, width: 70, height: 4, borderRadius: 4,
+          background: `linear-gradient(90deg, transparent, ${accent}, #fff)`,
+          filter: `blur(1px) drop-shadow(0 0 6px ${accent})`,
+        }} />
+        <div style={{
+          position: 'absolute', inset: 2, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.35) 45%, transparent 70%)',
+          boxShadow: `0 0 14px ${accent}, 0 0 28px ${accent}`,
+          border: '1.5px solid rgba(255,255,255,0.8)',
+        }} />
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -994,7 +1064,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
 
   // ── Timeline Controller (Post-Snap Reveal) ─────────────────────────
 
-  const triggerRevealSequence = useCallback(async () => {
+  const triggerRevealSequence = useCallback(async (opts?: { slashed?: boolean }) => {
     if (sequenceRunning.current) return;
     if (abortRef.current) return;
     sequenceRunning.current = true;
@@ -1018,7 +1088,8 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
     } else {
       playTear();
     }
-    if (await abortableWait(400)) return;
+    // A hand-slashed pack is already cut: just let the strip peel before it snaps off
+    if (await abortableWait(opts?.slashed ? 150 : 400)) return;
 
     setPhase('snap');
     if (isBombshell) {
@@ -1027,7 +1098,8 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
     } else {
       playSnap();
     }
-    if (await abortableWait(300)) return;
+    // Give the hand-torn strip time to fly off before the cards take over
+    if (await abortableWait(opts?.slashed ? 420 : 300)) return;
 
     // Phase 5: REVEAL PAUSE — anticipation builder
     setPhase('pause');
@@ -1131,25 +1203,180 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
     // We now pause here for the user to examine the cards and click continue.
   }, [cards, isBombshell, reduceMotion, isBonusIndex]);
 
-  // ── Mobile tap-to-rip (fallback for when drag is difficult) ─────────
-  const handlePackTap = useCallback(() => {
-    if (phase !== 'idle') return;
+  // ── Slash-to-rip ────────────────────────────────────────────────────
+  // Finger or mouse goes down anywhere, then sweeps across the pack. The cut
+  // opens behind the pointer along the tear line, shaped by the stroke; crossing
+  // most of the pack rips it. Letting go early heals the cut.
+
+  const packDesignStyle = useVaultStore((s) => s.packDesignStyle);
+  const tearY = packDesignStyle === 'cyber_cartridge' ? CYBER_TEAR_Y : FOIL_TEAR_Y;
+  const tearBand = packDesignStyle === 'cyber_cartridge' ? 7 : 3.5;
+  const packRef = useRef<HTMLDivElement>(null);
+  const trailRef = useRef<TrailPoint[]>([]);
+  const [cut, setCut] = useState<SlashCut | null>(null);
+  const [slashNudge, setSlashNudge] = useState(0);
+  const slashRef = useRef<{
+    pointerId: number;
+    points: SlashPoint[];
+    from: number; to: number;
+    firstX: number | null;
+    travel: number;
+    lastScreen: { x: number; y: number; t: number };
+    recent: Array<{ x: number; t: number }>;
+    buzzStep: number;
+    tensed: boolean;
+    raf: number;
+  } | null>(null);
+  const SLASH_RIP_AT = 0.9;      // crossing this much rips immediately
+  const SLASH_FLICK_AT = 0.55;   // a fast flick that crossed this much rips on release
+
+  const buzz = (pattern: number | number[]) => {
+    try { navigator.vibrate?.(pattern); } catch { /* not supported */ }
+  };
+
+  const completeSlash = useCallback((dir: 1 | -1, points: SlashPoint[]) => {
+    const s = slashRef.current;
+    if (s) cancelAnimationFrame(s.raf);
+    slashRef.current = null;
+    setCut(buildSlashCut(points, { tearY, band: tearBand, from: 0, to: 100, dir }));
+    buzz([14, 30, 36]);
+    triggerRevealSequence({ slashed: true });
+  }, [tearY, tearBand, triggerRevealSequence]);
+
+  const healSlash = useCallback((wasTap: boolean) => {
+    const s = slashRef.current;
+    if (s) cancelAnimationFrame(s.raf);
+    slashRef.current = null;
+    setCut(null);
+    setPhase((p) => (p === 'grip' || p === 'tension' ? 'idle' : p));
+    if (wasTap) setSlashNudge((n) => n + 1);
+  }, []);
+
+  const handleSlashDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (phase !== 'idle' || slashRef.current) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if ((e.target as HTMLElement).closest('button, a, [role="link"], input')) return;
+    const container = containerRef.current;
+    if (!container) return;
+    try { container.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    const now = performance.now();
+    const cr = container.getBoundingClientRect();
+    slashRef.current = {
+      pointerId: e.pointerId, points: [], from: 101, to: -1, firstX: null, travel: 0,
+      lastScreen: { x: e.clientX, y: e.clientY, t: now },
+      recent: [{ x: e.clientX, t: now }],
+      buzzStep: 0, tensed: false, raf: 0,
+    };
+    trailRef.current.push({ x: e.clientX - cr.left, y: e.clientY - cr.top, t: now, onPack: false });
     setPhase('grip');
-    if (isBombshell) {
-      playCrinkle();
-      playBombshellHeartbeat();
-    } else {
-      playCrinkle();
+    playCrinkle();
+    if (isBombshell) playBombshellHeartbeat();
+  }, [phase, isBombshell]);
+
+  const handleSlashMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const s = slashRef.current;
+    const container = containerRef.current;
+    const pack = packRef.current;
+    if (!s || e.pointerId !== s.pointerId || !container || !pack) return;
+    const cr = container.getBoundingClientRect();
+    const pr = pack.getBoundingClientRect();
+    // Coalesced events keep fast swipes smooth on 120 Hz screens
+    const events = (e.nativeEvent.getCoalescedEvents?.() ?? []) as PointerEvent[];
+    const samples = events.length ? events : [e.nativeEvent];
+    const now = performance.now();
+
+    for (const ev of samples) {
+      const lx = ((ev.clientX - pr.left) / pr.width) * 100;
+      const ly = ((ev.clientY - pr.top) / pr.height) * 100;
+      const onPack = ly > -15 && ly < 115;
+      s.travel += Math.hypot(ev.clientX - s.lastScreen.x, ev.clientY - s.lastScreen.y);
+      // Count the part of the pack the blade swept since the last sample
+      const prevLx = ((s.lastScreen.x - pr.left) / pr.width) * 100;
+      if (onPack) {
+        const lo = Math.max(0, Math.min(prevLx, lx));
+        const hi = Math.min(100, Math.max(prevLx, lx));
+        if (hi > lo) {
+          s.from = Math.min(s.from, lo);
+          s.to = Math.max(s.to, hi);
+        }
+        if (lx >= -5 && lx <= 105) {
+          if (s.firstX === null) s.firstX = lx;
+          s.points.push({ x: lx, y: ly });
+        }
+      }
+      s.lastScreen = { x: ev.clientX, y: ev.clientY, t: now };
+      trailRef.current.push({ x: ev.clientX - cr.left, y: ev.clientY - cr.top, t: now, onPack: onPack && lx >= 0 && lx <= 100 });
     }
-    // Auto-advance through tension to rip after a brief grip
-    setTimeout(() => {
+    s.recent.push({ x: e.clientX, t: now });
+    while (s.recent.length > 2 && now - s.recent[0].t > 90) s.recent.shift();
+
+    const progress = s.to > s.from ? (s.to - s.from) / 100 : 0;
+    const lastX = s.points.length ? s.points[s.points.length - 1].x : 50;
+    const dir: 1 | -1 = s.firstX !== null && lastX < s.firstX ? -1 : 1;
+
+    // Haptic ticks as the blade bites through the foil
+    const step = Math.floor(progress / 0.15);
+    if (step > s.buzzStep) { s.buzzStep = step; buzz(6); }
+    if (!s.tensed && progress > 0.3) {
+      s.tensed = true;
       setPhase('tension');
       playTension();
-      setTimeout(() => {
-        triggerRevealSequence();
-      }, 350);
-    }, 300);
-  }, [phase, isBombshell, triggerRevealSequence]);
+    }
+
+    if (progress >= SLASH_RIP_AT) {
+      completeSlash(dir, s.points);
+      return;
+    }
+    if (progress > 0 && !s.raf) {
+      s.raf = requestAnimationFrame(() => {
+        const cur = slashRef.current;
+        if (!cur) return;
+        cur.raf = 0;
+        setCut(buildSlashCut(cur.points, { tearY, band: tearBand, from: cur.from, to: cur.to, dir }));
+      });
+    }
+  }, [completeSlash, tearY, tearBand]);
+
+  const handleSlashUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const s = slashRef.current;
+    if (!s || e.pointerId !== s.pointerId) return;
+    try { containerRef.current?.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    const progress = s.to > s.from ? (s.to - s.from) / 100 : 0;
+    const first = s.recent[0];
+    const last = s.recent[s.recent.length - 1];
+    const speed = first && last && last.t > first.t ? Math.abs(last.x - first.x) / (last.t - first.t) : 0; // px/ms
+    const lastX = s.points.length ? s.points[s.points.length - 1].x : 50;
+    const dir: 1 | -1 = s.firstX !== null && lastX < s.firstX ? -1 : 1;
+    if (e.type === 'pointerup' && progress >= SLASH_FLICK_AT && speed > 0.6) {
+      completeSlash(dir, s.points);
+    } else {
+      healSlash(e.type === 'pointerup' && s.travel < 8);
+    }
+  }, [completeSlash, healSlash]);
+
+  // Keyboard: Enter / Space draws the blade across for you
+  const autoSlash = useCallback(() => {
+    if (phase !== 'idle' || slashRef.current) return;
+    setPhase('grip');
+    playCrinkle();
+    const start = performance.now();
+    const dur = reduceMotion ? 120 : 420;
+    const pts: SlashPoint[] = [];
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - start) / dur);
+      const x = t * 100;
+      pts.push({ x, y: tearY + Math.sin(t * Math.PI * 2) * 2 });
+      if (t >= 1) { completeSlash(1, pts); return; }
+      setCut(buildSlashCut(pts, { tearY, band: tearBand, from: 0, to: x, dir: 1 }));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, [phase, reduceMotion, tearY, tearBand, completeSlash]);
+
+  // A new pack starts uncut
+  useEffect(() => {
+    if (phase === 'preloading') { setCut(null); trailRef.current = []; }
+  }, [phase]);
 
   // ── Hover/Inspect/Lock Logic ─────────────────────────────────────────
 
@@ -1309,17 +1536,24 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
       ref={containerRef}
       data-pack-phase={phase}
       onMouseMove={handleMouseMove}
+      onPointerDown={handleSlashDown}
+      onPointerMove={handleSlashMove}
+      onPointerUp={handleSlashUp}
+      onPointerCancel={handleSlashUp}
       style={{
+        touchAction: showPack ? 'none' : undefined,
+        userSelect: 'none', WebkitUserSelect: 'none',
         position: 'fixed', inset: 0, zIndex: 80,
         background: '#050402',
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
-        overflow: 'hidden', cursor: phase === 'idle' ? 'pointer' : 'default',
+        overflow: 'hidden', cursor: ['idle', 'grip', 'tension'].includes(phase) ? 'crosshair' : 'default',
       }}
     >
       <style>{shimmerKeyframes}</style>
       <GrainOverlay />
       <FXLayer phase={phase} accent={meta.accent} />
+      <SlashTrail pointsRef={trailRef} accent={meta.accent} running={showPack} zIndex={60} />
 
       {/* ── PRELOADING UI ───────────────────────────────────────── */}
       <AnimatePresence>
@@ -1415,47 +1649,24 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
         {showPack && (
           <motion.div
             key="pack-wrapper"
-            // Drag Interactive (desktop) + tap fallback (mobile)
-            drag={['idle', 'grip', 'tension'].includes(phase) ? 'y' : false}
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={0.2}
-            onDragStart={() => {
-              if (phase !== 'idle') return;
-              setPhase('grip');
-              playCrinkle();
+            ref={packRef}
+            data-testid="pack-slash-target"
+            role="button"
+            tabIndex={phase === 'idle' ? 0 : -1}
+            aria-label="Slash across the pack to rip it open"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); autoSlash(); }
             }}
-            onDrag={(_, info) => {
-              if (!['idle', 'grip', 'tension'].includes(phase)) return;
-              const y = info.offset.y;
-
-              if (y > 40 && phase !== 'tension') {
-                setPhase('tension');
-                playTension();
-              }
-
-              if (y > 150) {
-                // Drag threshold passed! Trigger tear and snap
-                triggerRevealSequence();
-              }
-            }}
-            onDragEnd={(_, info) => {
-              // Return to idle if drag didn't pass rip threshold
-              if (['grip', 'tension'].includes(phase) && info.offset.y <= 150) {
-                setPhase('idle');
-              }
-            }}
-            // Mobile tap-to-rip fallback
-            onClick={handlePackTap}
             // Idle float
             animate={
               phase === 'idle'
                 ? { y: [-4, 4, -4], rotate: [-1, 1, -1], scale: 1 }
                 : phase === 'grip'
-                ? { y: 0, rotate: 0, scale: [1, 0.96, 0.96, 0.94], x: [0, -2, 2, -2, 2, -1, 1, 0] }
+                ? { y: 0, rotate: 0, scale: 0.985, x: 0 }
                 : phase === 'tension'
-                ? { y: 0, rotate: 0, scale: 0.94, scaleY: 1.08 }
+                ? { y: 0, rotate: 0, scale: 0.975, x: [0, -1.5, 1.5, -1, 1, 0] }
                 : phase === 'tearing'
-                ? { y: 0, rotate: 0, scale: 0.94 }
+                ? { y: 0, rotate: 0, scale: 0.97, x: 0 }
                 : phase === 'snap'
                 ? { y: 0, rotate: 0, scale: 1.05 }
                 : {}
@@ -1464,18 +1675,21 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
               phase === 'idle'
                 ? { duration: 4, repeat: Infinity, ease: 'easeInOut' }
                 : phase === 'grip'
-                ? { duration: 0.4, ease: [0.36, 0.07, 0.19, 0.97] }
+                ? { duration: 0.15, ease: 'easeOut' }
                 : phase === 'tension'
-                ? { duration: 0.3, ease: 'easeOut' }
+                ? { duration: 0.35, repeat: Infinity, ease: 'easeInOut' }
                 : { duration: 0.12 }
             }
             exit={{ opacity: 0, scale: 0.8 }}
             style={{
               position: 'relative', width: '220px', height: '300px',
-              perspective: '800px',
+              perspective: '800px', outline: 'none', zIndex: 20,
             }}
           >
-            <PackShell meta={activeMeta} phase={phase} sampleCard={cards?.[0]?.card} />
+            <PackShell meta={activeMeta} phase={phase} sampleCard={cards?.[0]?.card} cut={cut} />
+            <AnimatePresence>
+              {phase === 'idle' && <SlashGuide key={`guide-${slashNudge}`} tearY={tearY} accent={meta.accent} nudge={slashNudge > 0} />}
+            </AnimatePresence>
           </motion.div>
         )}
       </AnimatePresence>
@@ -1492,15 +1706,16 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
             style={{ textAlign: 'center', pointerEvents: 'none', marginTop: '24px' }}
           >
             <motion.p
-              animate={{ opacity: [0.4, 1, 0.4] }}
-              transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+              key={`prompt-${slashNudge}`}
+              animate={slashNudge > 0 ? { opacity: [1, 0.4, 1, 0.4, 1], x: [0, -6, 6, -4, 4, 0] } : { opacity: [0.4, 1, 0.4] }}
+              transition={slashNudge > 0 ? { duration: 0.5 } : { repeat: Infinity, duration: 2, ease: 'easeInOut' }}
               style={{
                 fontFamily: '"JetBrains Mono", monospace', fontSize: '11px',
                 fontWeight: 700, letterSpacing: '0.35em', textTransform: 'uppercase',
                 color: meta.accent,
               }}
             >
-              PULL TO RIP · TAP TO OPEN
+              SWIPE ACROSS TO RIP
             </motion.p>
             <p style={{
               fontFamily: '"JetBrains Mono", monospace', fontSize: '9px',
