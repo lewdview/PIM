@@ -147,7 +147,7 @@ const DEFAULT_ROLL_RATES: Record<string, number[]> = {
   dark:           [60, 25, 12, 3],
   month:          [60, 25, 12, 3],
   miss_out:       [55, 25, 14, 6],
-  special_picks:  [50, 27, 16, 7],
+  special_picks:  [0, 0, 93, 7],
   prophecy:       [63, 22, 10, 5],
   alpha:          [43, 30, 20, 5, 2],
   targeted_pull:  [60, 24, 12, 3, 1],

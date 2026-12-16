@@ -12,7 +12,7 @@ source = source
   .replace(/^import \{ serve \} from "https:[^\n]+;/m, 'const serve = () => {};')
   .replace(/^import \{ createClient \} from "https:[^\n]+;/m, 'const createClient = () => { throw new Error("Unexpected network client"); };')
   .replace(/^import Stripe from "https:[^\n]+;/m, 'class Stripe {}');
-source += '\nexport { generateCards, mintReceipt, settleStripe };';
+source += '\nexport { generateCards, mintReceipt, settleStripe, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll };';
 const { code } = await transformWithEsbuild(source, 'engine.ts', { format: 'esm', target: 'node22' });
 const temp = new URL(`.engine-test-${crypto.randomUUID()}.mjs`, root);
 globalThis.Deno = { env: { get: () => undefined } };
@@ -21,7 +21,7 @@ let engine;
 try { engine = await import(pathToFileURL(fileURLToPath(temp)).href); }
 finally { await fs.unlink(temp); delete globalThis.Deno; }
 
-function database({ failed = false, completed = false } = {}) {
+function database({ failed = false, completed = false, echoes = [], echoChance = 0 } = {}) {
   const calls = [];
   const cached = { success: true, cards: [{ id: 'existing-card' }] };
   const svc = {
@@ -29,7 +29,8 @@ function database({ failed = false, completed = false } = {}) {
     from(table) {
       calls.push(['read', table]);
       const answer = table === 'admin_config'
-        ? { data: { config: { echoSystem: { echoChance: 0 }, ultraRewardChance: 0 } } }
+        ? { data: { config: { echoSystem: { echoChance }, ultraRewardChance: 0 } } }
+        : table === 'echo_pool' ? { data: echoes }
         : table === 'profiles' ? { data: { total_pulls: 5 } } : { data: [], count: 0 };
       const query = new Proxy({}, { get: (_, key) => {
         if (key === 'then') return (resolve) => resolve(answer);
@@ -74,4 +75,70 @@ test('replaying a completed operation returns stored cards without rerolling', a
   const svc = database({ completed: true });
   assert.deepEqual(await engine.mintReceipt(svc, spec, 200), { success: true, cards: [{ id: 'existing-card' }] });
   assert.equal(svc.calls.length, 1);
+});
+
+// ── Echo and Prophecy rules ──
+const echo = (id, day, rarity) => ({ id, card_id: `card-${day}`, source_day: day, echo_rarity: rarity, echo_generation: 1 });
+const pull = (category, options, today = 200) =>
+  engine.mintReceipt(database({ echoChance: 100, ...options }), { ...spec, category }, today).then((r) => r.cards);
+
+test('Prophecy always pays out an unreleased song, never an echo', async () => {
+  for (let i = 0; i < 200; i++) {
+    const [card] = await pull('prophecy', { echoes: [echo('a', 5, 'legendary')] });
+    assert.equal(card.is_echo, false);
+    assert.ok(Number(card.card_id.replace('card-', '')) > 200);
+  }
+});
+
+test('Special Picks refuses echoes below Rare and still takes Rare ones', async () => {
+  for (let i = 0; i < 200; i++) {
+    const cards = await pull('special_picks', { echoes: [echo('a', 5, 'uncommon'), echo('b', 6, 'common')] });
+    assert.ok(cards.every((c) => !c.is_echo && ['rare', 'legendary', 'mythic'].includes(c.rarity)));
+  }
+  const cards = await pull('special_picks', { echoes: [echo('a', 5, 'rare'), echo('b', 6, 'legendary')] });
+  assert.ok(cards.every((c) => c.is_echo));
+});
+
+test('an echo of an unreleased song never reaches a pack; released echoes still do', async () => {
+  const blocked = await pull('taste', { echoes: [echo('a', 201, 'rare'), echo('b', 365, 'common')] });
+  assert.ok(blocked.every((c) => !c.is_echo));
+  const allowed = await pull('taste', { echoes: [echo('a', 200, 'uncommon'), echo('b', 1, 'common')] });
+  assert.ok(allowed.every((c) => c.is_echo));
+});
+
+test('Prophecy closes on day 365, in the shop rule and the claw', () => {
+  assert.equal(engine.prophecyAvailable(364), true);
+  assert.equal(engine.prophecyAvailable(365), false);
+  const prizes = (day) => new Set(Array.from({ length: 60000 }, () => engine.rollClawPrize(day).packType));
+  assert.ok(prizes(364).has('prophecy'));
+  assert.ok(!prizes(365).has('prophecy'));
+});
+
+test('Special Picks listed odds match what is rolled', () => {
+  const n = 100000; const seen = {};
+  for (let i = 0; i < n; i++) { const { rarity } = engine.getRarityRoll('special_picks'); seen[rarity] = (seen[rarity] || 0) + 1; }
+  assert.deepEqual(Object.keys(seen).sort(), ['legendary', 'rare']);
+  assert.ok(Math.abs(seen.rare / n - 0.93) < 0.01);
+});
+
+test('the claw lands Prophecy and Alpha about as often as packs of the same price', () => {
+  const n = 300000; const seen = {};
+  for (let i = 0; i < n; i++) { const p = engine.rollClawPrize(200); const k = `${p.packType}:${p.size}`; seen[k] = (seen[k] || 0) + 1; }
+  const pct = (k) => (seen[k] / n) * 100;
+  assert.ok(Math.abs(pct('prophecy:single') - 0.27) < 0.1, `prophecy ${pct('prophecy:single')}`);
+  assert.ok(Math.abs(pct('alpha:single') - 2.74) < 0.3, `alpha ${pct('alpha:single')}`);
+  assert.ok(Math.abs(pct('bombshell:single') - 10.94) < 0.5);
+});
+
+test('Bombshell packs only hold Bombshells', async () => {
+  for (const category of ['bombshell', 'bombshell_token']) for (let i = 0; i < 100; i++) {
+    const cards = await pull(category, { echoes: [echo('a', 5, 'legendary')] });
+    assert.ok(cards.every((c) => !c.is_echo && c.card_id.startsWith('bombshell-')));
+  }
+});
+
+test('a burned card is traced to its own day', () => {
+  assert.equal(engine.cardDay('card-12'), 12);
+  assert.equal(engine.cardDay('bombshell-12'), 12);
+  assert.ok(Number.isNaN(engine.cardDay('audius-week-12')));
 });

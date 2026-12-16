@@ -279,11 +279,20 @@ export interface PackConfig {
   filter?: string;
 }
 
+/**
+ * Prophecy sells an unreleased song, so it closes when the last one comes out: day 365 on
+ * the server's UTC clock. Keep in step with prophecyAvailable() in vault-engine/gameLogic.ts.
+ */
+const PROPHECY_CLOSES_AT = Date.UTC(2026, 11, 31);
+export function isPackOnSale(category: string, now = Date.now()): boolean {
+  return category !== 'prophecy' || now < PROPHECY_CLOSES_AT;
+}
+
 // Display ordering for the carousel (vault_token NOT in carousel — it has its own Token Shop section)
-export const PACK_CAROUSEL_ORDER: PackCategory[] = [
+export const PACK_CAROUSEL_ORDER: PackCategory[] = ([
   'free', 'bombshell', 'taste', 'light', 'dark', 'miss_out', 'month',
   'special_picks', 'prophecy', 'alpha', 'vault_token', 'bombshell_token', 'targeted_pull', 'rarity_upgrade',
-];
+] as PackCategory[]).filter((c) => isPackOnSale(c));
 
 // Legacy compat — kept so existing code that imports PackType doesn't break
 export type PackType = PackCategory;
