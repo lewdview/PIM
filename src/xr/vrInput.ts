@@ -44,7 +44,8 @@ const HAND_POINTS = ['index-finger-tip', 'middle-finger-tip', 'ring-finger-tip',
 
 interface HandState {
   view: HandView;
-  points: { pos: THREE.Vector3; vel: THREE.Vector3 }[];
+  /** `on` is false while tracking has no pose for that joint, e.g. one finger hiding another. */
+  points: { pos: THREE.Vector3; vel: THREE.Vector3; on: boolean }[];
   /** Time since tracking last delivered a new pose; it runs slower than the display. */
   stale: number;
   lastSeen: number;
@@ -119,7 +120,7 @@ export class VRInput {
       const handStriker: Striker = this.makeStriker(hand, new THREE.Vector3());
       const view = new HandView(stage.scene, stage.laneColors[i === 0 ? 0 : 2]);
       handStriker.hand = {
-        view, points: HAND_POINTS.map(() => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3() })),
+        view, points: HAND_POINTS.map(() => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), on: false })),
         stale: 0, lastSeen: 0, pinching: false, pinchedAt: 0, spent: false,
       };
       this.strikers.push(gripStriker, handStriker);
@@ -297,10 +298,11 @@ export class VRInput {
    */
   private pollHand(s: Striker, h: HandState, idx: number, dt: number, nowMs: number, out: Strike[]) {
     const joints = s.connected ? (s.space as THREE.Object3D & { joints?: HandJoints }).joints ?? null : null;
-    const seen = !!joints && s.space.visible && HAND_POINTS.every((n) => joints[n]?.visible);
+    const seen = !!joints && s.space.visible && HAND_POINTS.some((n) => joints[n]?.visible);
     h.view.update(seen ? joints : null, dt);
     if (!seen) {
-      s.hasPrev = false;
+      for (const p of h.points) p.on = false;
+      h.stale = 0;
       s.inLane = -1;
       if (!s.connected || nowMs - h.lastSeen > HAND_LOST_MS) s.inHoldLane = -1;
       return;
@@ -309,32 +311,30 @@ export class VRInput {
 
     // Between tracking updates the pose repeats; measuring then would read as a stop.
     h.stale += dt;
-    let moved = !s.hasPrev;
-    const now = HAND_POINTS.map((n) => {
-      const p = this.stage.stage.worldToLocal(joints[n]!.getWorldPosition(new THREE.Vector3()));
-      return p;
-    });
-    now.forEach((p, i) => { if (p.distanceToSquared(h.points[i].pos) > 1e-10) moved = true; });
+    const now = HAND_POINTS.map((n) => (joints[n]?.visible ? this.stage.stage.worldToLocal(joints[n]!.getWorldPosition(new THREE.Vector3())) : null));
+    const moved = now.some((p, i) => p && (!h.points[i].on || p.distanceToSquared(h.points[i].pos) > 1e-10));
     if (moved || h.stale > 0.1) {
       now.forEach((p, i) => {
         const q = h.points[i];
-        if (s.hasPrev) q.vel.lerp(this.local.copy(p).sub(q.pos).divideScalar(h.stale), 0.65);
+        // A point that has just come back has no history, so it starts from rest.
+        if (p && q.on) q.vel.lerp(this.local.copy(p).sub(q.pos).divideScalar(h.stale), 0.65);
         else q.vel.set(0, 0, 0);
-        q.pos.copy(p);
+        if (p) q.pos.copy(p);
       });
-      s.hasPrev = true;
       h.stale = 0;
     }
+    now.forEach((p, i) => { h.points[i].on = !!p; });
 
-    const x = h.points.reduce((sum, p) => sum + p.pos.x, 0) / h.points.length;
+    const points = h.points.filter((p) => p.on);
+    const x = points.reduce((sum, p) => sum + p.pos.x, 0) / points.length;
     let lane = -1, holdLane = -1, speed = 0, top = 0;
-    let best = h.points[0];
-    for (const p of h.points) top = Math.max(top, p.vel.length());
+    let best = points[0];
+    for (const p of points) top = Math.max(top, p.vel.length());
     for (let l = 0; l < 3; l++) {
       const dx = Math.abs(x - this.stage.laneX(l));
-      if (dx < LANE_HALF + 0.07 && h.points.some(({ pos: { y, z } }) => y > -0.25 && y < 0.5 && z > -0.6 && z < 0.4)) holdLane = l;
+      if (dx < LANE_HALF + 0.07 && points.some(({ pos: { y, z } }) => y > -0.25 && y < 0.5 && z > -0.6 && z < 0.4)) holdLane = l;
       if (dx >= LANE_HALF + 0.01) continue;
-      for (const p of h.points) {
+      for (const p of points) {
         const { y, z } = p.pos;
         if (y < -0.18 || y > 0.3 || z < -0.38 || z > 0.28) continue;
         const v = p.vel.length();
