@@ -19,7 +19,7 @@ import { approachTime } from './GamePlay/geometry';
 import { extractPalette, getFallbackPalette, type ExtractedPalette } from '../utils/extractPalette';
 import { VREngine } from '../xr/vrEngine';
 import { VRStage } from '../xr/vrScene';
-import { LAUNCH, type RideMode } from '../xr/vrRide';
+import { LAUNCH, RIDE_MODES, type RideMode } from '../xr/vrRide';
 import { selectSongArchetype } from './GamePlay/archetypes';
 import { getStageStarts } from './GamePlay/stageTimeline';
 import { VRInput } from '../xr/vrInput';
@@ -31,6 +31,11 @@ type Phase = 'loading' | 'ready' | 'playing' | 'results' | 'error';
 
 const LEAD_IN = LAUNCH;
 const RIDE_KEY = 'pim_vr_ride';
+const RIDE_NOTES: Record<RideMode, string> = {
+  smooth: 'Gentle curves and hills, horizon stays level.',
+  rush: 'Bigger drops and leaning turns. Never upside down.',
+  coaster: 'Steep drops, banked turns and barrel rolls. Not for a first time in VR.',
+};
 const bestKey = (id: string) => `pim_vr_best_${id}`;
 
 // ── Colour: cover palette → neon lane colours ──────────────────────────────
@@ -143,7 +148,7 @@ function VRGame({ songId }: { songId: string }) {
   const [song, setSong] = useState<GameSong | null>(null);
   const [xrOk, setXrOk] = useState(false);
   const [inXR, setInXR] = useState(false);
-  const [ride, setRide] = useState<RideMode>(() => (localStorage.getItem(RIDE_KEY) === 'coaster' ? 'coaster' : 'smooth'));
+  const [ride, setRide] = useState<RideMode>(() => RIDE_MODES.find((m) => m === localStorage.getItem(RIDE_KEY)) ?? 'smooth');
   const [summary, setSummary] = useState<{ score: number; accuracy: number; maxCombo: number; best: number; isNewBest: boolean } | null>(null);
 
   // Long-lived objects live in one ref so the frame loop never sees stale React state.
@@ -531,14 +536,14 @@ function VRGame({ songId }: { songId: string }) {
             <h2 className="text-2xl font-black">{song.title}</h2>
             <p className="font-mono text-xs text-white/50 mt-1">DAY {song.day} · {song.bpm} BPM · LV {song.difficultyLevel}</p>
             <div className="flex justify-center gap-2 mt-4">
-              {(['smooth', 'coaster'] as RideMode[]).map((m) => (
+              {RIDE_MODES.map((m) => (
                 <button key={m} onClick={() => setRide(m)} className={`font-mono text-xs tracking-widest px-3 py-2 rounded border ${ride === m ? 'border-cyan-300 text-cyan-200 bg-cyan-300/10' : 'border-white/20 text-white/60'}`}>
                   {m.toUpperCase()}
                 </button>
               ))}
             </div>
             <p className="font-mono text-[11px] text-white/55 mt-2">
-              {ride === 'smooth' ? 'Gentle curves and hills, horizon stays level.' : 'Steep drops, banked turns and barrel rolls. Not for a first time in VR.'}
+              {RIDE_NOTES[ride]}
             </p>
             <div className="flex flex-col sm:flex-row justify-center gap-3 mt-4">
               {xrOk && (
