@@ -65,7 +65,9 @@ function backgroundFrom(p: ExtractedPalette): string {
 function currentLine(lines: TimedLine[], t: number): { line: TimedLine | null; idx: number } {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
-    if (t >= l.start - 0.35 && t < l.end + 0.3) return { line: l, idx: i };
+    // A line lingers briefly after its last word, but never over the next line.
+    const until = Math.min(l.end + 0.3, lines[i + 1]?.start ?? Infinity);
+    if (t >= l.start - 0.35 && t < until) return { line: l, idx: i };
     if (l.start - 0.35 > t) break;
   }
   return { line: null, idx: -1 };
@@ -433,6 +435,10 @@ function VRGame({ songId }: { songId: string }) {
     if (playing) {
       const res = engine.tick(t, (l) => held[l]);
       for (const ns of res.missed) stage.onMiss(ns, t);
+      for (const ev of res.tails) {
+        stage.onJudge(ev, t);
+        if (ev.judgment !== 'MISS') clock.tick(ev.lane, 1);
+      }
     }
 
     stage.update(t, dt, engine, held);
@@ -456,8 +462,9 @@ function VRGame({ songId }: { songId: string }) {
         if (key !== st.lyricKey) { st.lyricKey = key; drawLyricLine(stage.lyrics, null, t, st.lyricColors, n > 3 ? s.title.toUpperCase() : String(n)); }
       } else if (playing) {
         const { line, idx } = currentLine(st.lines, t);
+        // Redraw when a word starts as well as when one ends: timed lyrics have gaps.
         const active = line ? line.words.findIndex((w) => t < w.end) : -1;
-        key = `${idx}:${active}`;
+        key = `${idx}:${active}:${line && active >= 0 && t >= line.words[active].start ? 1 : 0}`;
         if (key !== st.lyricKey) { st.lyricKey = key; drawLyricLine(stage.lyrics, line, t, st.lyricColors); }
       } else {
         key = 'title';
@@ -515,7 +522,7 @@ function VRGame({ songId }: { songId: string }) {
               </button>
             </div>
             <p className="font-mono text-[11px] text-white/45 mt-3">
-              {xrOk ? 'In VR: strike through the pads, slash swipe notes along their arrow, keep a mallet in the lane for holds. Grip recenters.' : 'Preview: A S D (or J K L) or tap a lane. Swipe notes accept any hit here.'}
+              {xrOk ? 'In VR: strike through the pads, slash swipe notes along their arrow, keep a mallet in the lane for holds, follow slides across, and slash out of a hold that ends in an arrow. Grip recenters.' : 'Preview: A S D (or J K L) or tap a lane. Swipe notes accept any hit, hold-swipes let go at the tail, slides finish in the lane they lead to.'}
             </p>
             {error && <p className="text-red-300 font-mono text-xs mt-2">{error}</p>}
           </div>

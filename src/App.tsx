@@ -219,6 +219,8 @@ export default function App() {
   // VR mode: headset visitors arrive by direct link and can't use the flat
   // splash or tutorial, so /vr skips both.
   const isVRRoute = location === '/vr' || location.startsWith('/vr/');
+  // A song is loaded in VR: it owns the audio and covers the whole screen.
+  const isVRGame = location.startsWith('/vr/');
   const isTutorialRoute =
     location === '/tutorial' ||
     location === '/pitch-deck' ||
@@ -279,7 +281,7 @@ export default function App() {
 
   // Stop global preview player on gameplay routes to prevent dual-audio
   useEffect(() => {
-    if (location.startsWith('/play/') || location.startsWith('/secret/') || location === '/tutorial') {
+    if (location.startsWith('/play/') || location.startsWith('/secret/') || location.startsWith('/vr/') || location === '/tutorial') {
       useGlobalPlayer.getState().stop();
     }
   }, [location]);
@@ -332,7 +334,7 @@ export default function App() {
   // guests — that hasn't completed it yet. Guests get the full walkthrough and a
   // "connect identity to keep your cards" conversion screen at the end.
   const isGameplayRoute =
-    location.startsWith('/play/') || location.startsWith('/results/') || location.startsWith('/secret/') || location === '/warp/runner' || location === '/tutorial' || location.startsWith('/vr/');
+    location.startsWith('/play/') || location.startsWith('/results/') || location.startsWith('/secret/') || location === '/warp/runner' || location === '/tutorial' || isVRRoute;
   if (user && hasOnboarded === false && !isGameplayRoute && !isLaunchRoute && isTutorialDone) {
     return <OnboardingFlow onComplete={completeOnboarding} />;
   }
@@ -362,8 +364,8 @@ export default function App() {
           paddingRight: 'calc(var(--fc-safe-area-right, 0px) + env(safe-area-inset-right, 0px))',
         }}
       >
-        <GlobalMenuBackground />
-        <BackgroundMusic />
+        {!isVRGame && <GlobalMenuBackground />}
+        {!isVRGame && <BackgroundMusic />}
         <GamepadCursor />
         {/* Global Navigation Header with integrated notification telemetry */}
         {!hideNavbar && <Navbar />}

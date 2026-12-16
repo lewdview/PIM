@@ -31,6 +31,12 @@ export interface VRNoteState {
   holdDone: boolean;
   holdBroken: boolean;
   isMine: boolean;
+  /** Head was struck in assist mode (keyboard / tap), so letting go counts as the release swipe. */
+  assist: boolean;
+  /** Slides: the target lane has been seen empty, so arriving there is a real move. */
+  targetArmed: boolean;
+  /** Song time the player was last in a lane that keeps this hold alive. */
+  lastHeldAt: number;
 }
 
 export interface JudgeEvent {
@@ -58,16 +64,53 @@ export interface VRStats {
 // Notes with no lane to strike in the flat game's sense; skipped in VR.
 const NON_PLAYABLE = new Set<string>(['break', 'warp', 'warp-clear']);
 
+const SUSTAINED = new Set<string>(['hold', 'hold-swipe', 'slide', 'zigzag']);
+
 export function isHold(note: Note): boolean {
-  return (note.type === 'hold' || note.type === 'hold-swipe') && (note.holdDuration ?? 0) > 0.05;
+  return SUSTAINED.has(note.type) && (note.holdDuration ?? 0) > 0.05;
 }
 
+/** Lane a slide or zigzag has to finish in; undefined for holds that stay put. */
+export function slideTarget(note: Note): number | undefined {
+  const to = note.targetLane;
+  return isHold(note) && to !== undefined && to !== note.lane && to >= 0 && to <= 2 ? to : undefined;
+}
+
+/** Direction a hold-swipe has to be let go in. The head itself takes any strike. */
+export function releaseDir(note: Note): SwipeDir | undefined {
+  if (!isHold(note)) return undefined;
+  return note.swipeDirection ?? (note.type === 'hold-swipe' ? 'up' : undefined);
+}
+
+/** Lane position along a hold, `k` from 0 (head) to 1 (tail): slides cross over, zigzags weave as they go. */
+export function holdLaneAt(note: Note, k: number): number {
+  const to = slideTarget(note);
+  if (to === undefined) return note.lane;
+  const weave = note.type === 'zigzag' ? Math.sin(k * Math.PI * 4) * 0.22 * (note.zigzagAmplitude ?? 1) : 0;
+  return note.lane + (to - note.lane) * k + weave;
+}
+
+/** Notes judged twice, like the flat game: once at the head, once at the tail. */
+function hasTail(note: Note): boolean {
+  return releaseDir(note) !== undefined || slideTarget(note) !== undefined;
+}
+
+/** Direction the strike on the note's head needs. */
 export function requiredDir(note: Note): SwipeDir | undefined {
+  if (isHold(note)) return undefined;
   if (note.swipeDirection) return note.swipeDirection;
   if (note.type === 'swipe') return 'up';
   if (note.type === 'lift') return 'up';
   return undefined;
 }
+
+// How long a hold survives with nobody in its lane. Slides get longer: the
+// striker (or the finger changing keys) is between lanes for a moment.
+const HOLD_GRACE = 0.1;
+const SLIDE_GRACE = 0.25;
+// After a slide or release swipe the mallet is still moving fast; for this long
+// it can't clip a note that isn't due yet.
+const FOLLOW_THROUGH = 0.2;
 
 const BASE_POINTS: Record<Judgment, number> = { 'PERFECT+': 1000, PERFECT: 900, GOOD: 500, MISS: 0 };
 
@@ -79,6 +122,7 @@ export class VREngine {
   readonly lastNoteEnd: number;
   /** Index of the first note that may still need judging (sliding window). */
   private windowStart = 0;
+  private followThroughUntil = -Infinity;
 
   constructor(notes: Note[], difficulty: number, timingProfile?: string) {
     this.difficulty = difficulty;
@@ -94,8 +138,11 @@ export class VREngine {
         holdDone: false,
         holdBroken: false,
         isMine: note.type === 'mine',
+        assist: false,
+        targetArmed: false,
+        lastHeldAt: -Infinity,
       }));
-    const scored = this.notes.filter((n) => !n.isMine).length;
+    const scored = this.notes.reduce((sum, n) => sum + (n.isMine ? 0 : hasTail(n.note) ? 2 : 1), 0);
     this.stats = {
       score: 0, combo: 0, maxCombo: 0,
       perfectPlus: 0, perfects: 0, goods: 0, misses: 0,
@@ -105,13 +152,67 @@ export class VREngine {
     this.lastNoteEnd = this.notes.reduce((m, n) => Math.max(m, n.note.time + (n.note.holdDuration ?? 0)), 0);
   }
 
+  /** The head was missed, so its tail will never come up for judging. */
+  private dropTail(ns: VRNoteState) {
+    if (hasTail(ns.note)) this.stats.total--;
+  }
+
+  /** Settle the tail of a hold-swipe or slide. */
+  private endTail(ns: VRNoteState, judgment: Judgment, lane: number, t: number, error = 0): JudgeEvent {
+    ns.holdActive = false;
+    if (judgment === 'MISS') {
+      ns.holdBroken = true;
+      this.stats.holdsBroken++;
+    } else {
+      ns.holdDone = true;
+      this.stats.holdsDone++;
+      if (!ns.assist) this.followThroughUntil = t + FOLLOW_THROUGH;
+    }
+    this.apply(judgment);
+    return { ns, judgment, lane, error };
+  }
+
+  /** Grade a release swipe at time `t`; anything inside the miss window is at least GOOD. */
+  private release(ns: VRNoteState, t: number): JudgeEvent {
+    const error = t - (ns.note.time + (ns.note.holdDuration ?? 0));
+    const j = this.grade(Math.abs(error));
+    return this.endTail(ns, j === 'MISS' ? 'GOOD' : j, ns.note.lane, t, error);
+  }
+
+  private noteDue(lane: number, t: number): boolean {
+    const w = perfectWindow(this.difficulty, this.timingProfile);
+    for (let i = this.windowStart; i < this.notes.length && this.notes[i].note.time - t <= w; i++) {
+      const ns = this.notes[i];
+      if (!ns.hit && !ns.missed && !ns.isMine && ns.note.lane === lane && Math.abs(ns.note.time - t) <= w) return true;
+    }
+    return false;
+  }
+
+  /** A strike that finishes a hold already in progress, if it is one. */
+  private strikeTail(lane: number, dir: StrikeDir, t: number): JudgeEvent | null {
+    const maxErr = missWindow(this.difficulty, this.timingProfile);
+    for (let i = this.windowStart; i < this.notes.length; i++) {
+      const ns = this.notes[i];
+      if (ns.note.time - t > maxErr) break;
+      if (!ns.holdActive) continue;
+      // A note due right now in the target lane gets the strike; being there
+      // still finishes the slide on the next tick.
+      if (slideTarget(ns.note) === lane) return this.noteDue(lane, t) ? null : this.endTail(ns, 'PERFECT+', lane, t);
+      const want = releaseDir(ns.note);
+      if (!want || !dir || ns.note.lane !== lane) continue;
+      const end = ns.note.time + (ns.note.holdDuration ?? 0);
+      if (Math.abs(t - end) <= maxErr && isDirectionMatch(want, dir)) return this.release(ns, t);
+    }
+    return null;
+  }
+
   /** Live accuracy over notes judged so far (flat game's display formula). */
   get accuracy(): number {
     const s = this.stats;
     return s.judged > 0 ? ((s.perfectPlus + s.perfects * 0.9 + s.goods * 0.5) / s.judged) * 100 : 100;
   }
 
-  /** Final accuracy over every note in the chart. */
+  /** Final accuracy over every judgment in the chart (heads, plus tails that have one). */
   get finalAccuracy(): number {
     const s = this.stats;
     return s.total > 0 ? ((s.perfectPlus + s.perfects * 0.9 + s.goods * 0.5) / s.total) * 100 : 0;
@@ -147,6 +248,9 @@ export class VREngine {
    * when nothing in the lane was in range (or a swipe note wanted another way).
    */
   strike(lane: number, dir: StrikeDir, t: number): JudgeEvent | null {
+    const tail = this.strikeTail(lane, dir, t);
+    if (tail) return tail;
+
     const maxErr = missWindow(this.difficulty, this.timingProfile);
     const clean = goodWindow(this.difficulty, this.timingProfile);
     let best: VRNoteState | null = null;
@@ -164,6 +268,7 @@ export class VREngine {
       if (err < bestErr) { best = ns; bestErr = err; }
     }
     if (!best) return null;
+    if (dir !== undefined && t < this.followThroughUntil && bestErr > clean) return null;
 
     if (best.isMine) {
       best.hit = true;
@@ -183,10 +288,16 @@ export class VREngine {
     const j = this.grade(bestErr);
     best.judgment = j;
     best.hitAt = t;
-    if (j === 'MISS') best.missed = true;
-    else {
+    if (j === 'MISS') {
+      best.missed = true;
+      this.dropTail(best);
+    } else {
       best.hit = true;
-      if (isHold(best.note)) best.holdActive = true;
+      if (isHold(best.note)) {
+        best.holdActive = true;
+        best.assist = dir === undefined;
+        best.lastHeldAt = t;
+      }
     }
     this.apply(j);
     return { ns: best, judgment: j, lane, error: t - best.note.time };
@@ -195,9 +306,11 @@ export class VREngine {
   /**
    * Advance the clock: mark notes that slid past as missed, and settle holds.
    * `held(lane)` reports whether the player is still holding that lane.
+   * `tails` carries the judgments for hold-swipes and slides that settled here.
    */
-  tick(t: number, held: (lane: number) => boolean): { missed: VRNoteState[]; holdsDone: VRNoteState[]; holdsBroken: VRNoteState[] } {
+  tick(t: number, held: (lane: number) => boolean): { missed: VRNoteState[]; tails: JudgeEvent[]; holdsDone: VRNoteState[]; holdsBroken: VRNoteState[] } {
     const missed: VRNoteState[] = [];
+    const tails: JudgeEvent[] = [];
     const holdsDone: VRNoteState[] = [];
     const holdsBroken: VRNoteState[] = [];
     const maxErr = missWindow(this.difficulty, this.timingProfile);
@@ -208,6 +321,11 @@ export class VREngine {
 
       if (ns.holdActive) {
         const end = ns.note.time + (ns.note.holdDuration ?? 0);
+        if (hasTail(ns.note)) {
+          const ev = this.tickTail(ns, t, end, maxErr, held);
+          if (ev) tails.push(ev);
+          continue;
+        }
         if (t >= end) {
           ns.holdActive = false;
           ns.holdDone = true;
@@ -230,6 +348,7 @@ export class VREngine {
         } else {
           ns.missed = true;
           ns.judgment = 'MISS';
+          this.dropTail(ns);
           this.apply('MISS');
           missed.push(ns);
         }
@@ -243,7 +362,28 @@ export class VREngine {
       else break;
     }
 
-    return { missed, holdsDone, holdsBroken };
+    return { missed, tails, holdsDone, holdsBroken };
+  }
+
+  /** One frame of a held hold-swipe or slide; returns its judgment once it settles. */
+  private tickTail(ns: VRNoteState, t: number, end: number, maxErr: number, held: (lane: number) => boolean): JudgeEvent | null {
+    const from = ns.note.lane;
+    const to = slideTarget(ns.note);
+
+    if (to !== undefined) {
+      // Reaching the target lane finishes a slide at once, as in the flat game.
+      if (!held(to)) ns.targetArmed = true;
+      else if (ns.targetArmed) return this.endTail(ns, 'PERFECT+', to, t);
+      // Anywhere on the way across keeps it alive (a zigzag crosses the middle lane).
+      for (let l = Math.min(from, to); l <= Math.max(from, to); l++) if (held(l)) ns.lastHeldAt = t;
+      if (t - ns.lastHeldAt > SLIDE_GRACE || t > end + maxErr) return this.endTail(ns, 'MISS', from, t, t - end);
+      return null;
+    }
+
+    if (held(from)) ns.lastHeldAt = t;
+    else if (ns.assist && Math.abs(t - end) <= maxErr) return this.release(ns, t);
+    else if (t - ns.lastHeldAt > HOLD_GRACE) return this.endTail(ns, 'MISS', from, t, t - end);
+    return t > end + maxErr ? this.endTail(ns, 'MISS', from, t, t - end) : null;
   }
 
   get finished(): boolean {

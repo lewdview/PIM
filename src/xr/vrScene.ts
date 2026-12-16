@@ -13,7 +13,7 @@
 
 import * as THREE from 'three';
 import type { VREngine, VRNoteState, Judgment, JudgeEvent } from './vrEngine';
-import { isHold, requiredDir } from './vrEngine';
+import { holdLaneAt, isHold, releaseDir, requiredDir } from './vrEngine';
 import { makeCanvasPanel, makeChevronTexture, makeJudgmentTexture, JUDGMENT_COLORS, type CanvasPanel } from './vrText';
 
 export type TrackMode = 'straight' | 'corkscrew';
@@ -34,6 +34,9 @@ const DIR_ANGLE: Record<string, number> = {
   up: 0, 'up-right': -Math.PI / 4, right: -Math.PI / 2, 'down-right': (-3 * Math.PI) / 4,
   down: Math.PI, 'down-left': (3 * Math.PI) / 4, left: Math.PI / 2, 'up-left': Math.PI / 4,
 };
+
+const WHITE = new THREE.Color(1, 1, 1);
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export interface StageOptions {
   laneColors: [string, string, string];
@@ -426,7 +429,7 @@ export class VRStage {
           const bright = ns.holdActive ? 0.85 + 0.15 * Math.sin(t * 30) : ns.holdBroken || ns.missed ? 0.18 : 0.55;
           this.tmpC.copy(laneColor).multiplyScalar(bright);
           for (let bd = Math.max(dStart, -1); bd <= dEnd && nbead < MAX_BEADS; bd += 0.18) {
-            this.pathPoint(lane, bd, dummy.position);
+            this.pathPoint(holdLaneAt(n, clamp01((bd / speed + t - n.time) / (n.holdDuration ?? 1))), bd, dummy.position);
             dummy.position.y -= 0.02;
             dummy.rotation.set(0, 0, this.roll(Math.max(0, bd)));
             dummy.scale.setScalar(1);
@@ -436,6 +439,10 @@ export class VRStage {
             nbead++;
           }
         }
+        // A hold-swipe shows its arrow at the tail, where the swipe is judged.
+        const rel = releaseDir(n);
+        const dTail = (n.time + (n.holdDuration ?? 0) - t) * speed;
+        if (rel && dTail > -0.3 && dTail < D && nc < MAX_NOTES) this.placeChevron(nc++, lane, Math.max(0, dTail), rel, ns.holdBroken || ns.missed ? 0.25 : 1);
       }
 
       // Head
@@ -454,7 +461,7 @@ export class VRStage {
         }
       } else if (d < -1.4) continue;
 
-      this.pathPoint(lane, headD, dummy.position);
+      this.pathPoint(ns.holdActive ? holdLaneAt(n, clamp01((t - n.time) / (n.holdDuration ?? 1))) : lane, headD, dummy.position);
       dummy.position.y += lift;
       dummy.rotation.set(0, 0, this.roll(Math.max(0, headD)));
       dummy.scale.setScalar(scale);
@@ -482,20 +489,7 @@ export class VRStage {
       nb++;
 
       const dir = requiredDir(n);
-      if (dir && !ns.hit) {
-        this.pathPoint(lane, headD, dummy.position);
-        const r = this.roll(Math.max(0, headD));
-        // Stand the card up off the key, along the track's local up.
-        dummy.position.x += -Math.sin(r) * 0.17;
-        dummy.position.y += Math.cos(r) * 0.17;
-        dummy.rotation.set(0, 0, r + (DIR_ANGLE[dir] ?? 0));
-        dummy.scale.setScalar(1);
-        dummy.updateMatrix();
-        this.chevrons.setMatrixAt(nc, dummy.matrix);
-        this.tmpC.copy(laneColor).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(dim);
-        this.chevrons.setColorAt(nc, this.tmpC);
-        nc++;
-      }
+      if (dir && !ns.hit && nc < MAX_NOTES) this.placeChevron(nc++, lane, headD, dir, dim);
       if (nb >= MAX_NOTES) break;
     }
     this.commit(this.notesBody, nb);
@@ -560,6 +554,21 @@ export class VRStage {
       const s = age < 0.06 ? 0.7 + (age / 0.06) * 0.3 : 1;
       c.mesh.scale.setScalar(s);
     }
+  }
+
+  /** Stand an arrow card up off the track, along the track's local up. */
+  private placeChevron(i: number, lane: number, d: number, dir: string, dim: number) {
+    const dummy = this.dummy;
+    const r = this.roll(Math.max(0, d));
+    this.pathPoint(lane, d, dummy.position);
+    dummy.position.x += -Math.sin(r) * 0.17;
+    dummy.position.y += Math.cos(r) * 0.17;
+    dummy.rotation.set(0, 0, r + (DIR_ANGLE[dir] ?? 0));
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    this.chevrons.setMatrixAt(i, dummy.matrix);
+    this.tmpC.copy(this.laneColors[lane]).lerp(WHITE, 0.55).multiplyScalar(dim);
+    this.chevrons.setColorAt(i, this.tmpC);
   }
 
   private commit(m: THREE.InstancedMesh, n: number, colors = true) {
