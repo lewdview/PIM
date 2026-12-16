@@ -21,6 +21,7 @@ import { VREngine } from '../xr/vrEngine';
 import { VRStage, type TrackMode } from '../xr/vrScene';
 import { VRInput } from '../xr/vrInput';
 import { SongClock } from '../xr/vrAudio';
+import { loadPanelFonts } from '../xr/vrLook';
 import { drawHud, drawLyricLine, drawResults } from '../xr/vrText';
 
 type Phase = 'loading' | 'ready' | 'playing' | 'results' | 'error';
@@ -185,6 +186,7 @@ function VRGame({ songId }: { songId: string }) {
           s.coverArt ? extractPalette(s.coverArt).catch(() => getFallbackPalette()) : Promise.resolve(getFallbackPalette()),
           s.day ? loadLyricsForDay(s.day).catch(() => [] as TimedLine[]) : Promise.resolve([] as TimedLine[]),
           clock.load(s.audioUrl, s.day, (p) => !cancelled && setLoadPct(Math.round(p))),
+          loadPanelFonts(),
         ]);
         if (cancelled) return;
 

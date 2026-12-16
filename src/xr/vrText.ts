@@ -133,7 +133,13 @@ export function drawLyricLine(
   if (!line || line.words.length === 0) {
     if (fallbackText) {
       ctx.textAlign = 'center';
-      ctx.font = `${Math.round(H * 0.42)}px ${HUD_FONT}`;
+      let size = Math.round(H * 0.42);
+      ctx.font = `${size}px ${HUD_FONT}`;
+      const over = ctx.measureText(fallbackText).width / (W * 0.94);
+      if (over > 1) {
+        size = Math.floor(size / over);
+        ctx.font = `${size}px ${HUD_FONT}`;
+      }
       ctx.fillStyle = colors.current;
       ctx.shadowColor = colors.current;
       ctx.shadowBlur = 24;

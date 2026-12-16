@@ -12,9 +12,14 @@
 // ═══════════════════════════════════════════════════════════════
 
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { VREngine, VRNoteState, Judgment, JudgeEvent } from './vrEngine';
 import { holdLaneAt, isHold, releaseDir, requiredDir } from './vrEngine';
 import { makeCanvasPanel, makeChevronTexture, makeJudgmentTexture, JUDGMENT_COLORS, type CanvasPanel } from './vrText';
+import {
+  makeBeamTexture, makeFloorMaterial, makeGlowTexture, makeHoldTexture, makeLacquerMatcap, makeLaneMaterial,
+  makePadTexture, makeRaysMaterial, makeRingTexture, makeSkyMaterial, makeStripTexture,
+} from './vrLook';
 
 export type TrackMode = 'straight' | 'corkscrew';
 
@@ -26,6 +31,8 @@ const MAX_NOTES = 180;
 const MAX_BEADS = 900;
 const MAX_BARS = 64;
 const MAX_PARTICLES = 420;
+const MAX_RINGS = 12;
+const HOLD_STEP = 0.22; // metres of ribbon per hold segment
 const CORKSCREW_RADIUS = 0.95;
 const CORKSCREW_TWIST = 0.16; // radians per metre once past the flat run-in
 const CORKSCREW_FLAT = 2.2; // metres of flat track before the hit line
@@ -36,6 +43,9 @@ const DIR_ANGLE: Record<string, number> = {
 };
 
 const WHITE = new THREE.Color(1, 1, 1);
+const MINE_RED = new THREE.Color(0xff2a4d);
+/** Additive glows can't use scene fog (it would add the fog colour), so they dim themselves. */
+const distanceFade = (d: number) => 1 - THREE.MathUtils.smoothstep(d, SPAWN_DIST * 0.42, SPAWN_DIST);
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export interface StageOptions {
@@ -51,18 +61,7 @@ export interface StageOptions {
 interface Particle { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; }
 interface Callout { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; born: number; lane: number; }
 
-function makeSparkTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.6)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
+interface Ring { lane: number; born: number; power: number; }
 
 export class VRStage {
   readonly scene = new THREE.Scene();
@@ -83,10 +82,22 @@ export class VRStage {
   private mines: THREE.InstancedMesh;
   private beads: THREE.InstancedMesh;
   private bars: THREE.InstancedMesh;
+  private strikeLines: THREE.InstancedMesh;
+  private halos: THREE.InstancedMesh;
+  private ringMesh: THREE.InstancedMesh;
+  private rings: Ring[] = [];
+  private nextRing = 0;
+  private laneMat: THREE.ShaderMaterial;
+  private skyMat: THREE.ShaderMaterial;
+  private raysMat: THREE.ShaderMaterial;
+  private floor: THREE.Mesh;
+  private stripTex: THREE.CanvasTexture;
+  private glowTex: THREE.CanvasTexture;
+  private energy = 0;
   private trackGroup = new THREE.Group();
-  private pads: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>[] = [];
+  private pads: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private padLevel = [0, 0, 0];
-  private pillars: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>[] = [];
+  private pillars: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
   private pillarLevel = [0, 0, 0];
   private particles: Particle[] = [];
   private particleGeo: THREE.BufferGeometry;
@@ -97,7 +108,11 @@ export class VRStage {
   private visStart = 0;
   private dummy = new THREE.Object3D();
   private tmpV = new THREE.Vector3();
+  private tmpA = new THREE.Vector3();
+  private tmpB = new THREE.Vector3();
+  private tmpM = new THREE.Matrix4();
   private tmpC = new THREE.Color();
+  private disposed = false;
   private disposables: { dispose(): void }[] = [];
 
   constructor(opts: StageOptions) {
@@ -110,63 +125,78 @@ export class VRStage {
     const bg = new THREE.Color(opts.background);
     this.scene.background = bg;
     this.scene.fog = new THREE.Fog(bg, SPAWN_DIST * 0.42, SPAWN_DIST + 1.5);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x222233, 1.6));
-    const key = new THREE.DirectionalLight(0xffffff, 1.4);
-    key.position.set(0.6, 3, 2);
-    this.scene.add(key);
     this.scene.add(this.stage);
 
     this.flatCamera = new THREE.PerspectiveCamera(68, 16 / 9, 0.05, 80);
 
-    // Notes: piano keys. A lane-coloured body with an ivory top face.
-    const bodyGeo = new THREE.BoxGeometry(0.32, 0.075, 0.2);
-    const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    this.notesBody = this.instanced(bodyGeo, bodyMat, MAX_NOTES);
-    const topGeo = new THREE.BoxGeometry(0.27, 0.014, 0.16);
-    const topMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-    this.notesTop = this.instanced(topGeo, topMat, MAX_NOTES);
-    const chevGeo = new THREE.PlaneGeometry(0.2, 0.2);
-    const chevTex = makeChevronTexture();
-    const chevMat = new THREE.MeshBasicMaterial({ map: chevTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-    this.chevrons = this.instanced(chevGeo, chevMat, MAX_NOTES);
-    this.disposables.push(chevTex);
-    const mineGeo = new THREE.OctahedronGeometry(0.11, 0);
-    const mineMat = new THREE.MeshLambertMaterial({ color: 0xff2a4d, emissive: 0x550011 });
-    this.mines = this.instanced(mineGeo, mineMat, 48);
-    const beadGeo = new THREE.BoxGeometry(0.15, 0.02, 0.17);
-    const beadMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, toneMapped: false });
-    this.beads = this.instanced(beadGeo, beadMat, MAX_BEADS);
-    const barGeo = new THREE.BoxGeometry(LANE_SPACING * 3.2, 0.006, 0.025);
-    const barMat = new THREE.MeshBasicMaterial({ color: this.accent, transparent: true, opacity: 0.35, toneMapped: false });
-    this.bars = this.instanced(barGeo, barMat, MAX_BARS);
+    this.glowTex = makeGlowTexture();
+    this.stripTex = makeStripTexture();
+    const matcap = makeLacquerMatcap();
+    this.disposables.push(this.glowTex, this.stripTex, matcap);
+    const glow = (map: THREE.Texture, opacity = 1) => new THREE.MeshBasicMaterial({
+      map, opacity, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false,
+    });
+    const flat = (w: number, d: number) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
 
-    // Hit line: three target pads and a bright bar.
+    this.laneMat = makeLaneMaterial(this.laneColors, bg, SPAWN_DIST);
+    this.skyMat = makeSkyMaterial(bg, this.laneColors[0], this.laneColors[2]);
+    this.raysMat = makeRaysMaterial(this.laneColors[0], this.accent);
+    this.disposables.push(this.laneMat, this.skyMat, this.raysMat);
+
+    // Notes: lacquered piano keys with an ivory top. The lane-coloured line
+    // through the middle is what meets the strike line when the note is due.
+    this.halos = this.instanced(flat(0.66, 0.62), glow(this.glowTex, 0.6), MAX_NOTES + 48);
+    this.notesBody = this.instanced(new RoundedBoxGeometry(0.34, 0.085, 0.21, 2, 0.026), new THREE.MeshMatcapMaterial({ matcap, toneMapped: false }), MAX_NOTES);
+    this.notesTop = this.instanced(new RoundedBoxGeometry(0.29, 0.03, 0.165, 2, 0.014), new THREE.MeshMatcapMaterial({ matcap, toneMapped: false }), MAX_NOTES);
+    this.strikeLines = this.instanced(new THREE.BoxGeometry(0.29, 0.004, 0.022), new THREE.MeshBasicMaterial({ toneMapped: false }), MAX_NOTES * 2);
+    const chevTex = makeChevronTexture();
+    this.chevrons = this.instanced(new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshBasicMaterial({ map: chevTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), MAX_NOTES);
+    this.mines = this.instanced(new THREE.IcosahedronGeometry(0.11, 0), new THREE.MeshMatcapMaterial({ matcap, color: 0xff2a4d, flatShading: true, toneMapped: false }), 48);
+    const holdTex = makeHoldTexture();
+    const holdMat = new THREE.MeshBasicMaterial({ map: holdTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    this.beads = this.instanced(flat(1, 1), holdMat, MAX_BEADS);
+    const barMat = glow(this.stripTex, 0.5);
+    this.bars = this.instanced(flat(1, LANE_SPACING * 3).rotateY(Math.PI / 2), barMat, MAX_BARS);
+    this.disposables.push(chevTex, holdTex);
+
+    // Strike zone: a framed pad per lane, with the strike line through the
+    // middle of them at z = 0, exactly where notes are judged.
+    const padTex = makePadTexture(), beamTex = makeBeamTexture(), ringTex = makeRingTexture();
+    this.disposables.push(padTex, beamTex, ringTex);
     for (let l = 0; l < 3; l++) {
-      const pad = new THREE.Mesh(
-        new THREE.BoxGeometry(LANE_HALF * 2 - 0.02, 0.01, 0.24),
-        new THREE.MeshBasicMaterial({ color: this.laneColors[l], transparent: true, opacity: 0.3, toneMapped: false }),
-      );
-      pad.position.set(this.laneX(l), -0.035, 0);
+      const pad = new THREE.Mesh(flat(LANE_HALF * 2, 0.3), glow(padTex, 0.5));
+      pad.material.color.copy(this.laneColors[l]);
+      pad.position.set(this.laneX(l), -0.032, 0);
+      pad.renderOrder = 2;
       this.stage.add(pad);
       this.pads.push(pad);
       this.disposables.push(pad.geometry, pad.material);
 
-      const pillar = new THREE.Mesh(
-        new THREE.BoxGeometry(LANE_HALF * 1.6, 3.2, 0.12),
-        new THREE.MeshBasicMaterial({ color: this.laneColors[l], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
-      );
-      pillar.position.set(this.laneX(l), 1.6, -0.05);
+      const pillar = new THREE.Mesh(new THREE.PlaneGeometry(LANE_HALF * 2, 2.6).translate(0, 1.3, 0), glow(beamTex, 0));
+      pillar.material.color.copy(this.laneColors[l]).lerp(WHITE, 0.15);
+      pillar.position.set(this.laneX(l), -0.03, -0.02);
       this.stage.add(pillar);
       this.pillars.push(pillar);
       this.disposables.push(pillar.geometry, pillar.material);
     }
-    const hitBar = new THREE.Mesh(
-      new THREE.BoxGeometry(LANE_SPACING * 3.1, 0.012, 0.018),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
-    );
-    hitBar.position.set(0, -0.03, 0.12);
-    this.stage.add(hitBar);
-    this.disposables.push(hitBar.geometry, hitBar.material);
+    const lineGlow = new THREE.Mesh(flat(0.11, LANE_SPACING * 3.1).rotateY(Math.PI / 2), glow(this.stripTex, 0.85));
+    lineGlow.material.color.copy(this.accent).lerp(WHITE, 0.4);
+    lineGlow.position.set(0, -0.03, 0);
+    lineGlow.renderOrder = 3;
+    const hitBar = new THREE.Mesh(new THREE.BoxGeometry(LANE_SPACING * 3.06, 0.005, 0.012), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+    hitBar.position.set(0, -0.03, 0);
+    this.stage.add(lineGlow, hitBar);
+    this.disposables.push(lineGlow.geometry, lineGlow.material, hitBar.geometry, hitBar.material);
+
+    this.ringMesh = this.instanced(flat(0.5, 0.5), glow(ringTex), MAX_RINGS);
+    for (let i = 0; i < MAX_RINGS; i++) this.rings.push({ lane: 0, born: -99, power: 0 });
+
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(44, 44), makeFloorMaterial(this.accent));
+    this.floor.rotation.order = 'YXZ';
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.renderOrder = -5;
+    this.scene.add(this.floor);
+    this.disposables.push(this.floor.geometry, this.floor.material as THREE.Material);
 
     this.stage.add(this.trackGroup);
     this.buildTrack();
@@ -176,9 +206,7 @@ export class VRStage {
     this.particleGeo = new THREE.BufferGeometry();
     this.particleGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_PARTICLES * 3).fill(-999), 3));
     this.particleGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_PARTICLES * 3), 3));
-    const sparkTex = makeSparkTexture();
-    this.disposables.push(sparkTex);
-    const pMat = new THREE.PointsMaterial({ size: 0.04, map: sparkTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const pMat = new THREE.PointsMaterial({ size: 0.055, map: this.glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
     this.particlePts = new THREE.Points(this.particleGeo, pMat);
     this.particlePts.frustumCulled = false;
     this.stage.add(this.particlePts);
@@ -231,7 +259,8 @@ export class VRStage {
   roll(d: number): number {
     if (this.track !== 'corkscrew') return 0;
     const run = Math.max(0, d - CORKSCREW_FLAT);
-    return CORKSCREW_TWIST * run;
+    // Ease into the twist: starting at full rate puts a visible kink in the track.
+    return (CORKSCREW_TWIST * run * run) / (run + 3);
   }
 
   /** Stage-local position of a lane (fractional for edges) at distance d. */
@@ -263,43 +292,62 @@ export class VRStage {
       this.trackGroup.remove(child);
       const mesh = child as THREE.Mesh;
       mesh.geometry?.dispose();
-      (mesh.material as THREE.Material)?.dispose();
+      if (mesh.material !== this.laneMat) (mesh.material as THREE.Material)?.dispose();
     }
     const SAMPLES = 90;
     const ds = (i: number) => -0.6 + (i / SAMPLES) * (SPAWN_DIST + 0.6);
 
+    // Lanes: one mesh, lit by the lane shader.
+    const pos: number[] = [], info: number[] = [], idx: number[] = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
     for (let l = 0; l < 3; l++) {
-      const pos: number[] = [];
-      const idx: number[] = [];
-      const a = new THREE.Vector3(), b = new THREE.Vector3();
       for (let i = 0; i <= SAMPLES; i++) {
-        this.pathPoint(l - 0.47, ds(i), a);
-        this.pathPoint(l + 0.47, ds(i), b);
+        const k = pos.length / 3;
+        this.pathPoint(l - 0.485, ds(i), a);
+        this.pathPoint(l + 0.485, ds(i), b);
         pos.push(a.x, a.y - 0.04, a.z, b.x, b.y - 0.04, b.z);
-        if (i < SAMPLES) {
-          const k = i * 2;
-          idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        info.push(0, ds(i), l, 1, ds(i), l);
+        if (i < SAMPLES) idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+    const lanes = new THREE.BufferGeometry();
+    lanes.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    lanes.setAttribute('info', new THREE.Float32BufferAttribute(info, 3));
+    lanes.setIndex(idx);
+    const laneMesh = new THREE.Mesh(lanes, this.laneMat);
+    laneMesh.frustumCulled = false;
+    laneMesh.renderOrder = -2;
+    this.trackGroup.add(laneMesh);
+
+    // Rails: a thin hot core with a wide glow, both fading into the distance.
+    const gp: number[] = [], gu: number[] = [], gc: number[] = [], gi: number[] = [];
+    for (const edge of [-0.5, 0.5, 1.5, 2.5]) {
+      const outer = edge === -0.5 || edge === 2.5;
+      const color = outer ? this.accent : this.accent.clone().lerp(WHITE, 0.6).multiplyScalar(0.3);
+      for (const [half, gain] of outer ? [[0.17, 0.75], [0.03, 1.6]] : [[0.035, 1]]) {
+        for (let i = 0; i <= SAMPLES; i++) {
+          const d = ds(i), k = gp.length / 3;
+          const f = gain * (1 - THREE.MathUtils.smoothstep(d, SPAWN_DIST * 0.4, SPAWN_DIST));
+          this.pathPoint(edge - half, d, a);
+          this.pathPoint(edge + half, d, b);
+          gp.push(a.x, a.y - 0.034, a.z, b.x, b.y - 0.034, b.z);
+          gu.push(0, 0.5, 1, 0.5);
+          gc.push(color.r * f, color.g * f, color.b * f, color.r * f, color.g * f, color.b * f);
+          if (i < SAMPLES) gi.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
         }
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      const c = this.laneColors[l].clone().multiplyScalar(0.1);
-      const ribbon = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-      this.trackGroup.add(ribbon);
     }
-
-    for (const edge of [-0.5, 0.5, 1.5, 2.5]) {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= SAMPLES; i++) pts.push(this.pathPoint(edge, ds(i)).add(new THREE.Vector3(0, -0.035, 0)));
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const outer = edge === -0.5 || edge === 2.5;
-      const tube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, SAMPLES * 2, outer ? 0.012 : 0.006, 6, false),
-        new THREE.MeshBasicMaterial({ color: outer ? this.accent : new THREE.Color(0xffffff), transparent: true, opacity: outer ? 0.95 : 0.35, toneMapped: false }),
-      );
-      this.trackGroup.add(tube);
-    }
+    const rails = new THREE.BufferGeometry();
+    rails.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+    rails.setAttribute('uv', new THREE.Float32BufferAttribute(gu, 2));
+    rails.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
+    rails.setIndex(gi);
+    const railMesh = new THREE.Mesh(rails, new THREE.MeshBasicMaterial({
+      map: this.stripTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false,
+    }));
+    railMesh.frustumCulled = false;
+    railMesh.renderOrder = -1;
+    this.trackGroup.add(railMesh);
   }
 
   setTrack(mode: TrackMode) {
@@ -309,9 +357,15 @@ export class VRStage {
   }
 
   private buildBackdrop(coverUrl: string | null) {
-    // A field of faint stars so motion reads even where the track is dark.
-    const N = 500;
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 20), this.skyMat);
+    sky.renderOrder = -10;
+    this.stage.add(sky);
+    this.disposables.push(sky.geometry);
+
+    // Faint stars, a few of them tinted from the cover.
+    const N = 700;
     const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       const r = 14 + Math.random() * 20;
       const th = Math.random() * Math.PI * 2;
@@ -319,27 +373,49 @@ export class VRStage {
       pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
       pos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) * 0.8 - 2;
       pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th) - 6;
+      const k = Math.pow(Math.random(), 3) * 0.9 + 0.1;
+      this.tmpC.copy(WHITE);
+      if (i % 4 === 0) this.tmpC.lerp(this.laneColors[(i / 4) % 3], 0.7);
+      col.set([this.tmpC.r * k, this.tmpC.g * k, this.tmpC.b * k], i * 3);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const m = new THREE.PointsMaterial({ size: 0.06, color: 0xffffff, transparent: true, opacity: 0.55, fog: false, toneMapped: false });
-    this.stage.add(new THREE.Points(g, m));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const m = new THREE.PointsMaterial({ size: 0.16, map: this.glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
+    const stars = new THREE.Points(g, m);
+    stars.renderOrder = -9;
+    this.stage.add(stars);
     this.disposables.push(g, m);
 
+    // The song's cover hangs at the vanishing point like a sun, on a poster sunburst.
+    const SUN = new THREE.Vector3(0, 8.4, -(SPAWN_DIST + 4));
+    const rays = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), this.raysMat);
+    rays.position.copy(SUN).setZ(SUN.z - 0.6);
+    rays.renderOrder = -8;
+    this.stage.add(rays);
+    this.disposables.push(rays.geometry);
+
     if (!coverUrl) return;
-    // The song's cover hangs at the vanishing point like a sun.
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
     loader.load(coverUrl, (tex) => {
+      if (this.disposed) { tex.dispose(); return; }
       tex.colorSpace = THREE.SRGBColorSpace;
-      const plane = new THREE.Mesh(
-        new THREE.PlaneGeometry(7, 7),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.45, fog: false, depthWrite: false, toneMapped: false }),
+      tex.anisotropy = 4;
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(3.6, 72),
+        new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d8d8, transparent: true, fog: false, depthWrite: false, toneMapped: false }),
       );
-      plane.position.set(0, 9, -(SPAWN_DIST + 4));
-      plane.renderOrder = -1;
-      this.stage.add(plane);
-      this.disposables.push(tex, plane.geometry, plane.material);
+      disc.position.copy(SUN);
+      disc.renderOrder = -7;
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(3.6, 3.72, 96),
+        new THREE.MeshBasicMaterial({ color: this.accent, transparent: true, fog: false, depthWrite: false, toneMapped: false }),
+      );
+      rim.position.copy(SUN);
+      rim.renderOrder = -6;
+      this.stage.add(disc, rim);
+      this.disposables.push(tex, disc.geometry, disc.material, rim.geometry, rim.material);
     }, undefined, () => { /* cover is decoration; ignore failures */ });
   }
 
@@ -359,6 +435,10 @@ export class VRStage {
     this.flashLane(lane, 1);
     if (ev.judgment === 'PERFECT+' || ev.judgment === 'PERFECT') this.pillarLevel[lane] = ev.judgment === 'PERFECT+' ? 1 : 0.6;
     this.burst(lane, ev.judgment === 'PERFECT+' ? 34 : ev.judgment === 'PERFECT' ? 24 : 12);
+    const ring = this.rings[this.nextRing++ % MAX_RINGS];
+    ring.lane = lane;
+    ring.born = t;
+    ring.power = ev.judgment === 'PERFECT+' ? 1 : ev.judgment === 'PERFECT' ? 0.7 : 0.4;
     this.callout(ev.judgment, lane, t);
   }
 
@@ -411,7 +491,7 @@ export class VRStage {
       else break;
     }
 
-    let nb = 0, nc = 0, nm = 0, nbead = 0;
+    let nb = 0, nc = 0, nm = 0, nbead = 0, nline = 0, nhalo = 0;
     for (let i = this.visStart; i < notes.length; i++) {
       const ns = notes[i];
       const n = ns.note;
@@ -428,15 +508,26 @@ export class VRStage {
         if (dEnd > dStart) {
           const bright = ns.holdActive ? 0.85 + 0.15 * Math.sin(t * 30) : ns.holdBroken || ns.missed ? 0.18 : 0.55;
           this.tmpC.copy(laneColor).multiplyScalar(bright);
-          for (let bd = Math.max(dStart, -1); bd <= dEnd && nbead < MAX_BEADS; bd += 0.18) {
-            this.pathPoint(holdLaneAt(n, clamp01((bd / speed + t - n.time) / (n.holdDuration ?? 1))), bd, dummy.position);
-            dummy.position.y -= 0.02;
-            dummy.rotation.set(0, 0, this.roll(Math.max(0, bd)));
-            dummy.scale.setScalar(1);
-            dummy.updateMatrix();
-            this.beads.setMatrixAt(nbead, dummy.matrix);
+          const laneAt = (at: number) => holdLaneAt(n, clamp01((at / speed + t - n.time) / (n.holdDuration ?? 1)));
+          let from = Math.max(dStart, -1);
+          this.pathPoint(laneAt(from), from, this.tmpA);
+          while (from < dEnd && nbead < MAX_BEADS) {
+            const to = Math.min(dEnd, from + HOLD_STEP);
+            this.pathPoint(laneAt(to), to, this.tmpB);
+            this.beads.setMatrixAt(nbead, this.segment(this.tmpA, this.tmpB, this.roll(Math.max(0, (from + to) / 2))));
             this.beads.setColorAt(nbead, this.tmpC);
             nbead++;
+            from = to;
+            this.tmpA.copy(this.tmpB);
+          }
+          // Cap the tail so the moment to let go reads from a distance.
+          if (dEnd < D) {
+            this.pathPoint(laneAt(dEnd), dEnd, dummy.position);
+            dummy.rotation.set(0, 0, this.roll(Math.max(0, dEnd)));
+            dummy.scale.set(0.8, 1, 1.4);
+            dummy.updateMatrix();
+            this.strikeLines.setMatrixAt(nline, dummy.matrix);
+            this.strikeLines.setColorAt(nline++, this.tmpC.copy(laneColor).lerp(WHITE, 0.6).multiplyScalar(ns.holdBroken || ns.missed ? 0.25 : 1));
           }
         }
         // A hold-swipe shows its arrow at the tail, where the swipe is judged.
@@ -447,7 +538,8 @@ export class VRStage {
 
       // Head
       let headD = d;
-      let scale = 1;
+      // Grow in at the far end; a full-size key there is a black chip against the horizon.
+      let scale = Math.min(1, Math.max(0.01, (D - d) / 3.5));
       let lift = 0;
       if (ns.hit) {
         if (ns.holdActive) headD = 0;
@@ -472,20 +564,31 @@ export class VRStage {
           dummy.rotation.set(t * 3, t * 2, 0);
           dummy.updateMatrix();
           this.mines.setMatrixAt(nm++, dummy.matrix);
+          dummy.rotation.set(0, 0, 0);
+          this.halo(nhalo++, MINE_RED, 0.7 + 0.3 * Math.sin(t * 9), headD);
         }
         continue;
       }
 
       const dim = ns.missed ? 0.25 : 1;
+      if (!ns.missed) this.halo(nhalo++, laneColor, ns.holdActive ? 1.3 : n.type === 'accent' ? 1.2 : 0.8, headD);
+      dummy.updateMatrix();
       this.tmpC.copy(laneColor).multiplyScalar(dim);
       this.notesBody.setMatrixAt(nb, dummy.matrix);
       this.notesBody.setColorAt(nb, this.tmpC);
-      dummy.position.y += 0.045 * scale;
+      const roll = dummy.rotation.z;
+      dummy.position.x -= Math.sin(roll) * 0.036 * scale;
+      dummy.position.y += Math.cos(roll) * 0.036 * scale;
       dummy.updateMatrix();
       this.notesTop.setMatrixAt(nb, dummy.matrix);
       if (n.type === 'accent') this.tmpC.setRGB(1, 0.86, 0.4);
       else this.tmpC.setRGB(1, 0.97, 0.92);
       this.notesTop.setColorAt(nb, this.tmpC.multiplyScalar(dim));
+      dummy.position.x -= Math.sin(roll) * 0.016 * scale;
+      dummy.position.y += Math.cos(roll) * 0.016 * scale;
+      dummy.updateMatrix();
+      this.strikeLines.setMatrixAt(nline, dummy.matrix);
+      this.strikeLines.setColorAt(nline++, this.tmpC.copy(laneColor).multiplyScalar(0.8 * dim));
       nb++;
 
       const dir = requiredDir(n);
@@ -497,6 +600,8 @@ export class VRStage {
     this.commit(this.chevrons, nc);
     this.commit(this.mines, nm);
     this.commit(this.beads, nbead);
+    this.commit(this.strikeLines, nline);
+    this.commit(this.halos, nhalo);
 
     // Beat bars sweep toward the player.
     const beat = 60 / Math.max(40, this.opts.bpm || 120);
@@ -506,22 +611,53 @@ export class VRStage {
       const d = (k * beat - t) * speed;
       if (d > D) break;
       this.pathPoint(1, d, dummy.position);
-      dummy.position.y -= 0.038;
+      dummy.position.y -= 0.036;
       dummy.rotation.set(0, 0, this.roll(Math.max(0, d)));
-      dummy.scale.set(1, k % 4 === 0 ? 2.2 : 1, k % 4 === 0 ? 2 : 1);
+      const down = k % 4 === 0;
+      dummy.scale.set(1, 1, down ? 0.14 : 0.07);
       dummy.updateMatrix();
-      this.bars.setMatrixAt(nbar++, dummy.matrix);
+      this.bars.setMatrixAt(nbar, dummy.matrix);
+      this.bars.setColorAt(nbar++, this.tmpC.copy(this.accent).multiplyScalar((down ? 1 : 0.45) * distanceFade(d)));
     }
-    this.commit(this.bars, nbar, false);
+    this.commit(this.bars, nbar);
+
+    // The room breathes with the beat, a little more as the combo grows.
+    const phase = t > 0 ? (t / beat) % 1 : 1;
+    const pulse = Math.exp(-phase * 4);
+    this.energy += (Math.min(1, engine.stats.combo / 50) - this.energy) * Math.min(1, dt * 3);
+    this.laneMat.uniforms.uPulse.value = pulse;
+    this.laneMat.uniforms.uEnergy.value = this.energy;
+    this.skyMat.uniforms.uPulse.value = pulse * (0.4 + 0.6 * this.energy);
+    this.raysMat.uniforms.uPulse.value = pulse * (0.3 + 0.7 * this.energy);
+    this.raysMat.uniforms.uTime.value += dt;
+    this.floor.position.set(this.stage.position.x, 0, this.stage.position.z);
+    this.floor.rotation.y = this.stage.rotation.y;
+
+    // Shockwaves
+    let nring = 0;
+    for (const ring of this.rings) {
+      const k = (t - ring.born) / 0.38;
+      if (k < 0 || k >= 1) continue;
+      this.pathPoint(ring.lane, 0, dummy.position);
+      dummy.position.y -= 0.025;
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(0.5 + (1 - (1 - k) * (1 - k)) * (0.45 + ring.power * 0.5));
+      dummy.updateMatrix();
+      this.ringMesh.setMatrixAt(nring, dummy.matrix);
+      this.ringMesh.setColorAt(nring++, this.tmpC.copy(this.laneColors[ring.lane]).lerp(WHITE, 0.3).multiplyScalar((1 - k) * (0.4 + 0.6 * ring.power)));
+    }
+    this.commit(this.ringMesh, nring);
 
     // Pads, pillars
+    const levels = this.laneMat.uniforms.uLevels.value as THREE.Vector3;
     for (let l = 0; l < 3; l++) {
       if (heldLanes[l]) this.padLevel[l] = Math.max(this.padLevel[l], 0.5);
-      this.pads[l].material.opacity = 0.22 + this.padLevel[l] * 0.75;
+      this.pads[l].material.opacity = 0.42 + this.padLevel[l] * 0.58;
+      levels.setComponent(l, Math.min(1, this.padLevel[l]));
       this.padLevel[l] = Math.max(0, this.padLevel[l] - dt * 4);
-      this.pillars[l].material.opacity = this.pillarLevel[l] * 0.35;
-      this.pillars[l].scale.y = 0.4 + this.pillarLevel[l] * 0.6;
-      this.pillars[l].position.y = 1.6 * this.pillars[l].scale.y;
+      this.pillars[l].material.opacity = this.pillarLevel[l] * 0.8;
+      this.pillars[l].visible = this.pillarLevel[l] > 0.01;
+      this.pillars[l].scale.y = 0.5 + this.pillarLevel[l] * 0.5;
       this.pillarLevel[l] = Math.max(0, this.pillarLevel[l] - dt * 3);
     }
 
@@ -556,6 +692,31 @@ export class VRStage {
     }
   }
 
+  /** Light a key throws on the track under it. `dummy` already holds the key's position. */
+  private halo(i: number, color: THREE.Color, power: number, d: number) {
+    const dummy = this.dummy;
+    const { x, y } = dummy.position;
+    const r = dummy.rotation.z, s = dummy.scale.x;
+    dummy.position.x += Math.sin(r) * 0.03;
+    dummy.position.y -= Math.cos(r) * 0.03;
+    dummy.updateMatrix();
+    this.halos.setMatrixAt(i, dummy.matrix);
+    this.halos.setColorAt(i, this.tmpC.copy(color).multiplyScalar(power * distanceFade(d) * (2 - s)));
+    dummy.position.x = x;
+    dummy.position.y = y;
+  }
+
+  /** Matrix that stretches a unit quad from `a` to `b`, sheared so neighbours meet with no gap. */
+  private segment(a: THREE.Vector3, b: THREE.Vector3, roll: number): THREE.Matrix4 {
+    const w = 0.22, c = Math.cos(roll), s = Math.sin(roll);
+    return this.tmpM.set(
+      w * c, -s, a.x - b.x, (a.x + b.x) / 2,
+      w * s, c, a.y - b.y, (a.y + b.y) / 2 - 0.022,
+      0, 0, a.z - b.z, (a.z + b.z) / 2,
+      0, 0, 0, 1,
+    );
+  }
+
   /** Stand an arrow card up off the track, along the track's local up. */
   private placeChevron(i: number, lane: number, d: number, dir: string, dim: number) {
     const dummy = this.dummy;
@@ -582,15 +743,18 @@ export class VRStage {
     this.visStart = 0;
     for (const p of this.particles) p.life = 0;
     for (const c of this.callouts) c.mesh.visible = false;
+    for (const ring of this.rings) ring.born = -99;
     this.padLevel = [0, 0, 0];
     this.pillarLevel = [0, 0, 0];
+    this.energy = 0;
   }
 
   dispose() {
+    this.disposed = true;
     for (const child of [...this.trackGroup.children]) {
       const mesh = child as THREE.Mesh;
       mesh.geometry?.dispose();
-      (mesh.material as THREE.Material)?.dispose();
+      if (mesh.material !== this.laneMat) (mesh.material as THREE.Material)?.dispose();
     }
     for (const d of this.disposables) d.dispose();
     this.disposables = [];

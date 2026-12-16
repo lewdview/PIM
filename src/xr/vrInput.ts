@@ -175,7 +175,7 @@ export class VRInput {
     const g = new THREE.Group();
     const shaft = new THREE.Mesh(
       new THREE.CylinderGeometry(0.008, 0.011, 0.19, 10),
-      new THREE.MeshLambertMaterial({ color: 0x1a1a22 }),
+      new THREE.MeshBasicMaterial({ color: 0x3a3a46 }),
     );
     shaft.rotation.x = Math.PI / 2;
     shaft.position.set(0, -0.01, -0.1);
