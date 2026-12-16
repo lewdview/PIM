@@ -291,14 +291,22 @@ export function isReleased(day: number, today: number): boolean {
   return Number.isFinite(day) && day >= 1 && day <= today;
 }
 
+const NO_ECHO_PACKS = ['free', 'prophecy', 'bombshell', 'bombshell_token'];
+
+/** Day of a `card-12`, `day-12` or `bombshell-12` id; NaN for anything else. */
+export function cardDay(cardId: unknown): number {
+  const match = /^(?:card|day|bombshell)-(\d{1,3})$/.exec(String(cardId ?? ''));
+  return match ? Number(match[1]) : NaN;
+}
+
 /**
  * May this echo stand in for a rolled card in this pack?
  * Unreleased songs never come back as echoes, Prophecy always pays out a future song,
- * and Special Picks keeps its "Rare or higher" promise.
+ * Bombshell packs only hold Bombshells, and Special Picks keeps its "Rare or higher" promise.
  */
 export function echoFitsPack(packType: string, echo: any, today: number): boolean {
-  if (packType === 'free' || packType === 'prophecy') return false;
-  const day = Number(echo?.source_day) || parseInt(String(echo?.card_id || '').replace(/^\D+/, ''), 10) || 1;
+  if (NO_ECHO_PACKS.includes(packType)) return false;
+  const day = Number(echo?.source_day) || cardDay(echo?.card_id);
   if (!isReleased(day, today)) return false;
   if (packType === 'special_picks') {
     return ['rare', 'legendary', 'mythic'].includes(String(echo?.echo_rarity || echo?.rarity || 'common'));

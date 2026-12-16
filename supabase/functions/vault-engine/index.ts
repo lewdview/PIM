@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import {
-  getCurrentDay, getRarityRoll, echoFitsPack, isReleased, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
+  getCurrentDay, getRarityRoll, cardDay, echoFitsPack, isReleased, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
   degradeRarity, upgradeRarity, getEchoSpawnChance, getEffectiveBurnYield,
   getPityFloor, TOKEN_PACK_COST, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
   RC1_DAILY_STANDARD_LIMIT, RC1_DAILY_PREMIUM_LIMIT, DEFAULT_DAILY_TOKEN_LIMIT,
@@ -518,7 +518,7 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
     let day = days[cIdx];
 
     // Echo pool draw
-    if (packType !== 'free' && packType !== 'prophecy' && echoChance > 0 && Math.random() * 100 < echoChance) {
+    if (echoChance > 0 && Math.random() * 100 < echoChance) {
       const { data: echoPool } = await svc.from('echo_pool').select('*').lte('source_day', today).limit(200);
       const availableEchoes = (echoPool || []).filter((e: any) =>
         !selectedEchoes.has(String(e.id)) && echoFitsPack(packType, e, today));
@@ -934,7 +934,7 @@ serve(async (req) => {
 
         await svc.rpc('increment_tokens', { user_uuid: user.id, amount: tokensEarned });
 
-        const parsedDay = parseInt(String(ownedCard.card_id || '').replace(/^card-|^day-/, ''), 10) || ownedCard.day || 1;
+        const parsedDay = cardDay(ownedCard.card_id);
         // Echo spawn with generational decay. A song that isn't out yet never enters the pool.
         const gen = ownedCard.echo_generation || 0;
         const isEchoEnabled = adminConfig?.echoSystem?.enabled !== false;
@@ -2014,7 +2014,10 @@ serve(async (req) => {
         });
       }
 
+      // burnCard writes echoes itself. This is for admins only, or any player could
+      // put an echo of their choosing in everyone's packs.
       case 'addEchoToPool': {
+        if (!isServiceRole) assertAdmin(user, payload);
         const { echoCard } = payload || {};
         if (!echoCard) throw new Error('Missing echoCard');
         const parsedDay = Number(echoCard.sourceDay || echoCard.source_day || 1);

@@ -12,7 +12,7 @@ source = source
   .replace(/^import \{ serve \} from "https:[^\n]+;/m, 'const serve = () => {};')
   .replace(/^import \{ createClient \} from "https:[^\n]+;/m, 'const createClient = () => { throw new Error("Unexpected network client"); };')
   .replace(/^import Stripe from "https:[^\n]+;/m, 'class Stripe {}');
-source += '\nexport { generateCards, mintReceipt, settleStripe, rollClawPrize, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll };';
+source += '\nexport { generateCards, mintReceipt, settleStripe, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll };';
 const { code } = await transformWithEsbuild(source, 'engine.ts', { format: 'esm', target: 'node22' });
 const temp = new URL(`.engine-test-${crypto.randomUUID()}.mjs`, root);
 globalThis.Deno = { env: { get: () => undefined } };
@@ -128,4 +128,17 @@ test('the claw lands Prophecy and Alpha about as often as packs of the same pric
   assert.ok(Math.abs(pct('prophecy:single') - 0.27) < 0.1, `prophecy ${pct('prophecy:single')}`);
   assert.ok(Math.abs(pct('alpha:single') - 2.74) < 0.3, `alpha ${pct('alpha:single')}`);
   assert.ok(Math.abs(pct('bombshell:single') - 10.94) < 0.5);
+});
+
+test('Bombshell packs only hold Bombshells', async () => {
+  for (const category of ['bombshell', 'bombshell_token']) for (let i = 0; i < 100; i++) {
+    const cards = await pull(category, { echoes: [echo('a', 5, 'legendary')] });
+    assert.ok(cards.every((c) => !c.is_echo && c.card_id.startsWith('bombshell-')));
+  }
+});
+
+test('a burned card is traced to its own day', () => {
+  assert.equal(engine.cardDay('card-12'), 12);
+  assert.equal(engine.cardDay('bombshell-12'), 12);
+  assert.ok(Number.isNaN(engine.cardDay('audius-week-12')));
 });

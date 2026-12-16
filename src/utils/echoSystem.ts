@@ -57,6 +57,7 @@ export function saveEchoPool(pool: EchoCard[]) {
   localStorage.setItem(ECHO_POOL_KEY, JSON.stringify(pool));
 }
 
+/** Adds an echo to this browser's copy of the pool. vault-engine's burnCard writes the shared one. */
 export function addEchoToPool(echo: any) {
   const pool = getEchoPoolRaw();
   const id = echo.id || `echo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -84,38 +85,6 @@ export function addEchoToPool(echo: any) {
     pool.unshift(echoCardItem);
     saveEchoPool(pool);
   }
-
-  // Also sync to remote Supabase echo_pool via vault-engine or direct insert in background
-  (async () => {
-    try {
-      await supabase.functions.invoke('vault-engine', {
-        body: { action: 'addEchoToPool', payload: { echoCard: echoCardItem } },
-      });
-    } catch {
-      // Best-effort fallback direct insert
-      try {
-        await supabase.from('echo_pool').insert({
-          card_id: echoCardItem.sourceCardId,
-          source_card_id: echoCardItem.sourceCardId,
-          rarity: echoCardItem.echoRarity,
-          echo_rarity: echoCardItem.echoRarity,
-          echo_generation: echoCardItem.generation,
-          generation: echoCardItem.generation,
-          source_title: echoCardItem.sourceTitle,
-          source_day: echoCardItem.sourceDay,
-          source_mood: echoCardItem.sourceMood,
-          source_rarity: echoCardItem.sourceRarity,
-          cover_url: echoCardItem.coverUrl,
-          audio_url: echoCardItem.audioUrl,
-          energy: echoCardItem.energy,
-          valence: echoCardItem.valence,
-          tempo: echoCardItem.tempo,
-        });
-      } catch (err) {
-        console.warn('[EchoSystem] Failed to push fallback echo to remote DB:', err);
-      }
-    }
-  })();
 }
 
 // ===== RARITY DEGRADATION =====
