@@ -109,7 +109,10 @@ export class Scenery {
         // What holds the track up.
         if (sec.kind !== 'void' && sec.kind !== 'tunnel' && beat % 2 === 0) {
           const top = point(s, 0, -0.12);
-          beam(s, top, top.clone().setY(ride.groundY), 0.07, o.accent, 0.3);
+          // Only where the track is near enough upright: hung from a rolled track,
+          // a post to the ground would go straight through the rider.
+          const upright = new THREE.Vector3(0, 1, 0).applyQuaternion(Q).y > 0.8;
+          if (upright) beam(s, top, top.clone().setY(ride.groundY), 0.07, o.accent, 0.3);
           beam(s, point(s, -0.66, -0.1), point(s, 0.66, -0.1), 0.05, o.accent, 0.4);
         }
 
@@ -148,7 +151,7 @@ export class Scenery {
               if (sb > s1) break;
               const at = (d: number) => { const a = d * 0.2 + (k / strands) * Math.PI * 2; return point(d, Math.cos(a) * 2.9, 0.5 + Math.sin(a) * 2.9); };
               beam(sa, at(sa), at(sb), 0.07, o.lanes[k], 0.8);
-              if (j === 0 && k === 0 && !over) beam(sa, at(sa), point(sa, -Math.cos(sa * 0.2) * 2.9, 0.5 - Math.sin(sa * 0.2) * 2.9).lerp(at(sa), 0.72), 0.03, o.accent, 0.5);
+              if (j === 0 && k === 0 && !over) beam(sa, at(sa), point(sa, -Math.cos(sa * 0.2) * 2.9, 0.5 - Math.sin(sa * 0.2) * 2.9).lerp(at(sa), 0.9), 0.03, o.accent, 0.5);
             }
             break;
           }

@@ -162,16 +162,23 @@ export function drawLyricLine(
   while (total > W * 0.94 && size > H * 0.2) { size -= 4; total = widthOf(); }
 
   const rows: (typeof line.words)[] = [];
-  if (total > W * 0.94) {
-    const half = Math.ceil(line.words.length / 2);
-    rows.push(line.words.slice(0, half), line.words.slice(half));
-  } else {
-    rows.push(line.words);
+  const rowWidth = (row: (typeof line.words)) => row.reduce((w, wd) => w + ctx.measureText(wd.text).width, 0) + space() * (row.length - 1);
+  const count = total <= W * 0.94 ? 1 : total <= W * 1.8 ? 2 : 3;
+  if (count === 3) { size = Math.min(size, Math.round(H * 0.25)); total = widthOf(); }
+  // Break where the running width passes each share of the line.
+  let run = 0;
+  for (const wd of line.words) {
+    const w = ctx.measureText(wd.text).width + space();
+    const r = Math.min(count - 1, Math.floor(((run + w / 2) / total) * count));
+    (rows[r] ??= []).push(wd);
+    run += w;
   }
+  for (let r = rows.length - 1; r >= 0; r--) if (!rows[r]) rows.splice(r, 1);
+  const widest = () => { ctx.font = `600 ${size}px ${family}`; return Math.max(...rows.map(rowWidth)); };
+  while (widest() > W * 0.94 && size > 18) size -= 2;
 
   // A soft dark plate: the world goes by behind the words and some of it is bright.
   ctx.font = `600 ${size}px ${family}`;
-  const rowWidth = (row: (typeof line.words)) => row.reduce((w, wd) => w + ctx.measureText(wd.text).width, 0) + space() * (row.length - 1);
   const plateW = Math.min(W - 8, Math.max(...rows.map(rowWidth)) + size * 1.4);
   const plateH = rows.length > 1 ? H * 0.92 : size * 1.7;
   ctx.fillStyle = 'rgba(4, 4, 9, 0.66)';
@@ -184,7 +191,7 @@ export function drawLyricLine(
   rows.forEach((row, ri) => {
     const rowW = rowWidth(row);
     let x = (W - rowW) / 2;
-    const y = rows.length === 1 ? H / 2 : H * (0.3 + ri * 0.42);
+    const y = rows.length === 1 ? H / 2 : rows.length === 2 ? H * (0.3 + ri * 0.42) : H * (0.21 + ri * 0.29);
     for (const wd of row) {
       const isCurrent = t >= wd.start && t < wd.end;
       const isSung = t >= wd.end;
@@ -263,7 +270,8 @@ export function drawResults(p: CanvasPanel, r: ResultsState) {
 
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = `500 ${Math.round(H * 0.04)}px ${MONO_FONT}`;
-  ctx.fillText(r.footer, W / 2, H * 0.93);
+  const foot = r.footer.split('\n');
+  foot.forEach((text, i) => ctx.fillText(text, W / 2, H * (foot.length > 1 ? 0.895 + i * 0.058 : 0.93), W * 0.94));
   p.commit();
 }
 

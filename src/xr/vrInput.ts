@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════════════
 //  PIM VR — strikes
-//  Each controller holds a mallet; with hand tracking the index
-//  fingertip is the striker. A strike fires when a striker moves
-//  through a lane's hit zone fast enough, and its direction (8-way,
+//  Each controller holds a mallet; put the controllers down and bare
+//  hands take over, where a slap, a tap or a slash all count. A strike
+//  fires when a striker moves through a lane's hit zone fast enough, and its direction (8-way,
 //  in the plane facing the player) is what swipe notes check, so a
 //  "swipe up" note is cleared by slashing up through it.
 //
@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import type { StrikeDir, SwipeDir } from './vrEngine';
+import { HandView, type HandJoints } from './vrHands';
 import { LANE_HALF, type VRStage } from './vrScene';
 
 export interface Strike {
@@ -33,14 +34,41 @@ interface Striker {
   inLane: number;
   inHoldLane: number;
   gamepad: Gamepad | null;
-  isHand: boolean;
   connected: boolean;
+  /** Set for bare hands, which strike with several points instead of one tip. */
+  hand: HandState | null;
+}
+
+/** What a bare hand hits with: fingertips for taps and flicks, knuckles for a slap. */
+const HAND_POINTS = ['index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'middle-finger-phalanx-proximal'];
+
+interface HandState {
+  view: HandView;
+  /** `on` is false while tracking has no pose for that joint, e.g. one finger hiding another. */
+  points: { pos: THREE.Vector3; vel: THREE.Vector3; on: boolean }[];
+  /** Time since tracking last delivered a new pose; it runs slower than the display. */
+  stale: number;
+  lastSeen: number;
+  pinching: boolean;
+  pinchedAt: number;
+  /** This pinch was part of a two-handed hold, so letting go is not a click. */
+  spent: boolean;
 }
 
 const STRIKE_SPEED = 0.9; // m/s through the zone to count as a hit
 const REARM_SPEED = 0.35;
 const DIR_MIN_SPEED = 0.6; // in-plane speed needed for a strike to have a direction
 const REFIRE_MS = 70;
+
+// Bare hands: tracking smooths fast motion, so the same swing reads slower than
+// it would on a controller.
+const HAND_STRIKE_SPEED = 0.7;
+const HAND_REARM_SPEED = 0.3;
+const HAND_LOST_MS = 200; // a hold survives the cameras losing a hand this long
+const PINCH_ON = 0.018; // metres between thumb and index tips
+const PINCH_OFF = 0.035;
+const PINCH_CLICK_MS = 600;
+const BOTH_PINCH_MS = 1000;
 
 function dirFromVelocity(vx: number, vy: number): SwipeDir | null {
   if (Math.hypot(vx, vy) < DIR_MIN_SPEED) return null;
@@ -68,8 +96,12 @@ export class VRInput {
   private queued: Strike[] = [];
   private cleanup: (() => void)[] = [];
   private mallets: THREE.Object3D[] = [];
+  private bothSince = 0;
 
-  /** Fired for controller buttons: trigger ('select') and grip ('squeeze'). */
+  /**
+   * Trigger ('select') and grip ('squeeze'). With bare hands a quick pinch is
+   * the trigger and pinching both hands for a second is the grip.
+   */
   onButton: ((kind: 'select' | 'squeeze', source: number) => void) | null = null;
 
   constructor(renderer: THREE.WebGLRenderer, stage: VRStage, flatCanvas: HTMLCanvasElement) {
@@ -84,8 +116,13 @@ export class VRInput {
       grip.add(mallet);
       this.mallets.push(mallet);
 
-      const gripStriker: Striker = this.makeStriker(grip, new THREE.Vector3(0, -0.02, -0.2), false);
-      const handStriker: Striker = this.makeStriker(hand, new THREE.Vector3(), true);
+      const gripStriker: Striker = this.makeStriker(grip, new THREE.Vector3(0, -0.02, -0.2));
+      const handStriker: Striker = this.makeStriker(hand, new THREE.Vector3());
+      const view = new HandView(stage.scene, stage.laneColors[i === 0 ? 0 : 2]);
+      handStriker.hand = {
+        view, points: HAND_POINTS.map(() => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), on: false })),
+        stale: 0, lastSeen: 0, pinching: false, pinchedAt: 0, spent: false,
+      };
       this.strikers.push(gripStriker, handStriker);
 
       const controller = renderer.xr.getController(i);
@@ -97,13 +134,16 @@ export class VRInput {
         handStriker.connected = isHand;
         gripStriker.gamepad = src?.gamepad ?? null;
         mallet.visible = !isHand;
+        if (src?.handedness === 'left' || src?.handedness === 'right') view.setColor(stage.laneColors[src.handedness === 'left' ? 0 : 2]);
       };
       const onDisconnected = () => {
         gripStriker.connected = false;
         handStriker.connected = false;
         gripStriker.gamepad = null;
+        mallet.visible = false;
       };
-      const onSelect = () => this.onButton?.('select', i);
+      // Hands also send 'select' on a pinch, but pollPinch reads those itself.
+      const onSelect = () => { if (!handStriker.connected) this.onButton?.('select', i); };
       const onSqueeze = () => this.onButton?.('squeeze', i);
       // three's event map types `data` loosely; the listeners only read it.
       grip.addEventListener('connected', onConnected as never);
@@ -116,6 +156,7 @@ export class VRInput {
         controller.removeEventListener('selectstart', onSelect as never);
         controller.removeEventListener('squeezestart', onSqueeze as never);
         stage.scene.remove(grip, hand, controller);
+        view.dispose();
       });
     }
 
@@ -162,9 +203,9 @@ export class VRInput {
     });
   }
 
-  private makeStriker(space: THREE.Object3D, tip: THREE.Vector3, isHand: boolean): Striker {
+  private makeStriker(space: THREE.Object3D, tip: THREE.Vector3): Striker {
     return {
-      space, tip, isHand,
+      space, tip, hand: null,
       prev: new THREE.Vector3(), vel: new THREE.Vector3(), hasPrev: false,
       armed: [true, true, true], lastFire: 0, inLane: -1, inHoldLane: -1,
       gamepad: null, connected: false,
@@ -207,16 +248,10 @@ export class VRInput {
     stage.updateMatrixWorld();
 
     this.strikers.forEach((s, idx) => {
+      if (s.hand) { this.pollHand(s, s.hand, idx, dt, nowMs, out); return; }
       if (!s.connected || !s.space.visible) { s.hasPrev = false; s.inLane = -1; s.inHoldLane = -1; return; }
-      let point: THREE.Object3D = s.space;
-      if (s.isHand) {
-        const joints = (s.space as THREE.Object3D & { joints?: Record<string, THREE.Object3D> }).joints;
-        const tip = joints?.['index-finger-tip'];
-        if (!tip || !tip.visible) { s.hasPrev = false; s.inLane = -1; s.inHoldLane = -1; return; }
-        point = tip;
-      }
       this.world.copy(s.tip);
-      point.localToWorld(this.world);
+      s.space.localToWorld(this.world);
       this.local.copy(this.world);
       stage.worldToLocal(this.local);
 
@@ -247,7 +282,96 @@ export class VRInput {
         out.push({ lane, dir: dirFromVelocity(s.vel.x, s.vel.y), source: idx, speed });
       }
     });
+    this.pollPinch(nowMs);
     return out;
+  }
+
+  /** True while bare hands are what the player is using. */
+  get usingHands(): boolean {
+    return this.strikers.some((s) => s.hand && s.connected);
+  }
+
+  /**
+   * A hand is one striker however many fingers land: the middle of the hand
+   * picks the lane, so a wide slap can't set off its neighbour, and whichever
+   * point is moving fastest inside the zone decides speed and direction.
+   */
+  private pollHand(s: Striker, h: HandState, idx: number, dt: number, nowMs: number, out: Strike[]) {
+    const joints = s.connected ? (s.space as THREE.Object3D & { joints?: HandJoints }).joints ?? null : null;
+    const seen = !!joints && s.space.visible && HAND_POINTS.some((n) => joints[n]?.visible);
+    h.view.update(seen ? joints : null, dt);
+    if (!seen) {
+      for (const p of h.points) p.on = false;
+      h.stale = 0;
+      s.inLane = -1;
+      if (!s.connected || nowMs - h.lastSeen > HAND_LOST_MS) s.inHoldLane = -1;
+      return;
+    }
+    h.lastSeen = nowMs;
+
+    // Between tracking updates the pose repeats; measuring then would read as a stop.
+    h.stale += dt;
+    const now = HAND_POINTS.map((n) => (joints[n]?.visible ? this.stage.stage.worldToLocal(joints[n]!.getWorldPosition(new THREE.Vector3())) : null));
+    const moved = now.some((p, i) => p && (!h.points[i].on || p.distanceToSquared(h.points[i].pos) > 1e-10));
+    if (moved || h.stale > 0.1) {
+      now.forEach((p, i) => {
+        const q = h.points[i];
+        // A point that has just come back has no history, so it starts from rest.
+        if (p && q.on) q.vel.lerp(this.local.copy(p).sub(q.pos).divideScalar(h.stale), 0.65);
+        else q.vel.set(0, 0, 0);
+        if (p) q.pos.copy(p);
+      });
+      h.stale = 0;
+    }
+    now.forEach((p, i) => { h.points[i].on = !!p; });
+
+    const points = h.points.filter((p) => p.on);
+    const x = points.reduce((sum, p) => sum + p.pos.x, 0) / points.length;
+    let lane = -1, holdLane = -1, speed = 0, top = 0;
+    let best = points[0];
+    for (const p of points) top = Math.max(top, p.vel.length());
+    for (let l = 0; l < 3; l++) {
+      const dx = Math.abs(x - this.stage.laneX(l));
+      if (dx < LANE_HALF + 0.07 && points.some(({ pos: { y, z } }) => y > -0.25 && y < 0.5 && z > -0.6 && z < 0.4)) holdLane = l;
+      if (dx >= LANE_HALF + 0.01) continue;
+      for (const p of points) {
+        const { y, z } = p.pos;
+        if (y < -0.18 || y > 0.3 || z < -0.38 || z > 0.28) continue;
+        const v = p.vel.length();
+        if (lane !== l || v > speed) { lane = l; speed = v; best = p; }
+      }
+    }
+    s.inLane = lane;
+    s.inHoldLane = holdLane;
+    for (let l = 0; l < 3; l++) if (l !== lane || top < HAND_REARM_SPEED) s.armed[l] = true;
+    if (lane >= 0 && s.armed[lane] && speed > HAND_STRIKE_SPEED && nowMs - s.lastFire > REFIRE_MS) {
+      out.push({ lane, dir: dirFromVelocity(best.vel.x, best.vel.y), source: idx, speed });
+    }
+  }
+
+  /** Pinches stand in for buttons. A click counts on release, so a two-handed hold is never also a click. */
+  private pollPinch(nowMs: number) {
+    const hands = this.strikers.filter((s) => s.hand);
+    for (const s of hands) {
+      const h = s.hand!;
+      const joints = (s.space as THREE.Object3D & { joints?: HandJoints }).joints;
+      const a = joints?.['thumb-tip'], b = joints?.['index-finger-tip'];
+      if (!s.connected || !s.space.visible || !a?.visible || !b?.visible) { h.pinching = false; continue; }
+      const gap = a.position.distanceTo(b.position);
+      if (!h.pinching && gap < PINCH_ON) { h.pinching = true; h.pinchedAt = nowMs; h.spent = false; }
+      else if (h.pinching && gap > PINCH_OFF) {
+        h.pinching = false;
+        if (!h.spent && nowMs - h.pinchedAt < PINCH_CLICK_MS) this.onButton?.('select', this.strikers.indexOf(s));
+      }
+    }
+    if (hands.length === 2 && hands.every((s) => s.hand!.pinching)) {
+      for (const s of hands) s.hand!.spent = true;
+      if (this.bothSince === 0) this.bothSince = nowMs;
+      else if (this.bothSince > 0 && nowMs - this.bothSince > BOTH_PINCH_MS) {
+        this.bothSince = -1; // once per hold
+        this.onButton?.('squeeze', this.strikers.indexOf(hands[0]));
+      }
+    } else this.bothSince = 0;
   }
 
   /** The caller accepted the strike from `source`: disarm that lane until the striker leaves. */
@@ -260,6 +384,7 @@ export class VRInput {
 
   buzz(source: number, intensity: number, ms: number) {
     const s = this.strikers[source];
+    s?.hand?.view.flash(intensity);
     const pad = s?.gamepad ?? this.strikers[source - 1]?.gamepad ?? null;
     const actuator = (pad as (Gamepad & { hapticActuators?: { pulse?: (v: number, d: number) => Promise<boolean> }[] }) | null)?.hapticActuators?.[0];
     try { void actuator?.pulse?.(intensity, ms); } catch { /* no haptics */ }

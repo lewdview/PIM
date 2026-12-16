@@ -14,13 +14,15 @@
 //  - heading and slope swing around straight ahead and never wind up
 //  - speed is constant while notes are playing
 //  - rolls turn around the rider's head, not their feet
-//  - 'smooth' keeps the horizon level; 'coaster' banks and barrel-rolls
+//  - 'smooth' keeps the horizon level; 'rush' banks and leans but never
+//    turns over; 'coaster' does barrel rolls
 // ═══════════════════════════════════════════════════════════════
 
 import * as THREE from 'three';
 import type { TrackArchetype } from '../pages/GamePlay/archetypes';
 
-export type RideMode = 'smooth' | 'coaster';
+export const RIDE_MODES = ['smooth', 'rush', 'coaster'] as const;
+export type RideMode = (typeof RIDE_MODES)[number];
 export type SectionKind = 'runway' | 'bends' | 'tunnel' | 'helix' | 'hills' | 'matrix' | 'void';
 
 export interface Section {
@@ -30,6 +32,8 @@ export interface Section {
   t0: number;
   t1: number;
 }
+
+const DEG = Math.PI / 180;
 
 /** Seconds the ride takes to pull away before the song starts. */
 export const LAUNCH = 3.5;
@@ -48,7 +52,6 @@ const SET_PIECE: Record<TrackArchetype, SectionKind> = {
   matrix_split: 'matrix',
 };
 
-const DEG = Math.PI / 180;
 const ease = (x: number) => { const k = Math.max(0, Math.min(1, x)); return k * k * k * (k * (k * 6 - 15) + 10); };
 
 /** Swing of each section: [degrees, seconds per cycle] for heading and slope. */
@@ -62,6 +65,15 @@ const SMOOTH: Record<SectionKind, Swing> = {
   matrix: { yaw: [12, 9], pitch: [3, 11] },
   void: { yaw: [6, 15], pitch: [2, 12] },
 };
+const RUSH: Record<SectionKind, Swing> = {
+  runway: { yaw: [3, 13], pitch: [0, 8] },
+  bends: { yaw: [20, 10], pitch: [4, 8.5] },
+  tunnel: { yaw: [14, 9], pitch: [7, 7.5] },
+  helix: { yaw: [10, 10], pitch: [6, 9] },
+  hills: { yaw: [6, 12], pitch: [14, 7.5] },
+  matrix: { yaw: [17, 8], pitch: [5, 10] },
+  void: { yaw: [8, 14], pitch: [3, 11] },
+};
 const COASTER: Record<SectionKind, Swing> = {
   runway: { yaw: [4, 12], pitch: [0, 8] },
   bends: { yaw: [26, 9.5], pitch: [5, 8] },
@@ -71,9 +83,12 @@ const COASTER: Record<SectionKind, Swing> = {
   matrix: { yaw: [22, 7.5], pitch: [6, 9] },
   void: { yaw: [10, 13], pitch: [4, 11] },
 };
-const DROP: Record<RideMode, number> = { smooth: 6, coaster: 15 };
+const SWINGS: Record<RideMode, Record<SectionKind, Swing>> = { smooth: SMOOTH, rush: RUSH, coaster: COASTER };
+const DROP: Record<RideMode, number> = { smooth: 6, rush: 11, coaster: 15 };
 const DROP_SECONDS = 4;
 const ROLL_SECONDS = 9; // one barrel roll
+const LEAN = 35 * DEG; // how far 'rush' leans each way through a corkscrew
+const LEAN_SECONDS = 10;
 
 export class Ride {
   readonly speed: number;
@@ -123,7 +138,7 @@ export class Ride {
 
   /** Heading, slope and bank at song time `t`, in radians. */
   private angles(t: number): [number, number, number] {
-    const table = this.mode === 'coaster' ? COASTER : SMOOTH;
+    const table = SWINGS[this.mode];
     let yaw = 0, pitch = 0, yawRate = 0, roll = 0;
     for (const s of this.sections) {
       if (t < s.t0 || t > s.t1) continue;
@@ -138,7 +153,11 @@ export class Ride {
       yawRate = flip * sw.yaw[0] * DEG * a * Math.cos(u * a) * w;
       // Slope dips first: after a crest the only way is down.
       pitch = -sw.pitch[0] * DEG * Math.sin((u * Math.PI * 2) / sw.pitch[1]) * w;
-      if (this.mode === 'coaster') {
+      if (this.mode === 'rush') {
+        roll = s.kind === 'helix'
+          ? flip * LEAN * Math.sin((u * Math.PI * 2) / LEAN_SECONDS) * w
+          : Math.max(-0.2, Math.min(0.2, yawRate * 0.6));
+      } else if (this.mode === 'coaster') {
         roll = Math.max(-0.3, Math.min(0.3, yawRate * 0.7));
         if (s.kind === 'helix') {
           const turns = Math.floor((len - 2) / ROLL_SECONDS);
