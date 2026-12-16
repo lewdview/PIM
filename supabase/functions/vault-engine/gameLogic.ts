@@ -278,6 +278,34 @@ export function getCardMood(dayNum: number): 'light' | 'dark' {
   return rng() > 0.5 ? 'light' : 'dark';
 }
 
+/** Last day of the current song calendar. */
+export const LAST_DAY = 365;
+
+/** Prophecy sells an unreleased song, so it can only be sold while one is left. */
+export function prophecyAvailable(today: number): boolean {
+  return today < LAST_DAY;
+}
+
+/** A song is out once its day has arrived. */
+export function isReleased(day: number, today: number): boolean {
+  return Number.isFinite(day) && day >= 1 && day <= today;
+}
+
+/**
+ * May this echo stand in for a rolled card in this pack?
+ * Unreleased songs never come back as echoes, Prophecy always pays out a future song,
+ * and Special Picks keeps its "Rare or higher" promise.
+ */
+export function echoFitsPack(packType: string, echo: any, today: number): boolean {
+  if (packType === 'free' || packType === 'prophecy') return false;
+  const day = Number(echo?.source_day) || parseInt(String(echo?.card_id || '').replace(/^\D+/, ''), 10) || 1;
+  if (!isReleased(day, today)) return false;
+  if (packType === 'special_picks') {
+    return ['rare', 'legendary', 'mythic'].includes(String(echo?.echo_rarity || echo?.rarity || 'common'));
+  }
+  return true;
+}
+
 export function getRarityRoll(packCategory: string, ctx?: ModifierContext, adminConfig?: any): { rarity: Rarity; proof: ProofType } {
   // Loaded dynamically from packs.json configuration
   const ROLL_RATES: Record<string, number[]> = {};

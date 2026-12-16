@@ -1,4 +1,4 @@
-import { PACK_CONFIGS, type PackCategory, type PackSize } from '../../utils/rarity';
+import { PACK_CONFIGS, isPackOnSale, type PackCategory, type PackSize } from '../../utils/rarity';
 import { getTokenPackCost } from '../../services/vaultService';
 import { getPackCoverFallback } from '../../utils/cardVariants';
 
@@ -88,7 +88,7 @@ export function vendingSlots(bombshellArt: 'dark' | 'light'): VendSlot[][] {
   const pit: ClawPit = { id: 'vending', name: 'Vending', icon: '', accent: '', blurb: '' };
   return VENDING_ROWS.map((row, r) => row.map((pick, c) => {
     const code = `${'ABCDE'[r]}${c + 1}`;
-    if (!pick) return { code, pack: null };
+    if (!pick || !isPackOnSale(pick[0])) return { code, pack: null };
     const [pack] = packsForPit({ ...pit, picks: [pick] }, bombshellArt);
     return { code, pack: pack ?? null };
   }));
@@ -115,24 +115,28 @@ export function clawPrizePacks(bombshellArt: 'dark' | 'light'): PitPack[] {
 /**
  * How likely the claw is to land each pack, by its card count: small packs are common and
  * the big bundles are rare. vault-engine rolls the real prize with the same table
- * (CLAW_PRIZE_WEIGHTS); this copy only matters against an older vault-engine that still
+ * (CLAW_WEIGHT_BY_CARDS and CLAW_WEIGHT_BY_PACK); this copy only matters against an older vault-engine that still
  * takes the client's pick.
  */
 const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [
   [1, 40], [2, 30], [3, 20], [5, 10], [10, 4], [15, 3], [25, 1], [50, 0.5],
 ];
 
-export function clawPrizeWeight(cardCount: number): number {
+/** Single cards priced far above a 25¢ pack: weighted like the bundles at the same price. */
+const CLAW_WEIGHT_BY_PACK: Record<string, number> = { prophecy: 1, alpha: 10 };
+
+export function clawPrizeWeight({ category, cardCount }: Pick<PitPack, 'category' | 'cardCount'>): number {
+  if (CLAW_WEIGHT_BY_PACK[category] !== undefined) return CLAW_WEIGHT_BY_PACK[category];
   for (const [cards, w] of CLAW_WEIGHT_BY_CARDS) if (cardCount <= cards) return w;
   return 0.5;
 }
 
 /** Weighted random prize from the claw's packs. */
 export function rollClawPrize(packs: PitPack[]): PitPack {
-  const total = packs.reduce((sum, p) => sum + clawPrizeWeight(p.cardCount), 0);
+  const total = packs.reduce((sum, p) => sum + clawPrizeWeight(p), 0);
   let r = Math.random() * total;
   for (const p of packs) {
-    r -= clawPrizeWeight(p.cardCount);
+    r -= clawPrizeWeight(p);
     if (r <= 0) return p;
   }
   return packs[0];

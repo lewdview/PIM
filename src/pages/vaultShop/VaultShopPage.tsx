@@ -20,6 +20,7 @@ import {
 } from '../../services/vaultService';
 import PrizeCounter, { type CounterTab } from './PrizeCounter';
 import VendingMachine from './VendingMachine';
+import { isPackOnSale } from '../../utils/rarity';
 import { sparkCost, vendingSlots, type PitPack } from './clawPits';
 import '../../styles/vaultShop.css';
 
@@ -190,6 +191,7 @@ export default function VaultShopPage() {
       return;
     }
     try {
+      if (!isPackOnSale(pack.category)) throw new Error('This pack is no longer on sale.');
       useLoadingToast.getState().show('Confirm in your wallet…');
       const txHash = await payWithCrypto(pack.priceValue);
       if (!txHash) { resolve(null); return; }

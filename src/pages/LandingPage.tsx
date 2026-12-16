@@ -19,7 +19,7 @@ import { useLiveClaimCount } from '../hooks/useLiveClaimCount';
 import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { audioManager } from '../game/audio';
 import { getCurrentDay, getTimeUntilNextDay, formatDate } from '../utils/dayCalc';
-import { type PackCategory, type PackSize, RARITY_CONFIG, PACK_CONFIGS, type Rarity, RARITIES } from '../utils/rarity';
+import { type PackCategory, type PackSize, RARITY_CONFIG, PACK_CONFIGS, isPackOnSale, type Rarity, RARITIES } from '../utils/rarity';
 import { loadCatalog } from '../game/api';
 import { payWithCrypto } from '../services/coinbaseService';
 import PaymentSelectModal from '../components/PaymentSelectModal';
@@ -575,6 +575,7 @@ export default function LandingPage() {
 
     if (method === 'crypto') {
       try {
+        if (!isPackOnSale(category)) throw new Error('This pack is no longer on sale.');
         useLoadingToast.getState().show('Confirm in your wallet…');
         const txHash = await payWithCrypto(priceValue);
         

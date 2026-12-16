@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import {
-  getCurrentDay, getRarityRoll, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
+  getCurrentDay, getRarityRoll, echoFitsPack, isReleased, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
   degradeRarity, upgradeRarity, getEchoSpawnChance, getEffectiveBurnYield,
   getPityFloor, TOKEN_PACK_COST, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
   RC1_DAILY_STANDARD_LIMIT, RC1_DAILY_PREMIUM_LIMIT, DEFAULT_DAILY_TOKEN_LIMIT,
@@ -426,8 +426,8 @@ const CLAW_PULL_PRICE_CENTS = 99;
 
 // Everything the claw can land: the vending machine minus the daily free pack. The player
 // can't pick: the machine is a covered heap and the prize is rolled here, weighted by card
-// count so small packs are common and big bundles rare. Keep CLAW_WEIGHT_BY_CARDS in step
-// with src/pages/vaultShop/clawPits.ts, which shows these odds on /bonus-claw.
+// count so small packs are common and big bundles rare. Keep CLAW_WEIGHT_BY_CARDS and
+// CLAW_WEIGHT_BY_PACK in step with src/pages/vaultShop/clawPits.ts, which shows these odds on /bonus-claw.
 const CLAW_PRIZES: Array<[string, string]> = [
   ['bombshell', 'single'], ['bombshell', 'double'], ['bombshell', 'five'], ['bombshell', 'ten'], ['bombshell', 'twentyfive'], ['bombshell', 'fifty'],
   ['taste', 'single'], ['taste', 'triple'], ['taste', 'bulk'],
@@ -441,18 +441,22 @@ const CLAW_PRIZES: Array<[string, string]> = [
 const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [
   [1, 40], [2, 30], [3, 20], [5, 10], [10, 4], [15, 3], [25, 1], [50, 0.5],
 ];
-function clawPrizeWeight(cards: number): number {
+// Single cards that sell for far more than a 25¢ pack: weighted like the bundles at the
+// same price (Prophecy $5 = 25 cards, Alpha $1 = 5 cards).
+const CLAW_WEIGHT_BY_PACK: Record<string, number> = { prophecy: 1, alpha: 10 };
+function clawPrizeWeight(packType: string, cards: number): number {
+  if (CLAW_WEIGHT_BY_PACK[packType] !== undefined) return CLAW_WEIGHT_BY_PACK[packType];
   for (const [c, w] of CLAW_WEIGHT_BY_CARDS) if (cards <= c) return w;
   return 0.5;
 }
-function rollClawPrize(): { packType: string; size: string; count: number } {
+function rollClawPrize(today: number): { packType: string; size: string; count: number } {
   const pool = CLAW_PRIZES
     .map(([packType, size]) => ({ packType, size, count: PACK_TIER_COUNTS[packType]?.[size] || 0 }))
-    .filter(p => p.count > 0);
-  const total = pool.reduce((sum, p) => sum + clawPrizeWeight(p.count), 0);
+    .filter(p => p.count > 0 && (p.packType !== 'prophecy' || prophecyAvailable(today)));
+  const total = pool.reduce((sum, p) => sum + clawPrizeWeight(p.packType, p.count), 0);
   let r = Math.random() * total;
   for (const p of pool) {
-    r -= clawPrizeWeight(p.count);
+    r -= clawPrizeWeight(p.packType, p.count);
     if (r <= 0) return p;
   }
   return pool[0];
@@ -514,9 +518,10 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
     let day = days[cIdx];
 
     // Echo pool draw
-    if (packType !== 'free' && echoChance > 0 && Math.random() * 100 < echoChance) {
-      const { data: echoPool } = await svc.from('echo_pool').select('*').limit(50);
-      const availableEchoes = (echoPool || []).filter((e: any) => !selectedEchoes.has(String(e.id)));
+    if (packType !== 'free' && packType !== 'prophecy' && echoChance > 0 && Math.random() * 100 < echoChance) {
+      const { data: echoPool } = await svc.from('echo_pool').select('*').lte('source_day', today).limit(200);
+      const availableEchoes = (echoPool || []).filter((e: any) =>
+        !selectedEchoes.has(String(e.id)) && echoFitsPack(packType, e, today));
       if (availableEchoes.length > 0) {
         const echo = availableEchoes[Math.floor(Math.random() * availableEchoes.length)];
         selectedEchoes.add(String(echo.id));
@@ -929,14 +934,14 @@ serve(async (req) => {
 
         await svc.rpc('increment_tokens', { user_uuid: user.id, amount: tokensEarned });
 
-        // Echo spawn with generational decay
+        const parsedDay = parseInt(String(ownedCard.card_id || '').replace(/^card-|^day-/, ''), 10) || ownedCard.day || 1;
+        // Echo spawn with generational decay. A song that isn't out yet never enters the pool.
         const gen = ownedCard.echo_generation || 0;
         const isEchoEnabled = adminConfig?.echoSystem?.enabled !== false;
-        const spawnChance = isEchoEnabled ? getEchoSpawnChance(gen, adminConfig) : 0;
+        const spawnChance = isEchoEnabled && isReleased(parsedDay, today) ? getEchoSpawnChance(gen, adminConfig) : 0;
         const willEcho = isEchoEnabled && spawnChance > 0 && (Math.random() * 100 < spawnChance);
 
         let createdEcho = null;
-        const parsedDay = parseInt(String(ownedCard.card_id || '').replace(/^card-|^day-/, ''), 10) || ownedCard.day || 1;
         const echoCoverUrl = coverUrl || `https://files.th3scr1b3.art/covers/day-${parsedDay}.jpg`;
         const echoAudioUrl = audioUrl || `https://files.th3scr1b3.art/audio/day-${parsedDay}.mp3`;
 
@@ -1961,6 +1966,7 @@ serve(async (req) => {
           const { data: echoRows, error: echoErr } = await svc
             .from('echo_pool')
             .select('*')
+            .lte('source_day', today)
             .order('created_at', { ascending: false })
             .limit(100);
 
@@ -2012,6 +2018,7 @@ serve(async (req) => {
         const { echoCard } = payload || {};
         if (!echoCard) throw new Error('Missing echoCard');
         const parsedDay = Number(echoCard.sourceDay || echoCard.source_day || 1);
+        if (!isReleased(parsedDay, today)) throw new Error('This song is not out yet');
         const echoRarity = echoCard.echoRarity || echoCard.echo_rarity || echoCard.rarity || 'common';
         const gen = Number(echoCard.generation || echoCard.echo_generation || 1);
         const echoPayload = {
@@ -2370,7 +2377,7 @@ serve(async (req) => {
       case 'clawPull': {
         const requestId = String(payload?.requestId || '');
         if (!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error('Missing claw request ID; reload and retry');
-        const { packType, size } = rollClawPrize();
+        const { packType, size } = rollClawPrize(today);
         const { data: oddsRow, error } = await svc.from('claw_prize_odds')
           .select('hold_chance').eq('category', packType).eq('size', size).maybeSingle();
         if (error) throw new Error('Could not read claw odds');
@@ -2387,6 +2394,9 @@ serve(async (req) => {
         if (!pack) throw new Error(`Invalid pack category: ${category}`);
         const tier = pack.tiers[size || 'single'];
         if (!tier || tier.priceCents <= 0) throw new Error(`Invalid pack tier: ${category} / ${size}`);
+        if (category === 'prophecy' && !prophecyAvailable(today)) {
+          throw new Error('Prophecy is closed: every song in this generation is out');
+        }
 
         const stripe = getStripeClient();
         const returnOrigin = origin || 'https://pim.th3scr1b3.art';

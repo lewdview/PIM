@@ -31,9 +31,9 @@ export default function BonusClawPage() {
   const packs = useMemo(() => clawPrizePacks('dark'), []);
   // Prize list with the chance of each pack, biggest packs last.
   const odds = useMemo(() => {
-    const total = packs.reduce((sum, p) => sum + clawPrizeWeight(p.cardCount), 0);
+    const total = packs.reduce((sum, p) => sum + clawPrizeWeight(p), 0);
     return packs
-      .map(p => ({ pack: p, pct: (clawPrizeWeight(p.cardCount) / total) * 100 }))
+      .map(p => ({ pack: p, pct: (clawPrizeWeight(p) / total) * 100 }))
       .sort((a, b) => a.pack.cardCount - b.pack.cardCount || b.pct - a.pct);
   }, [packs]);
   const [credits, setCredits] = useState(0);
