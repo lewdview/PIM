@@ -109,6 +109,40 @@ export function makeBeamTexture(): THREE.CanvasTexture {
   });
 }
 
+/** Face of a roadside block: dark, with lit edges and a few rows of windows. */
+export function makeSlabTexture(): THREE.CanvasTexture {
+  return bake(128, 128, (ctx) => {
+    ctx.fillStyle = '#0b0b0f';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    for (let y = 18; y < 112; y += 14) for (let x = 16; x < 112; x += 12) if ((x * 7 + y * 13) % 5 < 2) ctx.fillRect(x, y, 6, 4);
+    ctx.shadowColor = '#fff';
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, 124, 124);
+  });
+}
+
+/** The plate under the rider's feet. */
+export function makeDeckTexture(): THREE.CanvasTexture {
+  return bake(256, 256, (ctx) => {
+    ctx.beginPath();
+    ctx.roundRect(14, 14, 228, 228, 40);
+    ctx.fillStyle = 'rgba(16,16,20,0.82)';
+    ctx.fill();
+    ctx.shadowColor = '#fff';
+    ctx.shadowBlur = 16;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2;
+    for (let y = 46; y < 220; y += 22) { ctx.beginPath(); ctx.moveTo(44, y); ctx.lineTo(212, y); ctx.stroke(); }
+  });
+}
+
 /** Shockwave ring. */
 export function makeRingTexture(): THREE.CanvasTexture {
   return bake(128, 128, (ctx) => {
@@ -148,7 +182,7 @@ export function makeLacquerMatcap(): THREE.CanvasTexture {
 
 // ── Shader materials ───────────────────────────────────────────────────────
 
-/** Lanes: dark glass lit from its edges. Geometry carries `info` = (across 0..1, distance, lane). */
+/** Lanes: dark glass lit from its edges. Geometry carries `info` = (across 0..1, distance along the course, lane). */
 export function makeLaneMaterial(colors: THREE.Color[], bg: THREE.Color, far: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -156,6 +190,7 @@ export function makeLaneMaterial(colors: THREE.Color[], bg: THREE.Color, far: nu
       uLevels: { value: new THREE.Vector3() },
       uBg: { value: bg },
       uFar: { value: far },
+      uRider: { value: 0 },
       uPulse: { value: 0 },
       uEnergy: { value: 0 },
     },
@@ -163,6 +198,7 @@ export function makeLaneMaterial(colors: THREE.Color[], bg: THREE.Color, far: nu
       attribute vec3 info;
       uniform vec3 uColors[3];
       uniform vec3 uLevels;
+      uniform float uRider;
       varying vec3 vColor;
       varying vec2 vUvD;
       varying float vLevel;
@@ -170,7 +206,7 @@ export function makeLaneMaterial(colors: THREE.Color[], bg: THREE.Color, far: nu
         int lane = int(info.z + 0.5);
         vColor = uColors[lane];
         vLevel = lane == 0 ? uLevels.x : lane == 1 ? uLevels.y : uLevels.z;
-        vUvD = info.xy;
+        vUvD = vec2(info.x, info.y - uRider);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -190,12 +226,48 @@ export function makeLaneMaterial(colors: THREE.Color[], bg: THREE.Color, far: nu
         col += vColor * guide * 0.1;
         col += vColor * vLevel * exp(-d * 0.4) * (0.22 + 0.45 * edge);
         float fade = smoothstep(uFar * 0.45, uFar, d);
-        gl_FragColor = vec4(mix(col, uBg, fade), 0.94 * (1.0 - fade));
+        // The track opens just behind the strike line so it never runs through the rider.
+        float a = 0.94 * (1.0 - fade) * smoothstep(-0.55, -0.3, vUvD.y);
+        if (a < 0.25) discard;
+        gl_FragColor = vec4(mix(col, uBg, fade), a);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    // Solid to whatever is drawn after it, so supports and tunnel ribs pass underneath.
+    depthWrite: true,
+    side: THREE.DoubleSide,
+  });
+}
+
+/** Rails: the same strips and `info`, with a colour per strip, as light on top of the lanes. */
+export function makeRailMaterial(far: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uFar: { value: far }, uRider: { value: 0 } },
+    vertexShader: /* glsl */ `
+      attribute vec3 info;
+      attribute vec3 tint;
+      uniform float uRider;
+      varying vec3 vTint;
+      varying vec2 vUvD;
+      void main() {
+        vTint = tint;
+        vUvD = vec2(info.x, info.y - uRider);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uFar;
+      varying vec3 vTint;
+      varying vec2 vUvD;
+      void main() {
+        float a = pow(1.0 - abs(vUvD.x - 0.5) * 2.0, 2.6);
+        a *= (1.0 - smoothstep(uFar * 0.4, uFar, vUvD.y)) * smoothstep(-0.55, -0.3, vUvD.y);
+        gl_FragColor = vec4(min(vTint, 1.0), a);
         #include <colorspace_fragment>
       }`,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
   });
 }
 
@@ -232,28 +304,27 @@ export function makeSkyMaterial(bg: THREE.Color, a: THREE.Color, b: THREE.Color)
   });
 }
 
-/**
- * Floor grid at the real floor. It never scrolls: a still reference underfoot
- * is what keeps a moving highway comfortable in a headset.
- */
+/** Ground far below the track: a grid fixed to the world. `uOffset` is the rider's place on it. */
 export function makeFloorMaterial(color: THREE.Color): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: color } },
+    uniforms: { uColor: { value: color }, uOffset: { value: new THREE.Vector2() } },
     vertexShader: /* glsl */ `
       varying vec2 vP;
       void main() {
-        vP = position.xy;
+        vP = position.xz;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
+      uniform vec2 uOffset;
       varying vec2 vP;
       void main() {
-        vec2 w = fwidth(vP);
-        vec2 g = abs(fract(vP - 0.5) - 0.5);
+        vec2 cell = (vP + uOffset) / 4.0;
+        vec2 w = fwidth(vP) / 4.0;
+        vec2 g = abs(fract(cell - 0.5) - 0.5);
         vec2 l = (1.0 - smoothstep(vec2(0.0), w * 1.5 + 0.008, g)) * clamp(0.35 / max(w, vec2(1e-4)), 0.0, 1.0);
         float r = length(vP);
-        float a = max(l.x, l.y) * exp(-r * 0.13) * 0.34 + exp(-r * 0.5) * 0.05;
+        float a = max(l.x, l.y) * exp(-r * 0.03) * 0.3;
         gl_FragColor = vec4(uColor, a);
         #include <colorspace_fragment>
       }`,

@@ -169,9 +169,20 @@ export function drawLyricLine(
     rows.push(line.words);
   }
 
+  // A soft dark plate: the world goes by behind the words and some of it is bright.
   ctx.font = `600 ${size}px ${family}`;
+  const rowWidth = (row: (typeof line.words)) => row.reduce((w, wd) => w + ctx.measureText(wd.text).width, 0) + space() * (row.length - 1);
+  const plateW = Math.min(W - 8, Math.max(...rows.map(rowWidth)) + size * 1.4);
+  const plateH = rows.length > 1 ? H * 0.92 : size * 1.7;
+  ctx.fillStyle = 'rgba(4, 4, 9, 0.66)';
+  ctx.shadowColor = 'rgba(4, 4, 9, 0.9)';
+  ctx.shadowBlur = 16;
+  roundRect(ctx, (W - plateW) / 2, (H - plateH) / 2, plateW, plateH, Math.min(plateH / 2, size * 0.6));
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
   rows.forEach((row, ri) => {
-    const rowW = row.reduce((w, wd) => w + ctx.measureText(wd.text).width, 0) + space() * (row.length - 1);
+    const rowW = rowWidth(row);
     let x = (W - rowW) / 2;
     const y = rows.length === 1 ? H / 2 : H * (0.3 + ri * 0.42);
     for (const wd of row) {
