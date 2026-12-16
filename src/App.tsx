@@ -105,6 +105,7 @@ const AudiusRevealPreview = lazyWithRetry(() => import('./pages/AudiusRevealPrev
 const WarpZonePage = lazyWithRetry(() => import('./pages/WarpZonePage'));
 const RunnerWorldMap = lazyWithRetry(() => import('./pages/RunnerWorldMap'));
 const SecretLevel = lazyWithRetry(() => import('./pages/SecretLevel'));
+const VRPage = lazyWithRetry(() => import('./pages/VRPage'));
 const AboutPage = lazyWithRetry(() => import('./pages/AboutPage'));
 const AdminPage = lazyWithRetry(() => import('./pages/AdminPage'));
 const BeatmapEditor = lazyWithRetry(() => import('./pages/BeatmapEditor'));
@@ -215,11 +216,17 @@ export default function App() {
   // Active tutorial routes permitted without redirect (the tutorial page or active stage 1 gameplay).
   // /pitch-deck is also exempt so the deck stays shareable via direct link.
   const isLaunchRoute = isLaunchPath(location);
+  // VR mode: headset visitors arrive by direct link and can't use the flat
+  // splash or tutorial, so /vr skips both.
+  const isVRRoute = location === '/vr' || location.startsWith('/vr/');
+  // A song is loaded in VR: it owns the audio and covers the whole screen.
+  const isVRGame = location.startsWith('/vr/');
   const isTutorialRoute =
     location === '/tutorial' ||
     location === '/pitch-deck' ||
     // The claw funnel hands /claw visitors straight to the machine; don't detour them to the tutorial.
     location === '/bonus-claw' ||
+    isVRRoute ||
     isLaunchRoute ||
     (location.startsWith('/play/') &&
       (typeof window !== 'undefined' &&
@@ -274,7 +281,7 @@ export default function App() {
 
   // Stop global preview player on gameplay routes to prevent dual-audio
   useEffect(() => {
-    if (location.startsWith('/play/') || location.startsWith('/secret/') || location === '/tutorial') {
+    if (location.startsWith('/play/') || location.startsWith('/secret/') || location.startsWith('/vr/') || location === '/tutorial') {
       useGlobalPlayer.getState().stop();
     }
   }, [location]);
@@ -290,7 +297,7 @@ export default function App() {
 
   // Priority 1: Arcade Splash / Attract Gateway Screen
   // Before any onboarding, any landing page, or any route gates, show the arcade splash
-  if (showArcadeSplash && !isLaunchRoute) {
+  if (showArcadeSplash && !isLaunchRoute && !isVRRoute) {
     return (
       <ErrorBoundary sectionName="SPLASH_GATEWAY">
         <AnimatePresence>
@@ -327,7 +334,7 @@ export default function App() {
   // guests — that hasn't completed it yet. Guests get the full walkthrough and a
   // "connect identity to keep your cards" conversion screen at the end.
   const isGameplayRoute =
-    location.startsWith('/play/') || location.startsWith('/results/') || location.startsWith('/secret/') || location === '/warp/runner' || location === '/tutorial';
+    location.startsWith('/play/') || location.startsWith('/results/') || location.startsWith('/secret/') || location === '/warp/runner' || location === '/tutorial' || isVRRoute;
   if (user && hasOnboarded === false && !isGameplayRoute && !isLaunchRoute && isTutorialDone) {
     return <OnboardingFlow onComplete={completeOnboarding} />;
   }
@@ -336,6 +343,7 @@ export default function App() {
   const hideNavbar =
     location.startsWith('/play/') ||
     location.startsWith('/secret/') ||
+    location.startsWith('/vr/') ||
     location === '/warp/runner' ||
     location === '/tutorial' ||
     location === '/admin/editor' ||
@@ -356,8 +364,8 @@ export default function App() {
           paddingRight: 'calc(var(--fc-safe-area-right, 0px) + env(safe-area-inset-right, 0px))',
         }}
       >
-        <GlobalMenuBackground />
-        <BackgroundMusic />
+        {!isVRGame && <GlobalMenuBackground />}
+        {!isVRGame && <BackgroundMusic />}
         <GamepadCursor />
         {/* Global Navigation Header with integrated notification telemetry */}
         {!hideNavbar && <Navbar />}
@@ -455,6 +463,8 @@ export default function App() {
                 <Route path="/warp/runner" component={RunnerWorldMap} />
                 <Route path="/warp/:sub" component={WarpZonePage} />
                 <Route path="/secret/:level" component={SecretLevel} />
+                <Route path="/vr" component={VRPage} />
+                <Route path="/vr/:songId" component={VRPage} />
                 <Route path="/about" component={AboutPage} />
                 <Route path="/manifesto" component={AboutPage} />
                 <Route path="/hub" component={ProfilePage} />

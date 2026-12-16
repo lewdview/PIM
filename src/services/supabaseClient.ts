@@ -1,14 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { sharedAuthStorage } from './sharedAuthStorage';
 
-export const SUPABASE_URL = (
+const configuredUrl = (
   import.meta.env.VITE_SUPABASE_URL || 
   import.meta.env.SUPABASE_URL || 
   import.meta.env.NEXT_PUBLIC_SUPABASE_URL || 
   ""
 ).trim();
 
-export const SUPABASE_ANON_KEY = (
+const configuredKey = (
   import.meta.env.VITE_SUPABASE_ANON_KEY || 
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 
   import.meta.env.SUPABASE_ANON_KEY || 
@@ -16,6 +16,17 @@ export const SUPABASE_ANON_KEY = (
   import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 
   ""
 ).trim();
+
+// Vercel previews can be built without real Supabase settings (.env.production only
+// holds placeholders), and createClient throws on those before any page renders. On a
+// preview host, start with an address that never answers instead: the app then uses its
+// bundled catalog. Everywhere else bad settings still fail loudly.
+const isConfigured = /^https?:\/\//i.test(configuredUrl) && configuredKey !== '';
+const isPreviewHost = typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app');
+const runOffline = !isConfigured && isPreviewHost;
+
+export const SUPABASE_URL = runOffline ? 'https://offline.invalid' : configuredUrl;
+export const SUPABASE_ANON_KEY = runOffline ? 'offline' : configuredKey;
 
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
   throw new Error(
@@ -46,7 +57,9 @@ const getAuthOptions = () => {
 };
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: getAuthOptions()
+  auth: getAuthOptions(),
+  // Offline preview: answer at once, or every request sits through its retries first.
+  ...(runOffline && { global: { fetch: async () => Response.json({ message: 'Supabase is not configured on this preview' }, { status: 404 }) } }),
 });
 
 const rawStorageBase = (

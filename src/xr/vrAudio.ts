@@ -1,0 +1,152 @@
+// ═══════════════════════════════════════════════════════════════
+//  PIM VR — song clock
+//  Decodes the whole track into an AudioBuffer and reads time off the
+//  AudioContext clock, which runs at sample accuracy and keeps going
+//  while the headset reprojects frames. The player's calibrated
+//  offset (opt_audioOffset, ms) is applied the same way the flat game
+//  applies it.
+// ═══════════════════════════════════════════════════════════════
+
+import { getCandidateAudioUrls } from '../game/api';
+
+const LANE_FREQS = [392, 523.25, 659.25]; // G4 C5 E5: a bright triad for hit ticks
+
+export class SongClock {
+  readonly ctx: AudioContext;
+  private buffer: AudioBuffer | null = null;
+  private source: AudioBufferSourceNode | null = null;
+  private music: GainNode;
+  private sfx: GainNode;
+  private startAt = 0;
+  private offsetSec = 0;
+  private playing = false;
+  onEnded: (() => void) | null = null;
+
+  constructor() {
+    const Ctor: typeof AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    this.ctx = new Ctor({ latencyHint: 'interactive' });
+    this.music = this.ctx.createGain();
+    this.music.connect(this.ctx.destination);
+    this.sfx = this.ctx.createGain();
+    this.sfx.gain.value = 0.5;
+    this.sfx.connect(this.ctx.destination);
+    const stored = parseFloat(localStorage.getItem('opt_audioOffset') ?? '0');
+    this.offsetSec = Number.isFinite(stored) ? stored / 1000 : 0;
+  }
+
+  get duration(): number {
+    return this.buffer?.duration ?? 0;
+  }
+
+  get isPlaying(): boolean {
+    return this.playing;
+  }
+
+  /** Fetch and decode the song; tries each mirror getCandidateAudioUrls knows. */
+  async load(url: string, day?: number, onProgress?: (pct: number) => void): Promise<void> {
+    const candidates = getCandidateAudioUrls(url, day);
+    let lastErr: unknown = null;
+    for (const candidate of candidates) {
+      try {
+        const res = await fetch(candidate);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const total = Number(res.headers.get('content-length')) || 0;
+        let bytes: ArrayBuffer;
+        if (res.body && total > 0 && onProgress) {
+          const reader = res.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let got = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            got += value.length;
+            onProgress(Math.min(99, (got / total) * 100));
+          }
+          const all = new Uint8Array(got);
+          let o = 0;
+          for (const c of chunks) { all.set(c, o); o += c.length; }
+          bytes = all.buffer;
+        } else {
+          bytes = await res.arrayBuffer();
+        }
+        this.buffer = await this.ctx.decodeAudioData(bytes);
+        onProgress?.(100);
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw new Error(`Could not load the song audio (${String(lastErr)})`);
+  }
+
+  /** Start the track `leadIn` seconds from now; song time is negative until then. */
+  async start(leadIn: number): Promise<void> {
+    if (!this.buffer) throw new Error('Song not loaded');
+    if (this.ctx.state !== 'running') await this.ctx.resume();
+    this.stopSource();
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.buffer;
+    src.connect(this.music);
+    this.startAt = this.ctx.currentTime + leadIn;
+    src.start(this.startAt);
+    src.onended = () => {
+      if (this.source === src) {
+        this.playing = false;
+        this.onEnded?.();
+      }
+    };
+    this.source = src;
+    this.playing = true;
+  }
+
+  /** Song time in seconds, corrected for output latency and the player's offset. */
+  now(): number {
+    if (!this.playing && !this.source) return -1;
+    const latency = (this.ctx as AudioContext & { outputLatency?: number }).outputLatency || this.ctx.baseLatency || 0;
+    return this.ctx.currentTime - this.startAt - latency - this.offsetSec;
+  }
+
+  pause(): void {
+    if (this.ctx.state === 'running') void this.ctx.suspend();
+  }
+
+  resume(): void {
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  /** Short pitched blip on a hit; brighter for better judgments. */
+  tick(lane: number, strength: number): void {
+    if (this.ctx.state !== 'running') return;
+    const t0 = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = LANE_FREQS[lane] ?? 523.25;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.18 * strength, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+    osc.connect(g).connect(this.sfx);
+    osc.start(t0);
+    osc.stop(t0 + 0.1);
+  }
+
+  private stopSource(): void {
+    if (this.source) {
+      this.source.onended = null;
+      try { this.source.stop(); } catch { /* already stopped */ }
+      this.source.disconnect();
+      this.source = null;
+    }
+    this.playing = false;
+  }
+
+  stop(): void {
+    this.stopSource();
+  }
+
+  dispose(): void {
+    this.stopSource();
+    void this.ctx.close();
+  }
+}
