@@ -159,7 +159,7 @@ export default function EarnPage() {
             </div>
             <div>
               <h1 className="text-2xl font-black uppercase mb-2 text-white" style={{ fontFamily: '"Impact", "Arial Black", sans-serif' }}>
-                Identity Required
+                Sign in first
               </h1>
               <p className="text-xs font-mono leading-relaxed text-zinc-400">
                 Sign in or continue as a guest to start your daily spark streak.
@@ -173,7 +173,7 @@ export default function EarnPage() {
                 clipPath: 'polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%)',
               }}
             >
-              Connect Identity
+              Sign in
             </button>
           </motion.div>
         </div>

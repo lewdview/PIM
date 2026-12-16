@@ -138,6 +138,13 @@ interface AuthState {
 
 let subscribed = false;
 
+const EMAIL_LIMIT_MESSAGE = 'Too many codes sent right now. Wait a few minutes and try again.';
+
+// Adding an email to a guest account and signing in to an existing one send different kinds
+// of code, and Supabase only accepts a code when it is checked as the kind it was sent as.
+type CodeKind = 'email' | 'email_change';
+let lastCodeSent: { email: string; kind: CodeKind } | null = null;
+
 // Session-storage flag bridging OAuth / magic-link redirects: set before the
 // browser leaves for the provider, consumed in initialize() on return.
 const SIGNIN_CONFIRM_FLAG = 'th3vault_signin_confirm_pending';
@@ -202,12 +209,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ showArcadeSplash: show });
   },
   showAuthModal: false,
-  authModalTab: 'web3',
+  authModalTab: 'email',
   setAuthModalTab: (tab: AuthModalTab) => {
     set({ authModalTab: tab });
   },
   setShowAuthModal: (show: boolean, tab?: AuthModalTab) => {
-    set({ showAuthModal: show, ...(tab ? { authModalTab: tab } : {}) });
+    set({ showAuthModal: show, ...(show ? { authModalTab: tab ?? 'email' } : {}) });
   },
   showIdentityModal: false,
   setShowIdentityModal: (show: boolean) => {
@@ -1097,7 +1104,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (error) {
           const msg = error.message.toLowerCase();
           if (msg.includes('rate limit') || msg.includes('over_email_send_rate_limit')) {
-            const friendly = 'Too many emails sent this hour. Sign in with a wallet or GitHub instead.';
+            const friendly = EMAIL_LIMIT_MESSAGE;
             set({ error: friendly, status: 'ready' });
             return { error: friendly };
           }
@@ -1113,11 +1120,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             if (otpError) {
               const otpMsg = otpError.message.toLowerCase();
               const friendly = otpMsg.includes('rate limit') || otpMsg.includes('over_email_send_rate_limit')
-                ? 'Too many emails sent this hour. Sign in with a wallet or GitHub instead.'
+                ? EMAIL_LIMIT_MESSAGE
                 : otpError.message;
               set({ error: friendly, status: 'ready' });
               return { error: friendly };
             }
+            lastCodeSent = { email: email.trim(), kind: 'email' };
             set({ status: 'ready' });
             markSignInConfirmPending();
             return { error: null };
@@ -1135,13 +1143,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (error) {
           const msg = error.message.toLowerCase();
           const friendly = msg.includes('rate limit') || msg.includes('over_email_send_rate_limit')
-            ? 'Too many emails sent this hour. Sign in with a wallet or GitHub instead.'
+            ? EMAIL_LIMIT_MESSAGE
             : error.message;
           set({ error: friendly, status: 'ready' });
           return { error: friendly };
         }
       }
 
+      lastCodeSent = { email: email.trim(), kind: isAnon ? 'email_change' : 'email' };
       set({ status: 'ready' });
       markSignInConfirmPending();
       return { error: null };
@@ -1149,7 +1158,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const msg = thrown?.message || String(thrown);
       let friendly = msg;
       if (msg.toLowerCase().includes('rate limit') || msg.toLowerCase().includes('over_email_send_rate_limit')) {
-        friendly = 'Too many emails sent this hour. Sign in with a wallet or GitHub instead.';
+        friendly = EMAIL_LIMIT_MESSAGE;
       }
       set({ error: friendly, status: 'ready' });
       return { error: friendly };
@@ -1161,10 +1170,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await stashGuestSessionForMigration();
     try {
       console.log('[Auth] Verifying email OTP code...');
+      const kind: CodeKind = lastCodeSent?.email === email.trim()
+        ? lastCodeSent.kind
+        : get().user?.is_anonymous ? 'email_change' : 'email';
       const { data, error } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: token.trim(),
-        type: 'email',
+        type: kind,
       });
 
       if (error) throw error;
@@ -1215,10 +1227,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       console.error('[Auth] verifyEmailOtp error:', err);
       const rawMsg = err?.message || String(err);
       let friendly = rawMsg;
-      if (rawMsg.toLowerCase().includes('token has expired') || rawMsg.toLowerCase().includes('expired')) {
-        friendly = 'That code expired. Request a new one.';
-      } else if (rawMsg.toLowerCase().includes('invalid')) {
-        friendly = 'That code doesn\'t match. Check it and try again.';
+      // Supabase gives the same answer for a wrong code and an expired one.
+      if (/expired|invalid/i.test(rawMsg)) {
+        friendly = 'That code didn\'t work. Check it, or send a new one.';
       }
       set({ error: friendly, status: 'ready' });
       return { error: friendly };
@@ -1288,10 +1299,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           if (updateErr) {
             const msg = updateErr.message.toLowerCase();
             if (msg.includes('rate limit') || msg.includes('over_email_send_rate_limit')) {
-              throw new Error('Too many emails sent this hour. Sign in with a wallet or GitHub instead.');
+              throw new Error(EMAIL_LIMIT_MESSAGE);
             }
             if (msg.includes('already') || msg.includes('registered') || msg.includes('exists')) {
-              throw new Error('That email already has an account. Sign in with a passkey or magic link.');
+              throw new Error('That email already has an account. Sign in with a code or your passkey.');
             }
             throw updateErr;
           }
@@ -1401,9 +1412,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         .from('profiles')
         .upsert({ id: userId, wallet_address: linkedAddress });
 
-      await supabase.auth.updateUser({
-        data: { wallet_address: linkedAddress }
-      });
+      // Saving fires USER_UPDATED, which runs this again: skip it once the address is there,
+      // or a profile that can't be saved would loop forever.
+      if (user.user_metadata?.wallet_address !== linkedAddress) {
+        await supabase.auth.updateUser({
+          data: { wallet_address: linkedAddress }
+        });
+      }
       console.log('[Auth] Ephemeral wallet bound to profile:', linkedAddress);
     } else {
       if (pkey) {

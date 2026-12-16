@@ -8,7 +8,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useLocation } from 'wouter';
-import { Clock, CornerDownLeft, Home, Lock, Play, Search, Sparkles, Unlock, Wallet } from 'lucide-react';
+import { Clock, CornerDownLeft, Home, Lock, Play, Search, Sparkles, Unlock, LogIn } from 'lucide-react';
 import { useVaultStore, ownsCardForDay } from '../store/useVaultStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useNotificationStore } from '../store/useNotificationStore';
@@ -67,7 +67,7 @@ const EXTRA_ITEMS: { section: NavSectionId; item: NavItem }[] = [
   },
   {
     section: 'you',
-    item: { id: 'wallet', label: 'Connect wallet', action: undefined, icon: Wallet, desc: 'Sign in with a Base smart wallet or EVM key', keywords: ['wallet', 'connect', 'auth', 'base', 'coinbase', 'login', 'sign in'] },
+    item: { id: 'signin', label: 'Sign in', action: undefined, icon: LogIn, desc: 'With an emailed code or your passkey', keywords: ['email', 'passkey', 'account', 'wallet', 'connect', 'auth', 'base', 'coinbase', 'login', 'sign in'] },
   },
 ];
 
@@ -370,7 +370,7 @@ export default function CommandPaletteModal() {
 
   const runPlace = (item: NavItem) => {
     if (item.to) return setLocation(item.to);
-    if (item.id === 'wallet') return setShowAuthModal(true);
+    if (item.id === 'signin') return setShowAuthModal(true);
     switch (item.action) {
       case 'options':
         return setOptionsModalOpen(true);

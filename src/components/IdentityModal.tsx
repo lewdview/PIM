@@ -101,7 +101,7 @@ export default function IdentityModal({ isOpen: propIsOpen, onClose: propOnClose
 
             {/* Load by Saved Key Link */}
             <div className="px-6 py-3 bg-white/[0.02] border-t border-white/5 flex items-center justify-between font-mono text-[10px] text-zinc-400">
-              <span>Have a saved wallet key?</span>
+              <span>Used a wallet before?</span>
               <button
                 type="button"
                 onClick={() => {
@@ -111,7 +111,7 @@ export default function IdentityModal({ isOpen: propIsOpen, onClose: propOnClose
                 className="text-[#00E5FF] hover:underline flex items-center gap-1.5 cursor-pointer font-bold uppercase tracking-wider"
               >
                 <KeyRound size={12} />
-                <span>Load by Key</span>
+                <span>Sign in with it</span>
               </button>
             </div>
           </motion.div>

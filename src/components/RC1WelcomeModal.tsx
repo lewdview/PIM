@@ -245,7 +245,7 @@ export default function RC1WelcomeModal() {
               gap: '8px',
             }}>
               {[
-                { step: '1', text: 'Connect your wallet (MetaMask, Coinbase, or any EVM wallet)' },
+                { step: '1', text: 'Sign in with your email' },
                 { step: '2', text: 'Claim your first daily drop — it\'s free' },
                 { step: '3', text: 'Rip packs, burn cards, explore the Codex' },
               ].map(({ step, text }) => (
@@ -309,7 +309,7 @@ export default function RC1WelcomeModal() {
                   }}
                 >
                   <Wallet size={20} />
-                  {status === 'loading' ? 'CONNECTING...' : 'CONNECT WALLET TO START'}
+                  {status === 'loading' ? 'SIGNING IN...' : 'SIGN IN TO START'}
                 </button>
                 {isAnonymous && (
                   <button

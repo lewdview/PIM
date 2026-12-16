@@ -409,7 +409,7 @@ export default function UniverseHome() {
             {/* Quick Helper Text */}
             <div className="font-mono text-[10px] text-white/40 uppercase tracking-widest flex items-center gap-2">
               <Shield size={12} />
-              <span>Free to Play • No Account or Wallet Needed</span>
+              <span>Free to Play • No Account Needed</span>
             </div>
 
           </div>
@@ -498,7 +498,7 @@ export default function UniverseHome() {
                 </div>
                 <h4 className="font-bold text-lg text-white mb-2 uppercase">TH3VAULT</h4>
                 <p className="font-mono text-xs text-white/60 leading-relaxed">
-                  Collect cards through daily plays, burn duplicates into V⚡ sparks, forge rarities, and bring your Base wallet — your vault comes with you.
+                  Collect cards through daily plays, burn duplicates into V⚡ sparks, forge rarities, and sign in on any device — your vault comes with you.
                 </p>
               </div>
               <div className="flex items-center gap-1 font-mono text-[10px] text-[#E5B800] uppercase font-bold tracking-wider mt-6">

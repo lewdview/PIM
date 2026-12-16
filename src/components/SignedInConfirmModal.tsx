@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BadgeCheck, ArrowRight, Mail, Wallet, Fingerprint, Github, Sparkles } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
+import { supabase } from '../services/supabaseClient';
 import { audioManager } from '../game/audio';
-import { useTransmissionStore } from '../store/useTransmissionStore';
 
 /**
  * SignedInConfirmModal — pops exactly once per real sign-in (email, passkey,
@@ -16,8 +16,38 @@ export default function SignedInConfirmModal() {
     signedInMethod, 
     signedInEmail, 
     user, 
-    setShowSignedInConfirm 
+    setShowSignedInConfirm,
+    registerPasskey,
+    isPasskeySupported,
   } = useAuthStore();
+
+  // After an email sign-in, offer a passkey so next time needs no code.
+  const [passkey, setPasskey] = useState<'hidden' | 'offer' | 'busy' | 'added'>('hidden');
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPasskey('hidden');
+    setPasskeyError(null);
+    if (!showSignedInConfirm || signedInMethod !== 'email' || !isPasskeySupported()) return;
+    let live = true;
+    supabase.auth.passkey.list()
+      .then(({ data, error }) => { if (live && !error && !data?.length) setPasskey('offer'); })
+      .catch(() => { /* no offer if we can't tell */ });
+    return () => { live = false; };
+  }, [showSignedInConfirm, signedInMethod, isPasskeySupported]);
+
+  const addPasskey = async () => {
+    setPasskeyError(null);
+    setPasskey('busy');
+    const res = await registerPasskey();
+    if (res.error) {
+      setPasskeyError(res.error);
+      setPasskey('offer');
+    } else {
+      audioManager.playSfx('reveal', 0.6);
+      setPasskey('added');
+    }
+  };
 
   const autoDismissTimerRef = useRef<number | null>(null);
 
@@ -34,25 +64,10 @@ export default function SignedInConfirmModal() {
     if (!showSignedInConfirm) return;
     audioManager.playSfx('reward_claim', 0.5);
 
-    // Broadcast toast into the HUD stream
-    const aliasLabel = signedInAlias?.startsWith('@') ? signedInAlias : `@${signedInAlias ?? 'PILOT'}`;
-    useTransmissionStore.getState().addToast({
-      type: 'success',
-      badgeText: 'IDENTITY LINKED',
-      title: 'CLEARANCE GRANTED',
-      message: `Bound session to ${aliasLabel}`,
-      durationMs: 5000,
-    });
-
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter') handleClose();
+      if (e.key === 'Escape') handleClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-
-    // Gentle auto-dismiss after 7 seconds if left unattended
-    autoDismissTimerRef.current = window.setTimeout(() => {
-      handleClose();
-    }, 7000);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
@@ -63,11 +78,19 @@ export default function SignedInConfirmModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSignedInConfirm, signedInAlias]);
 
+  // Close by itself after 7 seconds, but never while a passkey is on offer.
+  useEffect(() => {
+    if (!showSignedInConfirm || passkey !== 'hidden') return;
+    autoDismissTimerRef.current = window.setTimeout(handleClose, 7000);
+    return () => { if (autoDismissTimerRef.current) clearTimeout(autoDismissTimerRef.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSignedInConfirm, passkey]);
+
   // Derive display method and badge colors
   const activeMethod = signedInMethod || (user?.email ? 'email' : 'wallet');
   const methodConfig = {
     email: {
-      label: 'EMAIL CLEARANCE',
+      label: 'Email',
       icon: Mail,
       accent: '#FF1493',
       identifier: signedInEmail || user?.email || null,
@@ -150,11 +173,11 @@ export default function SignedInConfirmModal() {
               </div>
 
               <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight text-white font-display mb-2">
-                Identity Linked
+                You're signed in
               </h2>
 
               <p className="font-mono text-sm text-white/80 mb-2">
-                Welcome back,{' '}
+                Playing as{' '}
                 <span className="text-[#FFD700] font-black">
                   {signedInAlias?.startsWith('@') ? signedInAlias : `@${signedInAlias ?? 'PILOT'}`}
                 </span>
@@ -162,7 +185,6 @@ export default function SignedInConfirmModal() {
 
               {methodConfig.identifier && (
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white/5 border border-white/10 rounded font-mono text-[10px] text-zinc-300 mb-3">
-                  <span className="text-white/40">AUTH_IDENTIFIER:</span>
                   <span className="text-white font-bold">{methodConfig.identifier}</span>
                 </div>
               )}
@@ -171,25 +193,47 @@ export default function SignedInConfirmModal() {
                 Your cards, streaks, unlocked audio and leaderboard rank are saved to this account.
               </p>
 
+              {passkey !== 'hidden' && (
+                <div className="w-full mb-3 p-4 border border-[#00E5FF]/40 bg-[#00E5FF]/[0.06] text-left">
+                  <p className="font-mono text-xs text-white leading-relaxed">
+                    {passkey === 'added'
+                      ? 'Passkey added. Next time, sign in with one tap.'
+                      : 'Skip the code next time. Sign in with your face, fingerprint or device PIN.'}
+                  </p>
+                  {passkeyError && <p role="alert" className="font-mono text-xs text-red-300 mt-2">{passkeyError}</p>}
+                  {passkey !== 'added' && (
+                    <button
+                      type="button"
+                      disabled={passkey === 'busy'}
+                      onClick={() => void addPasskey()}
+                      className="mt-3 w-full min-h-12 flex items-center justify-center gap-2 bg-[#00E5FF] hover:bg-[#5cf0ff] text-black font-black uppercase text-sm tracking-wider disabled:opacity-50 cursor-pointer"
+                    >
+                      <Fingerprint size={18} />
+                      {passkey === 'busy' ? 'Waiting for your device…' : 'Add a passkey'}
+                    </button>
+                  )}
+                </div>
+              )}
+
               <button
                 onClick={handleClose}
-                className="w-full py-3.5 bg-[#39FF14] hover:bg-[#4dff2c] text-black font-black uppercase tracking-widest border-2 border-black shadow-[3px_3px_0_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0_#000] active:translate-x-[2px] active:translate-y-[2px] transition-all flex justify-center items-center gap-2 cursor-pointer text-xs"
-                style={{ fontFamily: 'Impact, sans-serif' }}
-                autoFocus
+                className={passkey === 'offer' || passkey === 'busy'
+                  ? 'w-full min-h-11 font-mono text-xs text-zinc-300 hover:text-white underline underline-offset-4 flex justify-center items-center cursor-pointer'
+                  : 'w-full py-3.5 bg-[#39FF14] hover:bg-[#4dff2c] text-black font-black uppercase tracking-widest border-2 border-black shadow-[3px_3px_0_#000] transition-all flex justify-center items-center gap-2 cursor-pointer text-xs'}
               >
-                <span>Enter the Vault</span>
-                <ArrowRight size={16} />
+                <span>{passkey === 'offer' || passkey === 'busy' ? 'Not now' : 'Keep playing'}</span>
+                {(passkey === 'hidden' || passkey === 'added') && <ArrowRight size={16} />}
               </button>
 
               {/* Progress Countdown Bar */}
-              <div className="w-full h-1 bg-white/5 mt-4 overflow-hidden rounded-full">
+              {passkey === 'hidden' && <div className="w-full h-1 bg-white/5 mt-4 overflow-hidden rounded-full">
                 <motion.div
                   initial={{ width: '100%' }}
                   animate={{ width: '0%' }}
                   transition={{ duration: 7, ease: 'linear' }}
                   className="h-full bg-gradient-to-r from-[#39FF14] to-[#00E5FF]"
                 />
-              </div>
+              </div>}
             </div>
           </motion.div>
         </motion.div>

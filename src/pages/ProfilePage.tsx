@@ -26,6 +26,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useVaultStore } from '../store/useVaultStore';
 import { supabase } from '../services/supabaseClient';
 import { Wallet as EthersWallet } from 'ethers';
+import { WALLET_FOR_NEW_PLAYERS } from '../lib/features';
 import { getCurrentDay, formatDate } from '../utils/dayCalc';
 import { extractPalette, getFallbackPalette, type ExtractedPalette } from '../utils/extractPalette';
 import { audioManager } from '../game/audio';
@@ -49,7 +50,7 @@ function shortenAddress(addr: string) {
 
 function providerLabel(p: string | undefined): string {
   if (!p) return 'Unknown';
-  if (p === 'email') return 'Magic Link';
+  if (p === 'email') return 'Email';
   if (p === 'github') return 'GitHub OAuth';
   if (p === 'anonymous') return 'Guest Wallet';
   return p.charAt(0).toUpperCase() + p.slice(1);
@@ -408,7 +409,7 @@ export default function ProfilePage() {
             </div>
             <p className="font-mono text-xs text-white/70 leading-relaxed mb-4">
               {isAnonymous
-                ? "You're playing as a guest. Sign in with email or a wallet to keep your cards, medals and streaks."
+                ? "You're playing as a guest. Sign in with your email to keep your cards, medals and streaks."
                 : "Choose your unique pilot @username and profile avatar to record and broadcast scores on competitive leaderboards."}
             </p>
             <IdentitySetup compact onComplete={() => { if (loadVaultData) loadVaultData(true); }} />
@@ -535,7 +536,7 @@ export default function ProfilePage() {
         </section>
 
         {/* ═══════════ SECTION 4 : SOVEREIGN WALLET KEYS & BACKUP ═══════════ */}
-        <section className="profile-glass-panel border-l-4 border-[#00E5FF] mt-6">
+        {(WALLET_FOR_NEW_PLAYERS || walletAddr || ephemeralKeys) && <section className="profile-glass-panel border-l-4 border-[#00E5FF] mt-6">
           <div className="flex items-center justify-between profile-panel-header text-[#00E5FF]">
             <span className="flex items-center gap-2">
               <KeyRound size={18} /> Wallet Keys & Backup
@@ -678,7 +679,7 @@ export default function ProfilePage() {
               </p>
             </div>
           )}
-        </section>
+        </section>}
 
       </div>
     </div>
