@@ -24,7 +24,7 @@ import { getAdminConfig } from '../utils/adminConfig';
 import { getCurrentDay } from '../utils/dayCalc';
 import { logAnalyticsEvent } from '../services/telemetryService';
 import { audioManager } from '../game/audio';
-import { GraduationCap, Wallet, Zap, ChevronRight, Radio, Sparkles, ShieldCheck, ArrowRight } from 'lucide-react';
+import { GraduationCap, LogIn, Zap, ChevronRight, Radio, Sparkles, ShieldCheck, ArrowRight } from 'lucide-react';
 
 type Phase = 'welcome' | 'reveal' | 'explainer' | 'done';
 
@@ -394,7 +394,7 @@ export default function OnboardingFlow({ onComplete }: Props) {
               <ChevronRight size={16} className="shrink-0 text-white group-hover:translate-x-1 transition-transform" />
             </motion.button>
 
-            {/* Secondary Action: SIGN IN / CONNECT WALLET */}
+            {/* Secondary Action: SIGN IN */}
             <motion.button
               type="button"
               initial={{ opacity: 0, y: 10 }}
@@ -412,14 +412,14 @@ export default function OnboardingFlow({ onComplete }: Props) {
             >
               <div className="flex items-center gap-3 text-left">
                 <div className="w-8 h-8 rounded bg-[#00E5FF]/20 flex items-center justify-center shrink-0 border border-[#00E5FF]/40">
-                  <Wallet size={15} className="text-[#00E5FF] group-hover:scale-110 transition-transform" />
+                  <LogIn size={15} className="text-[#00E5FF] group-hover:scale-110 transition-transform" />
                 </div>
                 <div>
                   <div className="text-[12px] font-black leading-tight tracking-wide">
-                    SIGN IN / CONNECT WALLET
+                    SIGN IN
                   </div>
                   <div className="text-[8.5px] font-bold text-zinc-300 normal-case tracking-normal">
-                    Email · Wallet · Passkey
+                    Email code or passkey
                   </div>
                 </div>
               </div>
@@ -539,9 +539,8 @@ export default function OnboardingFlow({ onComplete }: Props) {
             color: 'rgba(255,255,255,0.55)', textAlign: 'center',
             maxWidth: 320, lineHeight: 1.7, marginBottom: 28,
           }}>
-            They live in this browser for now. Sign in with email, a wallet
-            or GitHub to keep your cards, streaks and progress on any
-            device.
+            They live in this browser for now. Sign in with your email to
+            keep your cards, streaks and progress on any device.
           </p>
 
           <button
@@ -557,7 +556,7 @@ export default function OnboardingFlow({ onComplete }: Props) {
               marginBottom: 16,
             }}
           >
-            Connect identity <ArrowRight size={18} />
+            Sign in <ArrowRight size={18} />
           </button>
 
           <button

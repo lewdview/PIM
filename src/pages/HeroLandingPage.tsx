@@ -91,7 +91,7 @@ const ECOSYSTEM_NODES: EcosystemPillar[] = [
   { id: 'poems', label: 'Poems', desc: 'Verse & flow', longDesc: 'Original spoken word, lyrical prose, and literary companion pieces.', angle: 90, tag: 'LITERARY', stat: 'PROSE' },
   { id: 'lrc', label: 'LRC', desc: 'Synced lyrics', longDesc: 'Time-synced lyrics for sing-along and the in-game HUD.', angle: 135, tag: 'SYNCHRONIZED', stat: 'TIMELINES' },
   { id: 'videos', label: 'Videos', desc: 'Visual stories', longDesc: 'Visualizers, music videos and video backdrops.', angle: 180, tag: 'CINEMATIC', stat: '4K VISUALS' },
-  { id: 'base', label: 'Base', desc: 'Wallet sign-in', longDesc: 'Sign in with a Base wallet and carry your identity with you. Your cards live in your vault \u2014 no crypto needed to play.', angle: 225, tag: 'WALLET', stat: 'BASE APP' },
+  { id: 'base', label: 'Vault', desc: 'Your cards', longDesc: 'Sign in with your email and your cards, scores and streaks follow you to any device.', angle: 225, tag: 'ACCOUNT', stat: 'FREE' },
 ];
 
 const SECTION_IDS = [

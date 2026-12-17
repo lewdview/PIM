@@ -337,7 +337,7 @@ export default function HomePage() {
     if (hasClaimed) return;
 
     if (!user) {
-      alert('Connect your wallet to claim. Use Connect Wallet at the top right.');
+      alert('Sign in to claim.');
       return;
     }
 

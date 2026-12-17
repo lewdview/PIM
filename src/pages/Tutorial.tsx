@@ -30,6 +30,7 @@ import {
   Music,
   Disc,
   Wallet,
+  LogIn,
   Key,
   Copy,
   ExternalLink,
@@ -40,6 +41,7 @@ import {
 import { supabase } from "../services/supabaseClient";
 import { useVaultStore } from "../store/useVaultStore";
 import { useAuthStore } from "../store/useAuthStore";
+import { WALLET_FOR_NEW_PLAYERS } from "@/lib/features";
 import { farcasterService } from "../services/farcasterService";
 import { CYBER_AVATAR_PRESETS, type AvatarPreset } from "../utils/avatarPresets";
 import { getIdenticon } from "../utils/identicon";
@@ -905,16 +907,16 @@ export default function Tutorial() {
                 >
                   <div className="flex items-center gap-3 text-left">
                     <div className="w-8 h-8 rounded bg-[#00E5FF]/20 flex items-center justify-center shrink-0 border border-[#00E5FF]/40">
-                      <Wallet size={16} className="text-[#00E5FF] group-hover:scale-110 transition-transform" />
+                      <LogIn size={16} className="text-[#00E5FF] group-hover:scale-110 transition-transform" />
                     </div>
                     <div>
                       <div className="text-[12px] font-black leading-tight tracking-wide">
-                        {isSignedIn ? "SOVEREIGN IDENTITY BOUND" : "SIGN IN / CONNECT WALLET"}
+                        {isSignedIn ? "SIGNED IN" : "SIGN IN"}
                       </div>
                       <div className="text-[8.5px] font-bold opacity-80 text-zinc-300 normal-case tracking-normal">
                         {isSignedIn
                           ? `Linked as ${fcUser?.username || (authUser?.user_metadata?.wallet_address ? authUser.user_metadata.wallet_address.slice(0, 8) + '...' : authUser?.email) || 'Active Pilot'} · Tap to manage`
-                          : "Base Web3 · Coinbase Smart Wallet · Passkey · Email"}
+                          : "Email code or passkey"}
                       </div>
                     </div>
                   </div>
@@ -1160,7 +1162,7 @@ export default function Tutorial() {
                   activeDossierTab === DOSSIER_TABS.length - 1 ? "w-full" : "px-6 shrink-0"
                 }`}
               >
-                {skipFirstRunSteps ? "PROCEED TO WALLET ➔" : "PROCEED TO IDENTITY ➔"}
+                {skipFirstRunSteps ? "CONTINUE ➔" : "PROCEED TO IDENTITY ➔"}
               </motion.button>
             </div>
           </motion.div>
@@ -1373,7 +1375,7 @@ export default function Tutorial() {
               }}
               className="w-full py-4 bg-gradient-to-r from-[#39FF14] to-[#00E5FF] text-black font-mono font-black text-xs tracking-[0.25em] uppercase hover:brightness-110 active:brightness-95 transition-all border-2 border-black shadow-[0_0_25px_rgba(57,255,20,0.4),4px_4px_0px_#000] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2 mb-2"
             >
-              PROCEED TO WALLET CONNECTOR ➔
+              CONTINUE ➔
             </motion.button>
           </motion.div>
         )}
@@ -1397,10 +1399,12 @@ export default function Tutorial() {
                 // PROTOCOL FINALIZATION //
               </div>
               <h2 className="font-mono text-2xl font-black tracking-widest text-white uppercase">
-                WALLET CONNECTOR
+                {WALLET_FOR_NEW_PLAYERS ? "WALLET CONNECTOR" : "SAVE YOUR PROGRESS"}
               </h2>
               <p className="font-mono text-[10px] text-zinc-400 mt-1">
-                {skipFirstRunSteps
+                {!WALLET_FOR_NEW_PLAYERS
+                  ? "Sign in so your cards, scores and streak follow you to any device."
+                  : skipFirstRunSteps
                   ? "Review or reconnect your Base EVM Smart Wallet."
                   : "Link your Base EVM Smart Wallet to sign provenance for your 2-Card Welcome Pack and finalize your profile."}
               </p>
@@ -1452,8 +1456,35 @@ export default function Tutorial() {
               </div>
             </div>
 
+            {!WALLET_FOR_NEW_PLAYERS && (
+              <div className="w-full border-4 border-black bg-[#151311] p-5 rounded-lg shadow-[6px_6px_0px_#000] mb-3 text-left">
+                {isSignedIn ? (
+                  <p className="font-mono text-xs text-zinc-200 leading-relaxed flex items-start gap-2">
+                    <CheckCircle size={16} className="text-[#39FF14] shrink-0" />
+                    <span className="min-w-0 break-words">You're signed in{authUser?.email && !authUser.email.endsWith("@smartwallet.th3vault.art") ? ` as ${authUser.email}` : ""}. Your progress is saved.</span>
+                  </p>
+                ) : (
+                  <>
+                    <p className="font-mono text-xs text-zinc-200 leading-relaxed mb-3">
+                      Right now your progress lives in this browser only. You can also do this later.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audioManager.playSfx("menu_confirm", 0.5);
+                        setShowAuthModal(true);
+                      }}
+                      className="w-full min-h-12 bg-[#00E5FF] hover:bg-[#5cf0ff] text-black font-mono font-black text-sm uppercase cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <LogIn size={16} /> Sign in with email
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Wallet Link Status & Actions */}
-            <div className="w-full border-4 border-black bg-[#151311] p-5 rounded-lg shadow-[6px_6px_0px_#000] mb-3 text-left space-y-4">
+            {WALLET_FOR_NEW_PLAYERS && <div className="w-full border-4 border-black bg-[#151311] p-5 rounded-lg shadow-[6px_6px_0px_#000] mb-3 text-left space-y-4">
               <div className="flex items-center justify-between border-b border-white/10 pb-2">
                 <span className="font-mono text-[10px] text-zinc-300 font-black tracking-wider uppercase flex items-center gap-1.5">
                   <Wallet size={13} className="text-[#00E5FF]" />
@@ -1591,7 +1622,7 @@ export default function Tutorial() {
                   </p>
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Final CTA: Save Profile and Enter the Vault (replay skips the save) */}
             <motion.button

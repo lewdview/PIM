@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Gift, Check, Shield, Layers, ArrowRight, Wallet, Lock, X, Globe, Fingerprint } from 'lucide-react';
+import { Gift, Shield, ArrowRight, Wallet, X, Globe } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useVaultStore } from '../store/useVaultStore';
 import { audioManager } from '../game/audio';
+import { WALLET_FOR_NEW_PLAYERS } from '../lib/features';
+import EmailCodeForm from './EmailCodeForm';
 import { getCurrentDay } from '../utils/dayCalc';
 
 interface OnboardingFlowModalProps {
@@ -21,44 +23,16 @@ interface OnboardingFlowModalProps {
 type FunnelStep = 'SAVE_RUN' | 'WELCOME_PACK' | 'PACK_OPENING' | 'CARD_REVEAL' | 'COLLECT_ONCHAIN';
 
 export default function OnboardingFlowModal({ isOpen, onClose, gameStats }: OnboardingFlowModalProps) {
-  const { signInWithMagicLink, signInWithWallet, user, status } = useAuthStore();
+  const { signInWithWallet } = useAuthStore();
   const { addToCollection, tokenBalance, claimOnboardingBonus } = useVaultStore();
 
   const [step, setStep] = useState<FunnelStep>('SAVE_RUN');
-  const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const today = getCurrentDay();
   const dayNum = Math.min(gameStats?.dayNumber || today, today);
   const accuracy = gameStats?.accuracy || 96;
-
-  // Handle Account Creation & user.th3scr1b3.art Identity Passport Registration
-  const handleSaveRun = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    if (!email || !email.includes('@')) {
-      setErrorMsg('Enter a valid email address.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      audioManager.playSfx('reward_claim', 0.5);
-      // Route magic link auth & sync profile passport on user.th3scr1b3.art
-      const res = await signInWithMagicLink(email.trim());
-      if (res?.error) {
-        setErrorMsg(res.error);
-      } else {
-        // Advance to Welcome Pack
-        setStep('WELCOME_PACK');
-      }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to save run');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // Open Pack Trigger
   const handleOpenPack = () => {
@@ -162,38 +136,11 @@ export default function OnboardingFlowModal({ isOpen, onClose, gameStats }: Onbo
                   SAVE YOUR PROGRESS
                 </h2>
                 <p className="font-sans text-xs text-white/70 leading-relaxed px-2">
-                  Create your free PIM account to keep today&apos;s achievement, collection and daily streak.
+                  Enter your email and we&apos;ll send you a code. It&apos;s free, and it keeps your score, cards and streak.
                 </p>
               </div>
 
-              {errorMsg && (
-                <div className="font-mono text-[11px] text-red-400 bg-red-950/40 border border-red-500/30 px-3 py-1.5 rounded w-full">
-                  {errorMsg}
-                </div>
-              )}
-
-              <form onSubmit={handleSaveRun} className="w-full space-y-3">
-                <input
-                  type="email"
-                  placeholder="Enter email to save your run..."
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  className="w-full px-4 py-3 rounded bg-white/5 border border-white/20 text-white font-mono text-xs focus:outline-none focus:border-[#FF1493] transition-colors"
-                  required
-                />
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  style={{
-                    clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
-                  }}
-                  className="w-full py-3.5 px-6 font-mono text-xs font-black uppercase tracking-widest bg-white text-black hover:bg-white/90 transition-all flex items-center justify-center gap-2 active:scale-98 shadow-[0_0_20px_rgba(255,255,255,0.3)] border-2 border-black cursor-pointer"
-                >
-                  <Sparkles size={14} />
-                  {loading ? 'SAVING RUN...' : 'SAVE YOUR RUN'}
-                </button>
-              </form>
+              <EmailCodeForm submitLabel="Save my run" onSignedIn={() => setStep('WELCOME_PACK')} />
 
               <div className="flex flex-col gap-1.5 pt-2 text-[11px] font-mono text-white/50">
                 <button
@@ -204,7 +151,7 @@ export default function OnboardingFlowModal({ isOpen, onClose, gameStats }: Onbo
                   }}
                   className="hover:text-white transition-colors cursor-pointer"
                 >
-                  Already have one? <span className="underline text-[#39FF14]">Log in</span>
+                  Have a passkey? <span className="underline text-[#39FF14]">Sign in</span>
                 </button>
                 <button onClick={onClose} className="hover:text-white/70 transition-colors cursor-pointer">
                   Maybe later
@@ -289,7 +236,7 @@ export default function OnboardingFlowModal({ isOpen, onClose, gameStats }: Onbo
               </div>
 
               <button
-                onClick={() => setStep('COLLECT_ONCHAIN')}
+                onClick={() => (WALLET_FOR_NEW_PLAYERS ? setStep('COLLECT_ONCHAIN') : onClose())}
                 style={{
                   clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
                 }}

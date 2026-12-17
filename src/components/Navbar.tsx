@@ -9,7 +9,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Bell, ChevronDown, Home, LogOut, MoreHorizontal, Search, Waypoints, Wallet, Zap } from 'lucide-react';
+import { Bell, ChevronDown, Home, LogIn, LogOut, MoreHorizontal, Search, Waypoints, Zap } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useVaultStore } from '../store/useVaultStore';
 import { useDisplayMode } from '../store/useDisplayMode';
@@ -78,7 +78,7 @@ function Avatar({ size = 40 }: { size?: number }) {
 }
 
 function ConnectButton({ onDone, size }: { onDone?: () => void; size?: 'sm' }) {
-  const { status, error: authError, setShowAuthModal } = useAuthStore();
+  const { status, setShowAuthModal } = useAuthStore();
   return (
     <button
       type="button"
@@ -92,8 +92,8 @@ function ConnectButton({ onDone, size }: { onDone?: () => void; size?: 'sm' }) {
         onDone?.();
       }}
     >
-      <Wallet size={15} />
-      {status === 'loading' ? 'Connecting…' : authError ? 'Retry connect' : 'Connect'}
+      <LogIn size={15} />
+      {status === 'loading' ? 'Signing in…' : 'Sign in'}
     </button>
   );
 }
