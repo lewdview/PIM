@@ -1,5 +1,8 @@
 import { motion } from 'framer-motion';
-import { ShieldCheck, Info, Scale } from 'lucide-react';
+import { ShieldCheck, Info, Scale, Mail } from 'lucide-react';
+
+const RIGHTS_EMAIL = 'hello@th3scr1b3.art';
+
 export default function LegalPage() {
 
   return (
@@ -28,8 +31,9 @@ export default function LegalPage() {
           </div>
           <p className="text-sm leading-relaxed opacity-80">
             Th3v4ult is a digital collectible platform and companion application for th3scr1b3.art. 
-            All musical content, artwork, and associated metadata are the intellectual property of 
-            th3scr1b3 and protected under international copyright laws.
+            Original music, artwork, and associated metadata are the intellectual property of 
+            th3scr1b3 and protected under international copyright laws. Names, logos and characters
+            that belong to others remain the property of their owners, who have not endorsed this site.
           </p>
         </div>
 
@@ -63,6 +67,19 @@ export default function LegalPage() {
             identity graph: on the free plan that shows us the company a visitor came from, and on a
             paid plan it can show the person&apos;s name, work email and LinkedIn profile. The tag does
             not load when your browser sends a Global Privacy Control (GPC) signal.
+          </p>
+        </div>
+
+        <div id="rights" className="p-6 rounded-xl border border-white/5 bg-white/5 space-y-4 scroll-mt-24">
+          <div className="flex items-center gap-2 text-neon-yellow">
+            <Mail size={18} />
+            <h2 className="text-lg font-bold m-0 text-inherit">Rights &amp; Takedowns</h2>
+          </div>
+          <p className="text-sm leading-relaxed opacity-80">
+            Got a problem with a song, cover or image here, or want to use one? Email{' '}
+            <a href={`mailto:${RIGHTS_EMAIL}?subject=Rights%20question`} className="underline">{RIGHTS_EMAIL}</a>{' '}
+            and it goes straight to the artist. Include a link to the page or card, what you own, and
+            what you&apos;d like done. If something needs to change, it gets swapped or taken down.
           </p>
         </div>
 
