@@ -1,3 +1,4 @@
+import { songRouteId } from '../lib/gen1';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Layers, Flame, Star, Calendar, Zap, Gift } from 'lucide-react';
@@ -9,7 +10,7 @@ import { useVaultStore } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
 import {
-  getCardByDay, hasClaimedToday, claimDailyCard,
+  getDropCard, hasClaimedToday, claimDailyCard,
   purchasePack, buyTokenPack, getCompletedMonths, getMonthName,
   targetedPull, upgradeRarity, fuseDuplicates,
   createStripeCheckoutSession, verifyStripeSession, redirectToStripeCheckout,
@@ -313,7 +314,7 @@ export default function HomePage() {
   // Load daily card + sync token balance
   useEffect(() => {
     async function load() {
-      const card = await getCardByDay(featured);
+      const card = await getDropCard(featured);
       setDailyCard(card);
       const claimedStr = await hasClaimedToday(featured);
       setHasClaimed(claimedStr);
@@ -361,7 +362,7 @@ export default function HomePage() {
           price: 'FREE',
           cardCount: 1,
           revealType: 'cinematic',
-          redirectPath: `/play/${owned.cardId}`,
+          redirectPath: `/play/${songRouteId(owned.cardId)}`,
         });
         setTimeout(() => {
           setIsClaimingAnimation(false);

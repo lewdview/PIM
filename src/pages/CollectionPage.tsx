@@ -14,14 +14,15 @@ import FusionAnimation from '../components/FusionAnimation';
 import { type OwnedCard, fuseDuplicates, sellCard } from '../services/vaultService';
 import { useVaultStore } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
-import { RARITIES, RARITY_CONFIG, getSupplyCap, type Rarity } from '../utils/rarity';
+import { RARITIES, RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
 import { getCoverUrlForRarity } from '../utils/rarityArtwork';
 import { isBombshellCard } from '../utils/bombshellCards';
+import { isGen1Card, isGen1Live } from '../lib/gen1';
 import { primeGameCover } from '../utils/gameCover';
 
 type SortBy = 'day' | 'rarity' | 'recent';
 type FilterRarity = Rarity | 'all';
-type SetFilter = 'all' | 'gen-0' | 'bombshell' | 'audius';
+type SetFilter = 'all' | 'gen-1' | 'gen-0' | 'bombshell' | 'audius';
 
 export default function CollectionPage() {
   const [sortBy, setSortBy] = useState<SortBy>('recent');
@@ -66,8 +67,10 @@ export default function CollectionPage() {
     // Weekly Audius cards sit in the same grid; the Audius set filter isolates them.
     let cards = collection.filter(c => c && c.card);
 
-    if (setFilter === 'gen-0') {
-      cards = cards.filter(c => !isAudiusCard(c) && !isBombshellCard(c));
+    if (setFilter === 'gen-1') {
+      cards = cards.filter(c => isGen1Card(c));
+    } else if (setFilter === 'gen-0') {
+      cards = cards.filter(c => !isAudiusCard(c) && !isBombshellCard(c) && !isGen1Card(c));
     } else if (setFilter === 'bombshell') {
       cards = cards.filter(c => !isAudiusCard(c) && isBombshellCard(c));
     } else if (setFilter === 'audius') {
@@ -126,7 +129,8 @@ export default function CollectionPage() {
   const stats = useMemo(() => {
     const validCollection = collection.filter(c => c && c.card);
     const nonAudius = validCollection.filter(c => !isAudiusCard(c));
-    const gen0Cards = nonAudius.filter(c => !isBombshellCard(c));
+    const gen1Unique = new Set(nonAudius.filter(c => isGen1Card(c)).map(c => c.card.day)).size;
+    const gen0Cards = nonAudius.filter(c => !isBombshellCard(c) && !isGen1Card(c));
     const gen0Unique = new Set(gen0Cards.map(c => c.card.day)).size;
     
     const bombshellCards = nonAudius.filter(c => isBombshellCard(c));
@@ -136,7 +140,9 @@ export default function CollectionPage() {
     const audiusCards = validCollection.filter(c => isAudiusCard(c));
     const audiusUnique = new Set(audiusCards.map(c => c.cardId)).size;
 
-    const unique = setFilter === 'gen-0' 
+    const unique = setFilter === 'gen-1'
+      ? gen1Unique
+      : setFilter === 'gen-0' 
       ? gen0Unique 
       : setFilter === 'bombshell' 
         ? bombshellUniqueCovers 
@@ -152,6 +158,7 @@ export default function CollectionPage() {
       total: validCollection.length, 
       unique, 
       gen0Unique, 
+      gen1Unique,
       gen0CardsCount: gen0Cards.length,
       bombshellUniqueDays,
       bombshellUniqueCovers,
@@ -231,6 +238,8 @@ export default function CollectionPage() {
                   ? `${stats.audiusUnique} AUDIUS WEEKLY CARDS`
                   : setFilter === 'bombshell' 
                   ? `${stats.bombshellUniqueCovers} COVERS (${stats.bombshellUniqueDays}/365 DAYS)` 
+                  : setFilter === 'gen-1'
+                  ? `${stats.gen1Unique} / 365 GEN-1 UNIQUE`
                   : `${stats.gen0Unique} / 365 GEN-0 UNIQUE`}
               </span>
             </div>
@@ -258,7 +267,7 @@ export default function CollectionPage() {
             animate={{ 
               width: setFilter === 'audius' ? (stats.audiusUnique > 0 ? '100%' : '0%') : setFilter === 'bombshell'
                 ? `${Math.min(100, (stats.bombshellUniqueDays / 365) * 100)}%`
-                : `${(stats.gen0Unique / 365) * 100}%` 
+                : `${((setFilter === 'gen-1' ? stats.gen1Unique : stats.gen0Unique) / 365) * 100}%` 
             }}
             transition={{ duration: 1.5, ease: [0.22, 1, 0.36, 1] }}
             className="h-full relative overflow-hidden"
@@ -289,6 +298,11 @@ export default function CollectionPage() {
               <span>{Math.round((stats.bombshellUniqueDays / 365) * 100)}% BOMBSHELL DAYS UNLOCKED ({stats.bombshellUniqueCovers} TOTAL COVERS)</span>
               <span>{365 - stats.bombshellUniqueDays} DAYS REMAINING</span>
             </>
+          ) : setFilter === 'gen-1' ? (
+            <>
+              <span>{Math.round((stats.gen1Unique / 365) * 100)}% GEN-1 COLLECTION COMPLETION</span>
+              <span>{365 - stats.gen1Unique} REMAINING</span>
+            </>
           ) : (
             <>
               <span>{Math.round((stats.gen0Unique / 365) * 100)}% GEN-0 COLLECTION COMPLETION</span>
@@ -300,11 +314,11 @@ export default function CollectionPage() {
 
       {/* Set Filter Switcher */}
       <div className="flex flex-wrap gap-2">
-        {(['all', 'gen-0', 'bombshell', 'audius'] as SetFilter[]).map((st) => {
+        {(['all', ...(isGen1Live() || stats.gen1Unique > 0 ? ['gen-1'] : []), 'gen-0', 'bombshell', 'audius'] as SetFilter[]).map((st) => {
           const isActive = setFilter === st;
           const isBomb = st === 'bombshell';
           const isAudius = st === 'audius';
-          const label = st === 'all' ? 'All Sets' : st === 'gen-0' ? 'Gen-0 Archive' : st === 'audius' ? '🎧 Audius Weekly' : '🔥 Bombshell Series';
+          const label = st === 'all' ? 'All Sets' : st === 'gen-1' ? 'Gen-1' : st === 'gen-0' ? 'Gen-0 Archive' : st === 'audius' ? '🎧 Audius Weekly' : '🔥 Bombshell Series';
           return (
             <button
               key={st}
@@ -471,7 +485,7 @@ export default function CollectionPage() {
                       isDailyOrigin={mainCard.source === 'daily_claim' || mainCard.source === 'pack_miss_out'} 
                       ultraReward={mainCard.ultraReward} 
                       isEcho={mainCard.isEcho}
-                      onBurn={!audius && (mainCard.edition || 0) > getSupplyCap(mainCard.card.rarity as Rarity, mainCard.card.day) ? () => handleBurn(mainCard) : undefined}
+                      onBurn={!audius && (mainCard.edition || 0) > getCardSupplyCap(mainCard.card) ? () => handleBurn(mainCard) : undefined}
                       proof={mainCard.proof}
                     />
                     
@@ -482,7 +496,7 @@ export default function CollectionPage() {
                       </div>
                     ) : (() => {
                       const ed = mainCard.edition || 0;
-                      const cap = getSupplyCap(mainCard.card.rarity as Rarity, mainCard.card.day);
+                      const cap = getCardSupplyCap(mainCard.card);
                       if (ed > cap) return (
                         <div className="absolute bottom-1 right-1 z-30 pointer-events-none px-1.5 py-0.5 bg-black/80 border border-[#ff3800]/60 text-[7px] font-black uppercase tracking-tighter text-[#ff3800]">
                           EXCESS COPY
@@ -754,10 +768,10 @@ export default function CollectionPage() {
                       </span>
                     ) : (<>
                     <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                      DAY {mainCard.card.day}
+                      {isGen1Card(mainCard) ? 'GEN 1 · ' : ''}DAY {mainCard.card.day}
                     </span>
                     <span className="text-[8px] font-mono opacity-30">
-                      ED. {mainCard.edition || '?'}/{getSupplyCap(mainCard.card.rarity as Rarity, mainCard.card.day)}
+                      ED. {mainCard.edition || '?'}/{getCardSupplyCap(mainCard.card)}
                     </span>
                     </>)}
                   </div>
@@ -911,7 +925,7 @@ export default function CollectionPage() {
         onFuse={() => {
           if (actionSheetCard) handleFuse(actionSheetCard.group);
         }}
-        canBurn={(actionSheetCard?.group[0].edition || 0) > getSupplyCap(actionSheetCard?.group[0].card.rarity as Rarity, actionSheetCard?.group[0].card.day)}
+        canBurn={(actionSheetCard?.group[0].edition || 0) > getCardSupplyCap(actionSheetCard?.group[0].card)}
         onBurn={() => {
           if (actionSheetCard) handleBurn(actionSheetCard.group[0]);
         }}

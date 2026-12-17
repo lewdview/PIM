@@ -16,8 +16,8 @@ import { DELUXE_UNLOCK_ACCURACY, deluxeSongId, isDeluxeUnlocked, loadEarnedDelux
 import { useAuthStore } from '@/store/useAuthStore';
 import type { OwnedCard } from '../../services/vaultService';
 import { useGlobalPlayer } from '../../store/useGlobalPlayer';
-import { useVaultStore } from '../../store/useVaultStore';
-import { RARITY_CONFIG, getSupplyCap, type Rarity } from '../../utils/rarity';
+import { useVaultStore, ownsDropForDay } from '../../store/useVaultStore';
+import { RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../../utils/rarity';
 import { getCoverUrlForRarity, useSmartCoverArt } from '../../utils/rarityArtwork';
 import { getBombshellCoverUrl, getOwnBombshellCoverFile, isBombshellCard } from '../../utils/bombshellCards';
 import { primeGameCover } from '../../utils/gameCover';
@@ -151,7 +151,7 @@ export default function TrackDetail({
     return copyCoverUrl || baseCover;
   }, [previewRarity, coverMode, copyCoverUrl, activeCover, baseCover, day]);
   const { src: coverUrl, handleError: handleCoverError } = useSmartCoverArt(rawCoverUrl, displayRarity);
-  const isOneOfOne = displayRarity === 'mythic' || (!previewRarity && focused?.edition === 1 && getSupplyCap(displayRarity, day) === 1);
+  const isOneOfOne = displayRarity === 'mythic' || (!previewRarity && focused?.edition === 1 && getCardSupplyCap(focused.card) === 1);
 
   // ── Play rules (same gate PIM itself applies) ──
   const isChapter = origin.startsWith('chapter');
@@ -177,7 +177,7 @@ export default function TrackDetail({
     audioManager.playSfx('tap_nav', 0.4);
     stopGlobal();
     // Claim-first: today's free card is claimed before entering play so PIM's gate sees it.
-    if (day === today && !isOwned) {
+    if (day === today && !ownsDropForDay(ownedCopies, day)) {
       setClaiming(true);
       try { await silentClaimDailyDrop(day); } catch (err) { console.error('[TrackDetail] claim-first failed', err); }
       setClaiming(false);

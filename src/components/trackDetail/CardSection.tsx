@@ -6,10 +6,11 @@
 import { useLocation } from 'wouter';
 import { Download, ExternalLink, Flame, ShieldCheck, Share2, Layers } from 'lucide-react';
 import { generateCardMetadata, type OwnedCard } from '../../services/vaultService';
-import { useVaultStore, getGen0ShardsForDay, getBombshellShardsForDay } from '../../store/useVaultStore';
-import { PRESTIGE_POINTS, RARITY_CONFIG, getMintableCap, getSupplyCap, type Rarity } from '../../utils/rarity';
+import { useVaultStore, getGen0ShardsForDay, getBombshellShardsForDay, getGen1ShardsForDay } from '../../store/useVaultStore';
+import { PRESTIGE_POINTS, RARITY_CONFIG, getMintableCap, getSupplyCap, getCardSupplyCap, type Rarity } from '../../utils/rarity';
 import { getArtTypeForDay, OUTFIT_STYLES } from '../../utils/artTypes';
 import { isBombshellCard } from '../../utils/bombshellCards';
+import { isGen1Card } from '../../lib/gen1';
 import { getDayFromDate } from '../../utils/dayCalc';
 import RarityBadge from '../RarityBadge';
 import type { TrackDetailData } from './useTrackDetail';
@@ -68,9 +69,10 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
   const card = selected;
   const rarity = card.card.rarity as Rarity;
   const rc = RARITY_CONFIG[rarity] || RARITY_CONFIG.common;
-  const supplyCap = getSupplyCap(rarity, card.card.day);
+  const supplyCap = getCardSupplyCap(card.card);
   const bombshell = isBombshellCard(card);
-  const shards = bombshell ? getBombshellShardsForDay(fragments, day) : getGen0ShardsForDay(fragments, day);
+  const gen1 = isGen1Card(card);
+  const shards = gen1 ? getGen1ShardsForDay(fragments, day) : bombshell ? getBombshellShardsForDay(fragments, day) : getGen0ShardsForDay(fragments, day);
   const artworkName = card.coverArtwork || card.card.coverArtwork || '';
   // Stored proofs are 'proof_of_first' or 'proof_of_listen' (the type still says heard_first)
   const proof = card.proof as string | null | undefined;
@@ -115,7 +117,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
               >
                 <div className="text-[9px] font-mono font-black uppercase" style={{ color: crc.color }}>{crc.label}</div>
                 <div className="text-[10px] font-mono text-white/70">
-                  #{c.edition || '?'} · {isBombshellCard(c) ? 'Bombshell' : 'Gen-0'}
+                  #{c.edition || '?'} · {isGen1Card(c) ? 'Gen-1' : isBombshellCard(c) ? 'Bombshell' : 'Gen-0'}
                 </div>
               </button>
             );
@@ -149,7 +151,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
           <Row label="Playable edition">{card.edition || '???'} of {supplyCap}</Row>
           <Row label="Mintable limit">{getMintableCap(rarity) > 0 ? 'Coming soon' : 'Not mintable'}</Row>
           <Row label="Blockchain">{card.blockchainStatus === 'minted' ? 'Minted' : card.blockchainStatus === 'pending' ? 'Minting…' : 'Off-chain'}</Row>
-          <Row label="Card set" accent="#FF1493">{bombshell ? '🔥 Bombshell Series' : 'Gen-0 Archive'}</Row>
+          <Row label="Card set" accent="#FF1493">{gen1 ? 'Gen-1' : bombshell ? '🔥 Bombshell Series' : 'Gen-0 Archive'}</Row>
           <Row label="Claimed">{new Date(card.claimedAt).toLocaleDateString()}</Row>
           <Row label="Source">{card.source.replace('pack_', '').replace(/_/g, ' ')}</Row>
           <Row label="Decrypt shards" accent="#39FF14">{shards} / 10</Row>
