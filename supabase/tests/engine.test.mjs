@@ -12,7 +12,7 @@ source = source
   .replace(/^import \{ serve \} from "https:[^\n]+;/m, 'const serve = () => {};')
   .replace(/^import \{ createClient \} from "https:[^\n]+;/m, 'const createClient = () => { throw new Error("Unexpected network client"); };')
   .replace(/^import Stripe from "https:[^\n]+;/m, 'class Stripe {}');
-source += '\nexport { generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll };';
+source += '\nexport { generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll, dailyCardId, supplyKey, newestDayFor };';
 const { code } = await transformWithEsbuild(source, 'engine.ts', { format: 'esm', target: 'node22' });
 const temp = new URL(`.engine-test-${crypto.randomUUID()}.mjs`, root);
 globalThis.Deno = { env: { get: () => undefined } };
@@ -174,5 +174,46 @@ test('claims accept a day either side of UTC and browsers still on the old site,
   assert.equal(engine.dailyClaimIndex(365, 380), 380, 'the old site is stuck sending 365');
   for (const [asked, index] of [[300, 350], [352, 350], [1, 370], ['x', 350], [349.5, 350], [0, 1]]) {
     assert.throws(() => engine.dailyClaimIndex(asked, index), /too far/);
+  }
+});
+
+const { getGen1Day } = await import(new URL('gameLogic.ts', root).href);
+
+// ── Gen 1 is its own card set on the same 365 songs ──
+test('the free card turns into a Gen 1 card the day after day 365, and stays Gen 0 until then', () => {
+  assert.equal(engine.dailyCardId(350), 'card-350');
+  assert.equal(engine.dailyCardId(365), 'card-365');
+  assert.equal(engine.dailyCardId(366), 'genone-1');
+  assert.equal(engine.dailyCardId(730), 'genone-365');
+  assert.equal(getGen1Day(365), 0);
+  assert.equal(getGen1Day(366), 1);
+  assert.equal(getGen1Day(900), 365);
+});
+
+test('nobody gets a Gen 1 card before launch, wherever they are', () => {
+  assert.throws(() => engine.dailyClaimIndex(366, 365), /not out yet/);
+  assert.equal(engine.dailyClaimIndex(366, 366), 366);
+});
+
+test('Gen 1 print runs never touch Gen 0 ones; Gen 0 and Bombshell keys are unchanged', () => {
+  assert.equal(engine.supplyKey('card-12', 'rare'), '12-rare');
+  assert.equal(engine.supplyKey('bombshell-12', 'rare'), '12-rare');
+  assert.equal(engine.supplyKey('genone-12', 'rare'), 'genone-12-rare');
+  assert.equal(engine.supplyKey('aud-abc', 'rare', 350), '350-rare', 'upgrades of other cards fall back as before');
+  assert.equal(engine.cardDay('genone-12'), 12);
+});
+
+test('a burned Gen 1 card comes back as a Gen 1 echo, and never before its day is out', async (t) => {
+  const e = { ...echo('a', 3, 'rare'), card_id: 'genone-3', source_card_id: 'genone-3' };
+  t.mock.timers.enable({ apis: ['Date'], now: at('2027-01-02T12:00:00Z') });
+  assert.ok((await pull('taste', { echoes: [e] }, 365)).every((c) => !c.is_echo));
+  t.mock.timers.setTime(at('2027-01-03T12:00:00Z').getTime());
+  const cards = (await pull('taste', { echoes: [e, { ...e, id: 'b' }] }, 365));
+  assert.ok(cards.every((c) => c.is_echo && c.card_id === 'genone-3' && c._supply_key === 'genone-3-rare'));
+});
+
+test('packs on sale after launch still hold Gen 0 cards', async () => {
+  for (let i = 0; i < 50; i++) {
+    for (const c of await pull('taste', { echoChance: 0 }, 365)) assert.match(c.card_id, /^card-\d+$/);
   }
 });

@@ -10,6 +10,7 @@ import { fetchAllCards, type VaultCard, type OwnedCard } from '../services/vault
 import { useVaultStore, getGen0ShardsForDay } from '../store/useVaultStore';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
 import { RARITY_CONFIG, type Rarity } from '../utils/rarity';
+import { isGen1Card } from '../lib/gen1';
 import { getCoverUrlForRarity, useSmartCoverArt } from '../utils/rarityArtwork';
 import { getCurrentDay } from '../utils/dayCalc';
 import { primeGameCover } from '../utils/gameCover';
@@ -815,7 +816,7 @@ export default function CodexPage() {
   const ownedDays = useMemo(() => {
     const map = new Map<number, { rarity: string; source: string }>();
     for (const c of collection) {
-      if (isBombshellCard(c)) continue; // Gen-0 map only
+      if (isBombshellCard(c) || isGen1Card(c)) continue; // Gen-0 map only
       const existing = map.get(c.card.day);
       const rarityOrder = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
       if (!existing || rarityOrder.indexOf(c.card.rarity) > rarityOrder.indexOf(existing.rarity)) {
@@ -846,7 +847,7 @@ export default function CodexPage() {
   const ownedFutureDays = useMemo(() => {
     const s = new Set<number>();
     for (const c of collection) {
-      if (isBombshellCard(c)) continue;
+      if (isBombshellCard(c) || isGen1Card(c)) continue;
       if (c && c.card && c.card.day > today) s.add(c.card.day);
     }
     return s;

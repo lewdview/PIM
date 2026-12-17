@@ -1,3 +1,4 @@
+import { songRouteId } from '../../lib/gen1';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation } from 'wouter';
@@ -13,7 +14,7 @@ import { getCurrentDay, getFeaturedDay, getTimeUntilNextDay } from '../../utils/
 import { loadCatalog } from '../../game/api';
 import { payWithCrypto } from '../../services/coinbaseService';
 import {
-  getCardByDay, hasClaimedToday, claimDailyCard, silentClaimGuestDailyCard,
+  getDropCard, hasClaimedToday, claimDailyCard, silentClaimGuestDailyCard,
   purchasePack, buyTokenPack, hasClaimedFreePackToday,
   createStripeCheckoutSession, redirectToStripeCheckout,
   type OwnedCard,
@@ -71,7 +72,7 @@ export default function VaultShopPage() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const card = await getCardByDay(today);
+      const card = await getDropCard(today);
       if (!alive) return;
       setDailyCard(card);
       setHasClaimed(await hasClaimedToday(today));
@@ -102,7 +103,7 @@ export default function VaultShopPage() {
       startReveal([owned], {
         category: 'daily_claim', label: 'Daily Drop', icon: '⭐',
         accent: '#3b82f6', gradient: 'linear-gradient(145deg, #0a192f, #020c1b)',
-        price: 'FREE', cardCount: 1, revealType: 'cinematic', redirectPath: `/play/${owned.cardId}`,
+        price: 'FREE', cardCount: 1, revealType: 'cinematic', redirectPath: `/play/${songRouteId(owned.cardId)}`,
       });
       setLocation('/vault/reveal');
     } catch (err: any) {

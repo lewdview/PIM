@@ -282,6 +282,8 @@ export function calendarDay(index: number): number {
  */
 export function dailyClaimIndex(requested: unknown, index: number): number {
   const asked = Number(requested);
+  // Gen 1 opens for everyone at the same moment, so nobody claims its first card a day early.
+  if (asked > LAST_DAY && index <= LAST_DAY) throw new Error('Gen 1 is not out yet');
   if (Number.isInteger(asked) && asked >= 1 && Math.abs(asked - index) <= 1) return asked;
   if (index > LAST_DAY && asked === LAST_DAY) return index;
   throw new Error(`Day ${requested} is too far from server day ${index}`);
@@ -313,9 +315,38 @@ export function isReleased(day: number, today: number): boolean {
 
 const NO_ECHO_PACKS = ['free', 'prophecy', 'bombshell', 'bombshell_token'];
 
-/** Day of a `card-12`, `day-12` or `bombshell-12` id; NaN for anything else. */
+/** Newest Gen 1 day that is out: 0 until the Gen 0 year ends, then 1, 2, 3 ... up to 365. */
+export function getGen1Day(index = getDayIndex()): number {
+  return Math.min(LAST_DAY, Math.max(0, index - LAST_DAY));
+}
+
+/**
+ * Gen 1 cards are `genone-12`. They share song days with Gen 0 but are a separate card set.
+ * Spelled out because a lot of code reads the day as the first number in an id.
+ */
+export function isGen1Card(cardId: unknown): boolean {
+  return /^genone-\d{1,3}$/.test(String(cardId ?? ''));
+}
+
+/** The free card a day index hands out: Gen 0 for the first year, then the same days in Gen 1. */
+export function dailyCardId(claimIndex: number): string {
+  return `${claimIndex > LAST_DAY ? 'genone' : 'card'}-${calendarDay(claimIndex)}`;
+}
+
+/** Where a card's print run is counted. Gen 0 and Bombshells share `12-rare`; Gen 1 has its own `genone-12-rare`. */
+export function supplyKey(cardId: unknown, rarity: string, fallbackDay = NaN): string {
+  if (isGen1Card(cardId)) return `${cardId}-${rarity}`;
+  return `${cardDay(cardId) || fallbackDay}-${rarity}`;
+}
+
+/** Newest day that is out in this card's own set. */
+export function newestDayFor(cardId: unknown, today: number, gen1Day = getGen1Day()): number {
+  return isGen1Card(cardId) ? gen1Day : today;
+}
+
+/** Day of a `card-12`, `day-12`, `bombshell-12` or `genone-12` id; NaN for anything else. */
 export function cardDay(cardId: unknown): number {
-  const match = /^(?:card|day|bombshell)-(\d{1,3})$/.exec(String(cardId ?? ''));
+  const match = /^(?:card|day|bombshell|genone)-(\d{1,3})$/.exec(String(cardId ?? ''));
   return match ? Number(match[1]) : NaN;
 }
 
@@ -327,7 +358,7 @@ export function cardDay(cardId: unknown): number {
 export function echoFitsPack(packType: string, echo: any, today: number): boolean {
   if (NO_ECHO_PACKS.includes(packType)) return false;
   const day = Number(echo?.source_day) || cardDay(echo?.card_id);
-  if (!isReleased(day, today)) return false;
+  if (!isReleased(day, newestDayFor(echo?.source_card_id || echo?.card_id, today))) return false;
   if (packType === 'special_picks') {
     return ['rare', 'legendary', 'mythic'].includes(String(echo?.echo_rarity || echo?.rarity || 'common'));
   }

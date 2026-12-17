@@ -4,7 +4,7 @@ import {
   X, Play, Disc, Info, RotateCw, Flame, Share2, Sparkles
 } from 'lucide-react';
 import type { OwnedCard } from '../services/vaultService';
-import { RARITY_CONFIG, getSupplyCap, type Rarity } from '../utils/rarity';
+import { RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
 import { useSmartCoverArt } from '../utils/rarityArtwork';
 import RarityBadge from './RarityBadge';
 
@@ -46,7 +46,7 @@ export default function MobileCardActionSheet({
 
   const rarity = card.card.rarity as Rarity;
   const rc = RARITY_CONFIG[rarity] || RARITY_CONFIG.common;
-  const supplyCap = getSupplyCap(rarity, card.card.day);
+  const supplyCap = getCardSupplyCap(card.card);
 
   const handleShare = (e: React.MouseEvent) => {
     e.stopPropagation();

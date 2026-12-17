@@ -4,7 +4,7 @@ import { loadCatalog, isSongTimeLocked, getModifierForSong } from "@/game/api";
 import type { GameSong } from "@/game/api";
 import { audioManager } from "@/game/audio";
 import { getActiveTheme } from "@/lib/options";
-import { useVaultStore, ownsCardForDay, isAwardPlayUnlocked, getShardsForDay, AWARD_PLAY_SHARD_THRESHOLD } from "../store/useVaultStore";
+import { useVaultStore, ownsCardForDay, ownsDropForDay, isAwardPlayUnlocked, getShardsForDay, AWARD_PLAY_SHARD_THRESHOLD } from "../store/useVaultStore";
 import { getFeaturedDay, getMonthNumFromDay, getRelativeDay } from "../utils/dayCalc";
 import { CHAPTERS, type ChapterMeta } from "@/game/campaign";
 import { getMedalForSong, getHighScore, getScoreHistory } from "@/game/progress";
@@ -373,7 +373,7 @@ export default function SongSelect() {
     const playId = deluxe ? deluxeSongId(s.day) : s.id;
     // Claim-first funnel: today's free card is claimed silently before entering play,
     // so the destination ownership gate always sees it.
-    if (s.day === today && !ownsCardForDay(collection, s.day)) {
+    if (s.day === today && !ownsDropForDay(collection, s.day)) {
       try {
         await useVaultStore.getState().silentClaimDailyDrop(s.day);
       } catch (err) {

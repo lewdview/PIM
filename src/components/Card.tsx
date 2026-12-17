@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef, memo } from 'react';
 import { motion, useMotionValue, useTransform, animate } from 'framer-motion';
 import type { VaultCard } from '../services/vaultService';
-import { RARITY_CONFIG, getSupplyCap, type UltraReward, type ProofType } from '../utils/rarity';
+import { RARITY_CONFIG, getCardSupplyCap, type UltraReward, type ProofType } from '../utils/rarity';
 import { getCoverUrlForRarity, useSmartCoverArt } from '../utils/rarityArtwork';
 import RarityBadge from './RarityBadge';
 import AudioPreview from './AudioPreview';
@@ -10,6 +10,7 @@ import { formatDate } from '../utils/dayCalc';
 import { Gift, Flame, ShieldCheck } from 'lucide-react';
 import OneOfOneOutline from './OneOfOneOutline';
 import { getAudiusCard, parseAudiusCardId } from '../lib/audiusCardRegistry';
+import { isGen1Card } from '../lib/gen1';
 import HoloSheen, { type HoloVariant } from './HoloSheen';
 import { useHoloTilt } from '../hooks/useHoloTilt';
 import MythicCardEffects, { MythicGodRays, MythicPrismFoil, MythicEmberParticles, MythicCrownBadge } from './MythicCardEffects';
@@ -492,7 +493,7 @@ export default memo(function Card({
     // day-total across all rarities must never be compared against it.
     if (parseAudiusCardId(card.id)) return; // weekly Audius cards aren't 365 days
     import('../services/vaultService').then(({ getClaimedCountForRarity }) => {
-      getClaimedCountForRarity(card.day || 0, card.rarity || 'common').then(setRealClaimed);
+      getClaimedCountForRarity(card.day || 0, card.rarity || 'common', card.id).then(setRealClaimed);
     });
   }, [card.id, card.day, card.rarity, card.claimedCount, edition]);
 
@@ -535,7 +536,7 @@ export default memo(function Card({
   const energy  = card.energy  ?? 0;
   const valence = card.valence ?? 0;
   const tempo   = card.tempo   ?? 0;
-  const supply  = getSupplyCap(card.rarity, card.day);
+  const supply  = getCardSupplyCap(card);
   const claimed = (edition === undefined && card.claimedCount && card.claimedCount > 0)
     ? card.claimedCount
     : (realClaimed ?? (edition === undefined ? (card.claimedCount ?? 0) : 0));
@@ -1090,7 +1091,7 @@ export default memo(function Card({
                 </span>
                 <div style={{ width: '40px', height: '1px', background: isGold ? 'rgba(255,215,0,0.3)' : isCarbon ? 'rgba(0,255,255,0.3)' : `${rc.color}30` }} />
                 <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '8px', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'rgba(255,240,216,0.58)' }}>
-                  {audiusId ? 'AUDIUS WEEKLY' : `GEN 0${isEcho ? ` · RE-ENTRY 00${echoGeneration}` : ''}`} · {card.rarity.toUpperCase()}
+                  {audiusId ? 'AUDIUS WEEKLY' : `${isGen1Card(card) ? 'GEN 1' : 'GEN 0'}${isEcho ? ` · RE-ENTRY 00${echoGeneration}` : ''}`} · {card.rarity.toUpperCase()}
                 </span>
               </div>
 

@@ -4,7 +4,7 @@ import { useLocation } from 'wouter';
 import { useVaultStore } from '../store/useVaultStore';
 import Card from '../components/Card';
 import RarityBadge from '../components/RarityBadge';
-import { RARITY_CONFIG, getSupplyCap, type Rarity } from '../utils/rarity';
+import { RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
 import { ArrowRight, Share2, Check, Sparkles } from 'lucide-react';
 import { farcasterService } from '../services/farcasterService';
 import UltraRewardModal from '../components/UltraRewardModal';
@@ -467,7 +467,7 @@ export default function PackRevealPage() {
                       ultraReward={owned.ultraReward} 
                       isEcho={owned.isEcho} 
                       echoGeneration={owned.echoGeneration}
-                      onBurn={(owned.edition || 0) > getSupplyCap(owned.card.rarity as Rarity, owned.card.day) ? () => handleBurn(owned) : undefined}
+                      onBurn={(owned.edition || 0) > getCardSupplyCap(owned.card) ? () => handleBurn(owned) : undefined}
                       proof={owned.proof}
                     />
 
@@ -569,7 +569,7 @@ export default function PackRevealPage() {
                   ultraReward={owned.ultraReward} 
                   isEcho={owned.isEcho} 
                   echoGeneration={owned.echoGeneration}
-                  onBurn={(owned.edition || 0) > getSupplyCap(owned.card.rarity as Rarity, owned.card.day) ? () => handleBurn(owned) : undefined}
+                  onBurn={(owned.edition || 0) > getCardSupplyCap(owned.card) ? () => handleBurn(owned) : undefined}
                   proof={owned.proof}
                 />
               </motion.div>

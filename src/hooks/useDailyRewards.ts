@@ -8,6 +8,7 @@
 // keeps the vault store in sync.
 // ════════════════════════════════════════════════════════════════════════════════
 
+import { songRouteId } from '../lib/gen1';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { useVaultStore } from '../store/useVaultStore';
@@ -107,7 +108,7 @@ export function useDailyRewards(day: number) {
       vault.startReveal([owned], {
         category: 'daily_claim', label: 'Daily Drop', icon: '⭐', accent: '#ffd700',
         gradient: 'linear-gradient(145deg, #1a1200, #0c0800)', price: 'FREE', cardCount: 1,
-        revealType: 'cinematic', redirectPath: `/play/${owned.cardId}`,
+        revealType: 'cinematic', redirectPath: `/play/${songRouteId(owned.cardId)}`,
       });
       setLocation('/vault/reveal');
     });

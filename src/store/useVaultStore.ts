@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { submitGameplayRecord, type VaultCard, type OwnedCard } from '../services/vaultService';
 import { supabase } from '../services/supabaseClient';
 import { getBombshellCoverUrl, getOwnBombshellCoverFile } from '../utils/bombshellCards';
+import { cardSetOf, dailyCardId, isGen1Card, isGen1CardId } from '../lib/gen1';
+import { getFeaturedDay } from '../utils/dayCalc';
 import { clearPrimedGameCover } from '../utils/gameCover';
 import { hydrateSettings, persistSettings } from '../utils/settingsStorage';
 
@@ -253,7 +255,7 @@ export function cardMatchesDay(
   for (const v of [c.cardId, c.id]) {
     if (!v || typeof v !== 'string') continue;
     if (v === `day_${day}` || v === `card-${day}` || v === `day-${day}`) return true;
-    const m = v.match(/^(?:day[_-]|card-)0*(\d+)$/);
+    const m = v.match(/^(?:day[_-]|card-|genone-)0*(\d+)$/);
     if (m && parseInt(m[1], 10) === day) return true;
   }
   return false;
@@ -265,6 +267,18 @@ export function ownsCardForDay(
   day: number
 ): boolean {
   return Array.isArray(collection) && collection.some((c) => cardMatchesDay(c, day));
+}
+
+/**
+ * True when there is no free card left to claim for this day. Once Gen 1 is live, today's free
+ * card is a Gen 1 card, and owning the song's Gen 0 card doesn't count as having it.
+ */
+export function ownsDropForDay(
+  collection: OwnedCard[] | null | undefined,
+  day: number
+): boolean {
+  if (day !== getFeaturedDay() || !isGen1CardId(dailyCardId())) return ownsCardForDay(collection, day);
+  return Array.isArray(collection) && collection.some((c) => isGen1Card(c) && cardMatchesDay(c, day));
 }
 
 /** Highest-rarity owned card for the day (for variant artwork / modifiers). */
@@ -346,9 +360,18 @@ export function getBombshellShardsForDay(
   return shardBucket(fragments, `bombshell-${day}`);
 }
 
+/** Gen 1 shard count for a 365 day: the `genone-{day}` bucket. Its own count, like Bombshells. */
+export function getGen1ShardsForDay(
+  fragments: Record<string, number> | null | undefined,
+  day: number
+): number {
+  if (!fragments || !Number.isFinite(day)) return 0;
+  return shardBucket(fragments, `genone-${day}`);
+}
+
 /**
- * Award Play shard count for a 365 day: the higher of the day's two separate
- * counts (gen-0 and bombshell). The buckets are never summed — either
+ * Award Play shard count for a 365 day: the highest of the day's three separate
+ * counts (gen-0, bombshell and gen-1). The buckets are never summed — either
  * set's count reaching the threshold on its own unlocks Award Play.
  */
 export function getShardsForDay(
@@ -357,7 +380,8 @@ export function getShardsForDay(
 ): number {
   return Math.max(
     getGen0ShardsForDay(fragments, day),
-    getBombshellShardsForDay(fragments, day)
+    getBombshellShardsForDay(fragments, day),
+    getGen1ShardsForDay(fragments, day)
   );
 }
 
@@ -569,7 +593,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     const currentState = get();
 
     // 1. Strict check: If user already owns the card for this day in collection, do not re-claim
-    const alreadyOwnsCard = ownsCardForDay(currentState.collection, day);
+    const alreadyOwnsCard = ownsDropForDay(currentState.collection, day);
 
     if (alreadyOwnsCard) {
       console.log(`[Silent Claim] User already owns card for Day ${day}. Skipping duplicate claim.`);
@@ -608,13 +632,13 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       return card;
     } else {
       // Unauthenticated / Guest user:
-      const claimKey = `guest_daily_claimed_day_${day}`;
+      const { silentClaimGuestDailyCard, guestClaimKey } = await import('../services/vaultService');
+      const claimKey = guestClaimKey(day);
       if (localStorage.getItem(claimKey) === 'true') {
         console.log(`[Silent Claim] Guest already claimed Day ${day} drop. Skipping duplicate claim.`);
         return null;
       }
 
-      const { silentClaimGuestDailyCard } = await import('../services/vaultService');
       const card = await silentClaimGuestDailyCard(day);
       if (card) {
         set((state) => {
@@ -927,8 +951,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
            return {
              id: c.id,
              cardId: parent.id,
-             card: { ...parent, rarity: c.rarity, cardSet: isBombshell ? 'bombshell' : 'gen-0' },
-             cardSet: isBombshell ? 'bombshell' : 'gen-0',
+             card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+             cardSet: cardSetOf(c, isBombshell),
              coverArtwork: parent.coverArtwork,
              source: c.source,
              claimedAt: c.claimed_at,

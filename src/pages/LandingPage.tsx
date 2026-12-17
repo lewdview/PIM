@@ -1,14 +1,15 @@
+import { songRouteId } from '../lib/gen1';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation } from 'wouter';
 import { Layers, Flame, Star, Calendar, Zap, Monitor, Clock, Play, Gift, Shield, Sparkles, AlertTriangle, Image as ImageIcon, Terminal, X } from 'lucide-react';
 import Card from '../components/Card';
 import PackShop from '../components/PackShop';
-import { useVaultStore, ownsCardForDay } from '../store/useVaultStore';
+import { useVaultStore, ownsDropForDay } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
 import {
-  getCardByDay, hasClaimedToday, claimDailyCard, silentClaimGuestDailyCard,
+  getDropCard, hasClaimedToday, claimDailyCard, silentClaimGuestDailyCard,
   purchasePack, buyTokenPack, getCompletedMonths, getMonthName, getClaimedCountForDay,
   targetedPull, upgradeRarity, fuseDuplicates,
   redeemBonusCode, fetchAllCards, findCardWithFallback,
@@ -411,7 +412,7 @@ export default function LandingPage() {
   // Fetch daily card and match it with game level
   useEffect(() => {
     async function load() {
-      const card = await getCardByDay(featured);
+      const card = await getDropCard(featured);
       setDailyCard(card);
       const claimedStr = await hasClaimedToday(featured);
       setHasClaimed(claimedStr);
@@ -465,7 +466,7 @@ export default function LandingPage() {
           price: 'FREE',
           cardCount: 1,
           revealType: 'cinematic',
-          redirectPath: `/play/${owned.cardId}`,
+          redirectPath: `/play/${songRouteId(owned.cardId)}`,
         });
         setTimeout(() => {
           setIsClaimingAnimation(false);
@@ -484,7 +485,7 @@ export default function LandingPage() {
   // Direct play launcher (claim-first: today's free card is claimed silently before entering play)
   const handlePlayNow = useCallback(async () => {
     if (songId) {
-      if (!ownsCardForDay(collection, featured)) {
+      if (!ownsDropForDay(collection, featured)) {
         try {
           await useVaultStore.getState().silentClaimDailyDrop(featured);
         } catch (err) {
