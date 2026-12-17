@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { getCurrentDay } from '../utils/dayCalc';
+import { getFeaturedDay } from '../utils/dayCalc';
 import { 
   pickBombshellArtwork, 
   getBombshellCoverCandidates, 
@@ -30,7 +30,7 @@ export default function ArcadeSplashScreen({ onStart }: ArcadeSplashScreenProps)
 
   const [dayNumber] = useState(() => {
     try {
-      return getCurrentDay();
+      return getFeaturedDay();
     } catch {
       return 1;
     }

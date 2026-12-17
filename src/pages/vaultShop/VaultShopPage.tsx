@@ -9,7 +9,7 @@ import { useLoadingToast } from '../../store/useLoadingToast';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useLiveClaimCount } from '../../hooks/useLiveClaimCount';
 import { audioManager } from '../../game/audio';
-import { getCurrentDay, getTimeUntilNextDay } from '../../utils/dayCalc';
+import { getCurrentDay, getFeaturedDay, getTimeUntilNextDay } from '../../utils/dayCalc';
 import { loadCatalog } from '../../game/api';
 import { payWithCrypto } from '../../services/coinbaseService';
 import {
@@ -33,7 +33,7 @@ export default function VaultShopPage() {
     dailyCard, hasClaimed, tokenBalance, loadVaultData, setDailyCard, setHasClaimed,
     startReveal, addToCollection,
   } = useVaultStore();
-  const today = getCurrentDay();
+  const today = getFeaturedDay();
 
   const [bombshellArt, setBombshellArt] = useState<'dark' | 'light'>('dark');
   const vendRows = useMemo(() => vendingSlots(bombshellArt), [bombshellArt]);
@@ -303,7 +303,7 @@ export default function VaultShopPage() {
       </main>
 
       <div className="claw-counter-wide">
-        <PrizeCounter today={today} tab={counterTab} onTab={setCounterTab} />
+        <PrizeCounter today={getCurrentDay()} tab={counterTab} onTab={setCounterTab} />
       </div>
 
       <AnimatePresence>

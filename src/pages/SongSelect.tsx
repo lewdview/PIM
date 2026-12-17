@@ -5,7 +5,7 @@ import type { GameSong } from "@/game/api";
 import { audioManager } from "@/game/audio";
 import { getActiveTheme } from "@/lib/options";
 import { useVaultStore, ownsCardForDay, isAwardPlayUnlocked, getShardsForDay, AWARD_PLAY_SHARD_THRESHOLD } from "../store/useVaultStore";
-import { getCurrentDay, getMonthNumFromDay, getRelativeDay } from "../utils/dayCalc";
+import { getFeaturedDay, getMonthNumFromDay, getRelativeDay } from "../utils/dayCalc";
 import { CHAPTERS, type ChapterMeta } from "@/game/campaign";
 import { getMedalForSong, getHighScore, getScoreHistory } from "@/game/progress";
 import PrizeProgressMenu from "../components/PrizeProgressMenu";
@@ -244,7 +244,7 @@ export default function SongSelect() {
     setPreviewing(true);
   };
 
-  const today = getCurrentDay();
+  const today = getFeaturedDay();
 
   // Playback requires card ownership. Today's track is free via the
   // claim-first funnel (silent-claim runs in handlePlaySong before routing).

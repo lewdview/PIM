@@ -27,7 +27,7 @@ import { useVaultStore } from '../store/useVaultStore';
 import { supabase } from '../services/supabaseClient';
 import { Wallet as EthersWallet } from 'ethers';
 import { WALLET_FOR_NEW_PLAYERS } from '../lib/features';
-import { getCurrentDay, formatDate } from '../utils/dayCalc';
+import { getFeaturedDay, formatDate } from '../utils/dayCalc';
 import { extractPalette, getFallbackPalette, type ExtractedPalette } from '../utils/extractPalette';
 import { audioManager } from '../game/audio';
 import { getIdenticon } from '../utils/identicon';
@@ -68,7 +68,7 @@ export default function ProfilePage() {
   const { collection, tokenBalance, totalPulls, streakCount, loadVaultData, username, avatarUrl: vaultAvatarUrl } = useVaultStore();
   const [, navigate] = useLocation();
 
-  const currentDay = getCurrentDay();
+  const currentDay = getFeaturedDay();
   const [displayName, setDisplayName] = useState('');
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);

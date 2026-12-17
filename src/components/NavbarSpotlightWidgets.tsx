@@ -12,14 +12,14 @@ import {
 import { useVaultStore } from '../store/useVaultStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useDisplayMode } from '../store/useDisplayMode';
-import { getCurrentDay, formatDate, getMonthFromDay, getMonthNumFromDay } from '../utils/dayCalc';
+import { getFeaturedDay, formatDate, getMonthFromDay, getMonthNumFromDay } from '../utils/dayCalc';
 import { CHAPTERS } from '../game/campaign';
 import staticSongCatalog from '../data/song_catalog.json';
 import { haptics } from '../utils/haptics';
 
 // ── PLAY SPOTLIGHT WIDGET ─────────────────────────────────────────────────────
 export function PlaySpotlight({ onClose }: { onClose?: () => void }) {
-  const currentDay = getCurrentDay();
+  const currentDay = getFeaturedDay();
   const monthNum = getMonthNumFromDay(currentDay);
   const chapter = CHAPTERS.find(c => c.month === monthNum) || CHAPTERS[0];
 

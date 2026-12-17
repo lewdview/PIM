@@ -7,7 +7,7 @@
  */
 
 import type { Rarity } from './rarity';
-import { getCurrentDay } from './dayCalc';
+import { getDayIndex } from './dayCalc';
 import { supabase } from '../services/supabaseClient';
 import { useVaultStore } from '../store/useVaultStore';
 
@@ -475,7 +475,7 @@ export interface ModifierContext {
   currentHour: number;
   currentMinute: number;
   currentDayOfWeek: number;  // 0=Sunday, 6=Saturday
-  currentVaultDay: number;   // 1-365
+  currentVaultDay: number;   // day index, keeps counting past 365
 }
 
 /**
@@ -507,7 +507,7 @@ export function buildModifierContext(): ModifierContext {
     currentHour: now.getHours(),
     currentMinute: now.getMinutes(),
     currentDayOfWeek: now.getDay(),
-    currentVaultDay: getCurrentDay(),
+    currentVaultDay: getDayIndex(),
   };
 }
 
@@ -688,7 +688,7 @@ export function simulatePulls(
     streak: 0, collectionSize: 0, totalPulls: 0,
     pullsSinceRarePlus: 0, isFirstPack: false,
     currentHour: 12, currentMinute: 0,
-    currentDayOfWeek: new Date().getDay(), currentVaultDay: getCurrentDay(),
+    currentDayOfWeek: new Date().getDay(), currentVaultDay: getDayIndex(),
   };
 
   const { adjustedRates } = applyActiveModifiers(baseRates, packCategory, ctx);

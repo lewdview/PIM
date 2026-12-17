@@ -709,10 +709,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
     set({ isLoading: true });
     try {
-      const { getCurrentDay } = await import('../utils/dayCalc');
+      const { getDayIndex } = await import('../utils/dayCalc');
       const { initAdminConfig } = await import('../utils/adminConfig');
       
-      const today = getCurrentDay();
+      const today = getDayIndex();
       
       // Initialize global admin configuration settings from the database
       await initAdminConfig();

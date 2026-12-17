@@ -22,7 +22,7 @@ import {
   Flame, Shield, Layers, Award, Search, Lock, ChevronLeft, ChevronRight, Command, Calendar,
   Gamepad2, Keyboard, MousePointer, Smartphone
 } from 'lucide-react';
-import { getCurrentDay, getTimeUntilNextDay, formatDate, getDateFromDay } from '../utils/dayCalc';
+import { getCurrentDay, getFeaturedDay, getTimeUntilNextDay, formatDate, getDateFromDay } from '../utils/dayCalc';
 import { extractPalette, getFallbackPalette, type ExtractedPalette } from '../utils/extractPalette';
 import { audioManager } from '../game/audio';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
@@ -432,10 +432,10 @@ export default function HeroLandingPage() {
       const q = new URLSearchParams(searchString);
       raw = q.get('day') || undefined;
     }
-    if (!raw) return maxAllowedDay;
+    if (!raw) return getFeaturedDay();
 
     const num = parseInt(raw.replace(/\D/g, ''), 10);
-    if (isNaN(num)) return maxAllowedDay;
+    if (isNaN(num)) return getFeaturedDay();
     return num;
   }, [params.dayParam, searchString, maxAllowedDay]);
 

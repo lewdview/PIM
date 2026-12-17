@@ -22,7 +22,7 @@ import {
 import { ArrowDown, ArrowUpRight, Pause, Play, Radio, Zap } from 'lucide-react';
 import { loadCatalog, isSongTimeLocked, type GameSong } from '../game/api';
 import staticSongCatalog from '../data/song_catalog.json';
-import { getCurrentDay, getTimeUntilNextDay, formatDate } from '../utils/dayCalc';
+import { getCurrentDay, getFeaturedDay, getTimeUntilNextDay, formatDate } from '../utils/dayCalc';
 import {
   BOMBSHELL_COVERS_MAP,
   BOMBSHELL_DARK_PACK_COVERS,
@@ -206,7 +206,7 @@ function Marquee({ items, progress, direction, outline }: {
 export default function LaunchPage() {
   const [, setLocation] = useLocation();
   const reduce = useReducedMotion() ?? false;
-  const today = getCurrentDay();
+  const today = getFeaturedDay();
   const countdown = useCountdown();
   const [scrolled, setScrolled] = useState(false);
 
@@ -594,7 +594,7 @@ function TransmissionSection({
             <span className="lp-tx-countdown-digits">
               {pad(countdown.hours)}<i>:</i>{pad(countdown.minutes)}<i>:</i>{pad(countdown.seconds)}
             </span>
-            <span className="lp-tx-countdown-label">{365 - today} DROPS REMAIN</span>
+            <span className="lp-tx-countdown-label">{365 - getCurrentDay()} DROPS REMAIN</span>
           </div>
         </Reveal>
 
