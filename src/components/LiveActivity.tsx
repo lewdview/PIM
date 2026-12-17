@@ -114,7 +114,7 @@ export default function LiveActivity() {
       if (!item) continue;
       // Your own song results were already shown instantly from the local queue
       if (e.user_id && e.user_id === myIdRef.current) {
-        const key = String(item.day ?? '');
+        const key = item.songId ?? String(item.day ?? '');
         const i = localRef.current.findIndex((l) => l.kind === item.kind && l.key === key && Math.abs(l.at - item.at) < 5 * 60_000);
         if (i >= 0) { localRef.current.splice(i, 1); continue; }
       }
@@ -147,7 +147,7 @@ export default function LiveActivity() {
     );
     if (!item) return;
     if (!myIdRef.current) item.actors = [{ userId: null, label: 'You', isYou: true }];
-    localRef.current.push({ kind: item.kind, key: String(item.day ?? ''), at: item.at });
+    localRef.current.push({ kind: item.kind, key: item.songId ?? String(item.day ?? ''), at: item.at });
     addItems([item]);
     enqueueToasts([item]);
   }), [addItems, ctx, enqueueToasts]);
@@ -232,7 +232,7 @@ export default function LiveActivity() {
               <ul className="pim-live-list">
                 {grouped.slice(0, 14).map((item) => (
                   <li key={item.id}>
-                    <ActivityRow item={item} now={now} cover={item.day ? catalogRef.current[item.day]?.cover : undefined} onGo={go} />
+                    <ActivityRow item={item} now={now} cover={item.cover ?? (item.day ? catalogRef.current[item.day]?.cover : undefined)} onGo={go} />
                   </li>
                 ))}
               </ul>
@@ -257,7 +257,7 @@ export default function LiveActivity() {
             <ActivityRow
               item={toast}
               now={now}
-              cover={toast.day ? catalogRef.current[toast.day]?.cover : undefined}
+              cover={toast.cover ?? (toast.day ? catalogRef.current[toast.day]?.cover : undefined)}
               onGo={go}
             />
             <button type="button" className="pim-live-toast-x" aria-label="Dismiss" onClick={() => setToast(null)}>×</button>

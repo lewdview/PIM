@@ -6,6 +6,7 @@
  */
 
 import { PACK_CONFIGS, RARITY_CONFIG, type Rarity } from '../utils/rarity';
+import { parseSongId, songIdDay } from '../lib/songId';
 
 export const ACTIVITY_EVENT_TYPES = [
   'game_end',
@@ -46,6 +47,8 @@ export interface ActivityItem {
   meta?: string; // "98% accuracy"
   badge?: { text: string; color: string };
   day?: number; // song / card day, for cover art + links
+  songId?: string; // game_end: tells songs apart, 365 or Audius
+  cover?: string; // art for songs outside the 365 catalog
   href?: string;
   accent: string;
   /** Items with the same groupKey close together in time are merged. */
@@ -126,8 +129,8 @@ function dayFrom(...vals: unknown[]): number | undefined {
   for (const v of vals) {
     if (typeof v === 'number' && v > 0) return v;
     if (typeof v === 'string') {
-      const m = v.match(/(\d{1,3})\s*$/);
-      if (m) return parseInt(m[1], 10);
+      const day = /^\d{1,3}$/.test(v.trim()) ? Number(v) : songIdDay(v);
+      if (day) return day;
     }
   }
   return undefined;
@@ -154,21 +157,34 @@ export function toActivityItem(e: RawActivityEvent, ctx: ActivityContext): Activ
 
   switch (kind) {
     case 'game_end': {
-      const day = dayFrom(p.songId);
+      const songId = typeof p.songId === 'string' ? p.songId : '';
+      const song = parseSongId(songId);
+      const day = song.kind === 'day' ? song.day : undefined;
+      const audius = song.kind === 'contest' || song.kind === 'beyond';
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+      // Audius titles come from the server (get_recent_activity), or from the
+      // player's own run when shown from the local queue.
+      const name = audius ? text(p.title) ?? text(p.songTitle)?.replace(/ \(Deluxe\)$/, '') ?? 'an Audius track' : songName(day);
+      const origin = song.kind === 'contest'
+        ? [text(p.artist), 'Audius Weekly'].filter(Boolean).join(' · ')
+        : song.kind === 'beyond' ? 'Beyond 365' : undefined;
       const cleared = p.completed !== false;
       const acc = typeof p.accuracy === 'number' ? `${Math.round(p.accuracy)}% accuracy` : undefined;
       const medal = typeof p.medal === 'string' ? p.medal.toUpperCase() : '';
       return {
         ...base,
         verb: cleared ? 'cleared' : 'took on',
-        subject: songName(day),
-        meta: cleared ? acc : 'not cleared yet',
+        subject: song.deluxe ? `${name} (Deluxe)` : name,
+        meta: [origin, cleared ? acc : 'not cleared yet'].filter(Boolean).join(' · ') || undefined,
         badge: cleared && MEDAL_COLORS[medal] ? { text: medal, color: MEDAL_COLORS[medal] } : undefined,
         day,
-        href: day ? `/play/card-${day}` : '/campaign',
+        songId,
+        cover: audius ? text(p.cover) : undefined,
+        // Deluxe runs link to the standard chart, which is never Deluxe-locked
+        href: day ? `/play/card-${day}` : audius ? `/play/${song.baseId}` : '/campaign',
         accent: ACCENT.play,
         // Repeat plays of one song by one player collapse into "2 plays"
-        groupKey: `game_end:${day}:${cleared}:${e.user_id ?? e.id}`,
+        groupKey: `game_end:${songId || 'unknown'}:${cleared}:${e.user_id ?? e.id}`,
       };
     }
     case 'daily_claim': {

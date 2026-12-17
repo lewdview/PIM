@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { songIdDay } from '../lib/songId';
 
 /**
  * Ecosystem-wide activity logging (play_events), shared with every th3scr1b3.art site.
@@ -39,19 +40,13 @@ function trackingDeclined(): boolean {
   return readCookie('th3_consent') === 'declined';
 }
 
-function dayFromSongId(songId: string): number | null {
-  const m = String(songId).match(/(\d{1,3})$/);
-  const day = m ? Number(m[1]) : NaN;
-  return day >= 1 && day <= 366 ? day : null;
-}
-
 function recordPlay(songId: string, event: 'start' | 'complete' | 'skip', listenedSeconds?: number) {
   const site = typeof location === 'undefined' ? '' : location.hostname.toLowerCase();
   if (!songId || !LIVE_HOST.test(site) || trackingDeclined()) return;
   void supabase
     .rpc('record_play_event', {
       p_release_id: songId,
-      p_day: dayFromSongId(songId),
+      p_day: songIdDay(songId),
       p_source: 'pim_game',
       p_platform: 'pim',
       p_session_id: sessionId(),
