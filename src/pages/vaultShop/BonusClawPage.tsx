@@ -14,6 +14,8 @@ import {
 } from '../../services/vaultService';
 import ClawEvent, { CartoonClaw, type ClawWinResult } from './ClawEvent';
 import { PackToken, MysteryPack, MYSTERY_ACCENTS } from './PackToken';
+import InvitePanel from './InvitePanel';
+import { CLAW_CREDITS_EVENT } from '../../services/inviteService';
 import { logAnalyticsEvent } from '../../services/telemetryService';
 import { clawPrizePacks, clawPrizeWeight, rollClawPrize, type PitPack } from './clawPits';
 import '../../styles/vaultShop.css';
@@ -44,7 +46,10 @@ export default function BonusClawPage() {
 
   useEffect(() => {
     if (!user) { setCredits(0); return; }
-    getClawCredits().then(setCredits);
+    const refresh = () => { getClawCredits().then(setCredits); };
+    refresh();
+    window.addEventListener(CLAW_CREDITS_EVENT, refresh);
+    return () => window.removeEventListener(CLAW_CREDITS_EVENT, refresh);
   }, [user]);
 
   // Arrived from the /claw landing page: pre-fill a handed-off bonus code and log the step.
@@ -239,6 +244,8 @@ export default function BonusClawPage() {
             <button type="submit" className="claw-btn claw-btn-ghost" disabled={redeeming || !code.trim()}>Redeem</button>
           </form>
         </section>
+
+        <InvitePanel onMessage={setToast} />
       </main>
 
       <AnimatePresence>

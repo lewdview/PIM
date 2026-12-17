@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { initEcosystemBar } from './lib/ecosystemBar'
+import { captureInvite } from './services/inviteService'
 
 initEcosystemBar()
+captureInvite()
 
 if (typeof window !== 'undefined') {
   // Global auto-recovery for stale dynamic module imports and MIME type mismatches

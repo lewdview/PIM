@@ -27,6 +27,8 @@ import { SystemAlertBanner } from './components/SystemAlertBanner';
 import { useNotificationStore } from './store/useNotificationStore';
 import { getCurrentDay, getFeaturedDay } from './utils/dayCalc';
 import { farcasterService } from './services/farcasterService';
+import { claimPendingInvite } from './services/inviteService';
+import { transmission } from './store/useTransmissionStore';
 import ArcadeSplashScreen from './components/ArcadeSplashScreen';
 import { isLaunchPath } from './utils/launchRoutes';
 
@@ -254,6 +256,14 @@ export default function App() {
     farcasterService.init();
     initializeAuth();
   }, [initializeAuth]);
+
+  // Joined through a friend's link: collect the free claw pull once an email is confirmed.
+  useEffect(() => {
+    if (!user || user.is_anonymous || !user.email) return;
+    claimPendingInvite().then((pulls) => {
+      if (pulls > 0) transmission.info('INVITE ACCEPTED', `${pulls} free claw pull${pulls === 1 ? '' : 's'} added. Use it at the bonus claw.`, { duration: 7000 });
+    });
+  }, [user]);
 
   useEffect(() => {
     const unsubscribe = subscribeNotifications(user?.id);
