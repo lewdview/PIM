@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { Flame, Gift, Headphones, Package, Play, Zap } from 'lucide-react';
 import { useVaultStore } from '../store/useVaultStore';
-import { getCurrentDay, formatDate, getTimeUntilNextDay } from '../utils/dayCalc';
+import { getCurrentDay, getFeaturedDay, formatDate, getTimeUntilNextDay } from '../utils/dayCalc';
 import staticSongCatalog from '../data/song_catalog.json';
 import { NAV_SECTIONS } from '../components/nav/navConfig';
 import { useDailyRewards, sparksForStreakDay } from '../hooks/useDailyRewards';
@@ -64,25 +64,26 @@ function Pips({ n }: { n: number }) {
 
 export default function StageHome() {
   const currentDay = getCurrentDay();
+  const featuredDay = getFeaturedDay();
   const collection = useVaultStore((s) => s.collection);
   const medals = useVaultStore((s) => s.medals);
   const highScores = useVaultStore((s) => s.highScores);
 
-  const today = catalog.find((s) => s.day === currentDay) ?? catalog[catalog.length - 1];
-  const todayId = today ? songId(today) : `day-${currentDay}`;
+  const today = catalog.find((s) => s.day === featuredDay) ?? catalog[catalog.length - 1];
+  const todayId = today ? songId(today) : `day-${featuredDay}`;
   const t = getTimeUntilNextDay();
   const nextIn = `${t.hours}h ${String(t.minutes).padStart(2, '0')}m`;
-  const daily = useDailyRewards(today?.day ?? currentDay);
+  const daily = useDailyRewards(today?.day ?? featuredDay);
 
   const uniqueDays = useMemo(() => new Set(collection.map((c) => c.card?.day).filter(Boolean)).size, [collection]);
 
   // Songs you've cleared come first (newest day first); fill with the latest releases.
   const keepPlaying = useMemo(() => {
-    const released = catalog.filter((s) => s.day <= currentDay && s.day !== currentDay);
+    const released = catalog.filter((s) => s.day <= currentDay && s.day !== featuredDay);
     const played = released.filter((s) => (highScores[songId(s)] ?? 0) > 0 || medals[songId(s)]);
     const rest = released.filter((s) => !played.includes(s));
     return [...played.sort((a, b) => b.day - a.day), ...rest.sort((a, b) => b.day - a.day)].slice(0, 10);
-  }, [currentDay, highScores, medals]);
+  }, [currentDay, featuredDay, highScores, medals]);
 
   const modes = NAV_SECTIONS[0].items.filter((i) => ['arcade', 'campaign', 'timeline', 'awards'].includes(i.id));
 

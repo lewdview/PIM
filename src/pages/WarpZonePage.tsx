@@ -18,7 +18,7 @@ import {
   Sparkles, Compass, Terminal, Activity, BookOpen, Layers,
   Play, Pause, Disc, ArrowUpRight, Shuffle, Volume2, Shield, Eye, Flame, Gamepad2, LockKeyhole
 } from 'lucide-react';
-import { getCurrentDay } from '../utils/dayCalc';
+import { getFeaturedDay } from '../utils/dayCalc';
 import { loadCatalog, type GameSong } from '../game/api';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
 import { useVaultStore, ownsCardForDay } from '../store/useVaultStore';
@@ -55,7 +55,7 @@ function BeatRunnerPortal() {
 
 export default function WarpZonePage() {
   const [, setLocation] = useLocation();
-  const today = getCurrentDay();
+  const today = getFeaturedDay();
   const [activeModule, setActiveModule] = useState<WarpModule>('hub');
   const [catalog, setCatalog] = useState<GameSong[]>([]);
   const [loading, setLoading] = useState(true);

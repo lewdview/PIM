@@ -13,7 +13,7 @@ export interface ModifierContext {
   currentHour: number;
   currentMinute: number;
   currentDayOfWeek: number;  // 0=Sunday, 6=Saturday
-  currentVaultDay: number;   // 1-365
+  currentVaultDay: number;   // day index, keeps counting past 365
 }
 
 export function isModifierActive(mod: any, ctx: ModifierContext): boolean {
@@ -256,12 +256,35 @@ export function getPityFloor(pullsSinceRarePlus: number): Rarity | null {
 // DAY CALCULATION
 // ═══════════════════════════════════════════════════════════════
 
-const EPOCH = new Date('2026-01-01T00:00:00');
-export function getCurrentDay(): number {
-  const now = new Date();
-  const diff = now.getTime() - EPOCH.getTime();
-  const day = Math.floor(diff / (1000 * 60 * 60 * 24)) + 1;
-  return Math.max(1, Math.min(365, day));
+const EPOCH = new Date('2026-01-01T00:00:00Z');
+/** Last day of the Gen 0 song calendar. */
+export const LAST_DAY = 365;
+
+/** Days since launch, and it never stops: Jan 1 2027 is 366. Use it for anything that resets daily. */
+export function getDayIndex(now = new Date()): number {
+  return Math.max(1, Math.floor((now.getTime() - EPOCH.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+}
+
+/** Newest Gen 0 day that is out. Stays at 365 once the year is done. Use it for what's released. */
+export function getCurrentDay(now = new Date()): number {
+  return Math.min(LAST_DAY, getDayIndex(now));
+}
+
+/** Which day's card a day index hands out: after 365 the calendar starts over at day 1. */
+export function calendarDay(index: number): number {
+  return ((index - 1) % LAST_DAY) + 1;
+}
+
+/**
+ * Turn the day a player asks for into the day index being claimed. Players can be a day either
+ * side of the server's UTC date. A browser still running the old site keeps sending 365 after
+ * the year ends, which means "today".
+ */
+export function dailyClaimIndex(requested: unknown, index: number): number {
+  const asked = Number(requested);
+  if (Number.isInteger(asked) && asked >= 1 && Math.abs(asked - index) <= 1) return asked;
+  if (index > LAST_DAY && asked === LAST_DAY) return index;
+  throw new Error(`Day ${requested} is too far from server day ${index}`);
 }
 
 // Deterministic seeded RNG to match frontend trait derivation
@@ -277,9 +300,6 @@ export function getCardMood(dayNum: number): 'light' | 'dark' {
   const rng = seededRandom(dayNum * 7919 + 31337);
   return rng() > 0.5 ? 'light' : 'dark';
 }
-
-/** Last day of the current song calendar. */
-export const LAST_DAY = 365;
 
 /** Prophecy sells an unreleased song, so it can only be sold while one is left. */
 export function prophecyAvailable(today: number): boolean {
@@ -413,7 +433,7 @@ export function drawCardDays(category: string, count: number, today: number, uno
   }
   
   if (category === 'prophecy') {
-    const futureDays = 365 - today;
+    const futureDays = LAST_DAY - today;
     for (let i = 0; i < count; i++) {
       if (futureDays <= 0) chosen.push(today);
       else chosen.push(today + 1 + Math.floor(Math.random() * futureDays));

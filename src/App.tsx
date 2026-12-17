@@ -25,7 +25,7 @@ import OptionsModal from './components/OptionsModal';
 import { NotificationModal } from './components/NotificationModal';
 import { SystemAlertBanner } from './components/SystemAlertBanner';
 import { useNotificationStore } from './store/useNotificationStore';
-import { getCurrentDay } from './utils/dayCalc';
+import { getCurrentDay, getFeaturedDay } from './utils/dayCalc';
 import { farcasterService } from './services/farcasterService';
 import ArcadeSplashScreen from './components/ArcadeSplashScreen';
 import { isLaunchPath } from './utils/launchRoutes';
@@ -136,7 +136,7 @@ function OptionsRouteHandler() {
 function DailyDropRoute() {
   const [, setLocation] = useLocation();
   useEffect(() => {
-    const today = getCurrentDay();
+    const today = getFeaturedDay();
     setLocation(`/play/day-${today}`);
   }, [setLocation]);
 

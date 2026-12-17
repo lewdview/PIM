@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { audioManager } from "../game/audio";
-import { getCurrentDay } from "../utils/dayCalc";
+import { getCurrentDay, getFeaturedDay } from "../utils/dayCalc";
 import { getCardByDay, claimDailyCard } from "../services/vaultService";
 import { loadCatalog, type GameSong } from "../game/api";
 import Card from "../components/Card";
@@ -95,7 +95,7 @@ export default function Tutorial() {
   useEffect(() => {
     async function load() {
       try {
-        const today = getCurrentDay();
+        const today = getFeaturedDay();
         const card = await getCardByDay(today);
         setDailyCard(card);
 
@@ -807,7 +807,7 @@ export default function Tutorial() {
                 <div className="flex-1 min-w-0 pl-1">
                   <div className="flex items-center gap-1.5 font-mono text-[8px] text-[#39FF14] font-black tracking-widest uppercase">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#39FF14] animate-ping" />
-                    <span>DAY {getCurrentDay()} SOTD</span>
+                    <span>DAY {getFeaturedDay()} SOTD</span>
                     <span className="text-zinc-600">·</span>
                     <span className="text-zinc-400 font-normal">{dailySong?.bpm || 120} BPM</span>
                   </div>

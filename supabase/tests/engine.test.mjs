@@ -12,7 +12,7 @@ source = source
   .replace(/^import \{ serve \} from "https:[^\n]+;/m, 'const serve = () => {};')
   .replace(/^import \{ createClient \} from "https:[^\n]+;/m, 'const createClient = () => { throw new Error("Unexpected network client"); };')
   .replace(/^import Stripe from "https:[^\n]+;/m, 'class Stripe {}');
-source += '\nexport { generateCards, mintReceipt, settleStripe, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll };';
+source += '\nexport { generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll };';
 const { code } = await transformWithEsbuild(source, 'engine.ts', { format: 'esm', target: 'node22' });
 const temp = new URL(`.engine-test-${crypto.randomUUID()}.mjs`, root);
 globalThis.Deno = { env: { get: () => undefined } };
@@ -141,4 +141,38 @@ test('a burned card is traced to its own day', () => {
   assert.equal(engine.cardDay('card-12'), 12);
   assert.equal(engine.cardDay('bombshell-12'), 12);
   assert.ok(Number.isNaN(engine.cardDay('audius-week-12')));
+});
+
+// ── The day count keeps going after day 365 ──
+const at = (iso) => new Date(iso);
+
+test('daily limits keep counting past day 365 while released songs stay at 365', () => {
+  assert.equal(engine.getDayIndex(at('2026-12-31T23:59:59Z')), 365);
+  assert.equal(engine.getDayIndex(at('2027-01-01T00:00:00Z')), 366);
+  assert.equal(engine.getCurrentDay(at('2027-01-01T00:00:00Z')), 365);
+  assert.equal(engine.getCurrentDay(at('2026-12-16T12:00:00Z')), 350);
+  assert.equal(engine.calendarDay(365), 365);
+  assert.equal(engine.calendarDay(366), 1);
+  assert.equal(engine.calendarDay(731), 1);
+});
+
+test('a player who claims every day gets a new card every day through the new year', () => {
+  let last = 363;
+  const cards = [];
+  for (let index = 364; index <= 400; index++) {
+    const claim = engine.dailyClaimIndex(index, index);
+    assert.ok(claim > last, `day index ${index} must not look already claimed`);
+    last = claim;
+    cards.push(engine.calendarDay(claim));
+  }
+  assert.deepEqual(cards.slice(0, 5), [364, 365, 1, 2, 3]);
+});
+
+test('claims accept a day either side of UTC and browsers still on the old site, nothing else', () => {
+  assert.equal(engine.dailyClaimIndex(365, 366), 365, 'evening of Dec 31 in Tucson can still claim day 365');
+  assert.equal(engine.dailyClaimIndex(367, 366), 367);
+  assert.equal(engine.dailyClaimIndex(365, 380), 380, 'the old site is stuck sending 365');
+  for (const [asked, index] of [[300, 350], [352, 350], [1, 370], ['x', 350], [349.5, 350], [0, 1]]) {
+    assert.throws(() => engine.dailyClaimIndex(asked, index), /too far/);
+  }
 });

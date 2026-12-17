@@ -18,7 +18,7 @@ import {
   ArrowRight, Flame, Layers, Shield, Shuffle, Zap, Gamepad2, Info, ChevronRight, Bell
 } from 'lucide-react';
 import { farcasterService } from '../services/farcasterService';
-import { getCurrentDay, getTimeUntilNextDay, formatDate, getDateFromDay } from '../utils/dayCalc';
+import { getCurrentDay, getFeaturedDay, getTimeUntilNextDay, formatDate, getDateFromDay } from '../utils/dayCalc';
 import { loadCatalog, type GameSong } from '../game/api';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
 import { useVaultStore, ownsCardForDay } from '../store/useVaultStore';
@@ -30,7 +30,7 @@ import { RARITY_CONFIG } from '../utils/rarity';
 
 export default function UniverseHome() {
   const [, setLocation] = useLocation();
-  const today = getCurrentDay();
+  const today = getFeaturedDay();
   const [todaySong, setTodaySong] = useState<GameSong | null>(null);
   const [todayCard, setTodayCard] = useState<VaultCard | null>(null);
   const [recentSongs, setRecentSongs] = useState<GameSong[]>([]);
@@ -70,7 +70,7 @@ export default function UniverseHome() {
         setTodaySong(matched);
 
         // Recent released days (last 6)
-        const unlocked = catalog.filter(s => s.day <= today).sort((a, b) => b.day - a.day);
+        const unlocked = catalog.filter(s => s.day <= getCurrentDay()).sort((a, b) => b.day - a.day);
         setRecentSongs(unlocked.slice(0, 6));
 
         // Load card metadata
@@ -131,7 +131,7 @@ export default function UniverseHome() {
   // Discovery Action: Give Me A Sign (Random Day)
   const handleGiveMeASign = useCallback(() => {
     audioManager.playSfx('open_chest', 0.6);
-    const randomDay = Math.floor(Math.random() * today) + 1;
+    const randomDay = Math.floor(Math.random() * getCurrentDay()) + 1;
     setLocation(`/day/${randomDay}`);
   }, [today, setLocation]);
 

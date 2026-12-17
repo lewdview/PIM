@@ -6,7 +6,7 @@ import { audioManager } from "@/game/audio";
 import { logAnalyticsEvent } from "@/services/telemetryService";
 import { useVaultStore } from "@/store/useVaultStore";
 import { useGlobalPlayer } from "@/store/useGlobalPlayer";
-import { getCurrentDay } from "@/utils/dayCalc";
+import { getFeaturedDay } from "@/utils/dayCalc";
 import { getCardByDay } from "@/services/vaultService";
 import { getSmartCoverCandidates } from "@/utils/rarityArtwork";
 import MainBrandLogo from "@/components/MainBrandLogo";
@@ -24,7 +24,7 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
-    const today = getCurrentDay();
+    const today = getFeaturedDay();
     const sessionCover = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('active_game_cover') : null;
     
     if (sessionCover) {

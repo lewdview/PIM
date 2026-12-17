@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import {
-  getCurrentDay, getRarityRoll, cardDay, echoFitsPack, isReleased, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
+  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
   degradeRarity, upgradeRarity, getEchoSpawnChance, getEffectiveBurnYield,
   getPityFloor, TOKEN_PACK_COST, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
   RC1_DAILY_STANDARD_LIMIT, RC1_DAILY_PREMIUM_LIMIT, DEFAULT_DAILY_TOKEN_LIMIT,
@@ -695,7 +695,7 @@ async function mintReceipt(svc: any, spec: any, today: number): Promise<any> {
     const ctx: ModifierContext = {
       streak: profile.streak_count || 0, collectionSize: collSize || 0, totalPulls: profile.total_pulls || 0,
       pullsSinceRarePlus: profile.pulls_since_rare_plus || 0, isFirstPack: !profile.total_pulls,
-      currentHour: now.getUTCHours(), currentMinute: now.getUTCMinutes(), currentDayOfWeek: now.getUTCDay(), currentVaultDay: today,
+      currentHour: now.getUTCHours(), currentMinute: now.getUTCMinutes(), currentDayOfWeek: now.getUTCDay(), currentVaultDay: getDayIndex(),
     };
     await generateCards(svc, spec.owner, category, count, today, ctx, op);
     return op.result;
@@ -887,7 +887,8 @@ serve(async (req) => {
       }
     }
 
-    const today = getCurrentDay();
+    const today = getCurrentDay();      // newest song day that is out
+    const dayIndex = getDayIndex();     // for daily limits: never stops counting
     let adminConfig: any = null;
     try {
       const { data: cfgRow } = await svc.from('admin_config').select('config').eq('id', 1).maybeSingle();
@@ -925,7 +926,7 @@ serve(async (req) => {
 
         // Get profile for anti-grind tracking
         const { data: prof } = await svc.from('profiles').select('*').eq('id', user.id).single();
-        let dailyBurns = (prof?.last_burn_day === today) ? (prof?.daily_burns || 0) : 0;
+        let dailyBurns = (prof?.last_burn_day === dayIndex) ? (prof?.daily_burns || 0) : 0;
 
         // Calculate effective yield with echo bonus + anti-grind
         const tokensEarned = getEffectiveBurnYield(
@@ -978,7 +979,7 @@ serve(async (req) => {
         const newTotalBurns = (prof?.total_burns || 0) + 1;
         await svc.from('profiles').update({
           daily_burns: dailyBurns,
-          last_burn_day: today,
+          last_burn_day: dayIndex,
           total_burns: newTotalBurns,
           tokens_earned_total: (prof?.tokens_earned_total || 0) + tokensEarned,
         }).eq('id', user.id);
@@ -1000,11 +1001,10 @@ serve(async (req) => {
       // DAILY DROP
       // ═══════════════════════════════════════════════════════════
       case 'claimDailyDrop': {
-        const { day } = payload;
-        if (Math.abs(day - today) > 1) throw new Error(`Day ${day} is too far from server day ${today}`);
-        const claimDay = day;
+        const claimIndex = dailyClaimIndex(payload?.day, dayIndex);
+        const claimDay = calendarDay(claimIndex);
         const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single();
-        if (profile?.last_claim_day >= claimDay) throw new Error('Already claimed today');
+        if (profile?.last_claim_day >= claimIndex) throw new Error('Already claimed today');
 
         let rarityRoll = rollDailyClaimRarity(adminConfig);
         let max_supply = getSupplyCap(rarityRoll, claimDay, today);
@@ -1052,8 +1052,8 @@ serve(async (req) => {
         if (insErr) throw new Error(`Failed to insert daily record: ${insErr.message}`);
 
         let newStreak = (profile?.streak_count || 0) + 1;
-        if ((profile?.last_claim_day || 0) < claimDay - 1) newStreak = 1;
-        await svc.from('profiles').update({ last_claim_day: claimDay, streak_count: newStreak }).eq('id', user.id);
+        if ((profile?.last_claim_day || 0) < claimIndex - 1) newStreak = 1;
+        await svc.from('profiles').update({ last_claim_day: claimIndex, streak_count: newStreak }).eq('id', user.id);
 
         await logTelemetry(svc, 'daily_claim', user.id, { day: claimDay, rarity: rarityRoll });
 
@@ -1066,8 +1066,7 @@ serve(async (req) => {
       // ═══════════════════════════════════════════════════════════
       case 'claimGuestDailyDrop': {
         const { day, guestAddress } = payload;
-        const claimDay = Number(day) || today;
-        if (Math.abs(claimDay - today) > 1) throw new Error(`Day ${claimDay} is too far from server day ${today}`);
+        const claimDay = calendarDay(dailyClaimIndex(day || dayIndex, dayIndex));
         if (guestAddress !== undefined && !/^0x[0-9a-fA-F]{40}$/.test(String(guestAddress))) {
           throw new Error('Invalid guest address');
         }
@@ -1246,14 +1245,14 @@ serve(async (req) => {
         // Free pack: enforce one per day (only for shop claims, not gameplay rewards)
         if (packType === 'free' && !isGameplayReward) {
           const lastFreeDay = profile?.last_free_pack_day || 0;
-          if (lastFreeDay >= today) {
+          if (lastFreeDay >= dayIndex) {
             throw new Error('Free pack already claimed today. Come back tomorrow!');
           }
         }
 
         // Reset daily counters if new day
-        let dailyStandard = (profile?.last_purchase_day === today) ? (profile?.daily_standard_purchased || 0) : 0;
-        let dailyPremium  = (profile?.last_purchase_day === today) ? (profile?.daily_premium_purchased || 0) : 0;
+        let dailyStandard = (profile?.last_purchase_day === dayIndex) ? (profile?.daily_standard_purchased || 0) : 0;
+        let dailyPremium  = (profile?.last_purchase_day === dayIndex) ? (profile?.daily_premium_purchased || 0) : 0;
 
         const stdLimit = adminConfig?.dailyStandardLimit || RC1_DAILY_STANDARD_LIMIT;
         const preLimit = adminConfig?.dailyPremiumLimit  || RC1_DAILY_PREMIUM_LIMIT;
@@ -1289,7 +1288,7 @@ serve(async (req) => {
           pullsSinceRarePlus: profile?.pulls_since_rare_plus || 0,
           isFirstPack: (profile?.total_pulls || 0) === 0,
           currentHour: now.getUTCHours(), currentMinute: now.getUTCMinutes(),
-          currentDayOfWeek: now.getUTCDay(), currentVaultDay: today,
+          currentDayOfWeek: now.getUTCDay(), currentVaultDay: getDayIndex(),
         };
 
         let generatedCards: any[];
@@ -1327,7 +1326,7 @@ serve(async (req) => {
           // value read before the charge here would undo their increment.
           daily_standard_purchased: dailyStandard,
           daily_premium_purchased: dailyPremium,
-          last_purchase_day: today,
+          last_purchase_day: dayIndex,
         };
         if (isGameplayReward) {
           profileUpdate.daily_standard_claims = profile?.daily_standard_claims || 0;
@@ -1335,7 +1334,7 @@ serve(async (req) => {
         }
         // Track free pack claim day (only for shop claims, not gameplay rewards)
         if (packType === 'free' && !isGameplayReward) {
-          profileUpdate.last_free_pack_day = today;
+          profileUpdate.last_free_pack_day = dayIndex;
         }
         await svc.from('profiles').update(profileUpdate).eq('id', user.id);
 
@@ -1387,7 +1386,7 @@ serve(async (req) => {
           totalPulls: profile?.total_pulls || 0,
           pullsSinceRarePlus: profile?.pulls_since_rare_plus || 0,
           isFirstPack: false, currentHour: now.getUTCHours(), currentMinute: now.getUTCMinutes(),
-          currentDayOfWeek: now.getUTCDay(), currentVaultDay: today,
+          currentDayOfWeek: now.getUTCDay(), currentVaultDay: getDayIndex(),
         };
 
         let { rarity, proof } = getRarityRoll('targeted_pull', ctx, adminConfig);
@@ -2161,7 +2160,7 @@ serve(async (req) => {
             currentHour: now.getUTCHours(),
             currentMinute: now.getUTCMinutes(),
             currentDayOfWeek: now.getUTCDay(),
-            currentVaultDay: today,
+            currentVaultDay: getDayIndex(),
           };
 
           const generatedCards = await generateCards(svc, user.id, packType, count, today, ctx);
@@ -2284,7 +2283,7 @@ serve(async (req) => {
           id: user.id,
           tokens: newTokens,
           tokens_earned_total: currentTotal + grantTokens,
-          last_purchase_day: today,
+          last_purchase_day: dayIndex,
         }).eq('id', user.id);
 
         // Mark the claimed order fulfilled (stripe_orders doubles as the payment dedup ledger)

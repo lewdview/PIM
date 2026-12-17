@@ -16,7 +16,7 @@ import {
   defaultOutfit, getDayBrief, scoreOutfit, type GarmentSlot, type Outfit, type Slot,
 } from '../game/dressUp';
 import { OUTFIT_STYLES, generateArtPromptForDay, getSongMetaForDay } from '../utils/artTypes';
-import { getCurrentDay, formatDate } from '../utils/dayCalc';
+import { getFeaturedDay, formatDate } from '../utils/dayCalc';
 import { getBombshellDayCovers, getBombshellCoverUrl } from '../utils/bombshellCards';
 import cardCatalog from '../data/card_catalog.json';
 
@@ -88,7 +88,7 @@ function ReferenceArt({ day }: { day: number }) {
 export default function DressUpPage() {
   const [, params] = useRoute<{ day: string }>('/dress-up/:day');
   const [, setLocation] = useLocation();
-  const today = getCurrentDay();
+  const today = getFeaturedDay();
   const day = clampDay(params?.day ? parseInt(params.day.replace('day-', ''), 10) : today);
 
   const brief = useMemo(() => getDayBrief(day), [day]);

@@ -17,7 +17,7 @@ import {
 } from '../services/vaultService';
 import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { audioManager } from '../game/audio';
-import { getCurrentDay } from '../utils/dayCalc';
+import { getCurrentDay, getFeaturedDay } from '../utils/dayCalc';
 import { type PackCategory, type PackSize, RARITY_CONFIG, PACK_CONFIGS, isPackOnSale, type Rarity, RARITIES } from '../utils/rarity';
 import { useLocation } from 'wouter';
 import PaymentSelectModal from '../components/PaymentSelectModal';
@@ -201,7 +201,8 @@ export default function HomePage() {
   const [isClaimingAnimation, setIsClaimingAnimation] = useState(false);
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [checkoutInfo, setCheckoutInfo] = useState<{ category: PackCategory; size: PackSize; label: string; price: string; priceValue: number; accent: string } | null>(null);
-  const today = getCurrentDay();
+  const today = getCurrentDay();        // newest day that's out
+  const featured = getFeaturedDay();    // today's free card
   const completedMonths = getCompletedMonths();
 
   // Token sinks states
@@ -312,9 +313,9 @@ export default function HomePage() {
   // Load daily card + sync token balance
   useEffect(() => {
     async function load() {
-      const card = await getCardByDay(today);
+      const card = await getCardByDay(featured);
       setDailyCard(card);
-      const claimedStr = await hasClaimedToday(today);
+      const claimedStr = await hasClaimedToday(featured);
       setHasClaimed(claimedStr);
       await loadVaultData();
 
@@ -331,7 +332,7 @@ export default function HomePage() {
       }
     }
     load();
-  }, [today, setDailyCard, setHasClaimed, setCollection, loadVaultData]);
+  }, [featured, setDailyCard, setHasClaimed, setCollection, loadVaultData]);
 
   const handleClaim = useCallback(async () => {
     if (hasClaimed) return;
@@ -343,7 +344,7 @@ export default function HomePage() {
 
     useLoadingToast.getState().show('Claiming today\'s drop…');
     try {
-      const owned = await claimDailyCard(today);
+      const owned = await claimDailyCard(featured);
       useLoadingToast.getState().hide();
       if (owned) {
         setIsClaimingAnimation(true);
@@ -374,7 +375,7 @@ export default function HomePage() {
       console.error('Claim daily card threw error:', err);
       alert(`Couldn't claim today's drop: ${err?.message || err}`);
     }
-  }, [today, hasClaimed, setHasClaimed, addToCollection, startReveal, setLocation, user]);
+  }, [featured, hasClaimed, setHasClaimed, addToCollection, startReveal, setLocation, user]);
 
   const handlePurchasePack = useCallback(async (category: PackCategory, size: PackSize, sessionId?: string) => {
     if (category === 'targeted_pull') {
@@ -550,7 +551,7 @@ export default function HomePage() {
                     card={dailyCard}
                     hasClaimed={hasClaimed}
                     onClaim={handleClaim}
-                    day={today}
+                    day={featured}
                   />
                 </div>
               )}

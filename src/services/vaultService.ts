@@ -1,4 +1,4 @@
-import { getCurrentDay } from '../utils/dayCalc';
+import { getCurrentDay, getDailyClaimIndex, getDayIndex } from '../utils/dayCalc';
 import {
   type Rarity, type ProofType, type UltraReward, type PackCategory, type PackSize,
 } from '../utils/rarity';
@@ -441,7 +441,7 @@ export async function hasClaimedToday(day: number): Promise<boolean> {
   const { data } = await supabase.auth.getUser();
   if (!data?.user) return false;
   const { data: profile } = await supabase.from('profiles').select('last_claim_day').eq('id', data.user.id).single();
-  return (profile?.last_claim_day || 0) >= day;
+  return (profile?.last_claim_day || 0) >= (getDailyClaimIndex(day) ?? getDayIndex());
 }
 
 export async function hasClaimedFreePackToday(): Promise<boolean> {
@@ -449,15 +449,16 @@ export async function hasClaimedFreePackToday(): Promise<boolean> {
     const { data } = await supabase.auth.getUser();
     if (!data?.user) return false;
     const { data: profile } = await supabase.from('profiles').select('last_free_pack_day').eq('id', data.user.id).single();
-    const today = getCurrentDay();
-    return (profile?.last_free_pack_day || 0) >= today;
+    return (profile?.last_free_pack_day || 0) >= getDayIndex();
   } catch { return false; }
 }
 
 export async function claimDailyCard(day: number): Promise<OwnedCard | null> {
+  const claimIndex = getDailyClaimIndex(day);
+  if (claimIndex === null) return null; // only today's card can be claimed
   try {
     const { data: result, error } = await supabase.functions.invoke('vault-engine', {
-      body: { action: 'claimDailyDrop', payload: { day } }
+      body: { action: 'claimDailyDrop', payload: { day: claimIndex } }
     });
     if (error) {
       console.error('[vaultService] claimDailyDrop invoke error:', error);
@@ -522,7 +523,7 @@ export async function silentClaimGuestDailyCard(day: number): Promise<OwnedCard 
     let maxSupply = 100;
     try {
       const { data: result, error: rpcErr } = await supabase.functions.invoke('vault-engine', {
-        body: { action: 'claimGuestDailyDrop', payload: { day, guestAddress } }
+        body: { action: 'claimGuestDailyDrop', payload: { day: getDailyClaimIndex(day) ?? day, guestAddress } }
       });
       if (!rpcErr && result?.success && result.card) {
         rolledRarity = result.card.rarity || 'common';

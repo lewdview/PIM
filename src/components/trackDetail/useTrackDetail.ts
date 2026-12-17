@@ -17,7 +17,7 @@ import {
   getBombshellUnlockedCoversForDay,
   getCustomBombshellCover,
 } from '../../utils/bombshellCards';
-import { getCurrentDay } from '../../utils/dayCalc';
+import { getCurrentDay, getFeaturedDay } from '../../utils/dayCalc';
 import { RARITY_CONFIG, type Rarity } from '../../utils/rarity';
 
 export const songIdForDay = (day: number) => `day-${String(day).padStart(3, '0')}`;
@@ -109,12 +109,12 @@ export function useTrackDetail(day: number, songIdHint?: string) {
   }, [songId, highScores, medals, claimedRewards, progression, aliasIds]);
 
   const preferredCover = getCustomBombshellCover(day);
-  const today = getCurrentDay();
+  const today = getFeaturedDay();
 
   return {
     day,
     today,
-    isFuture: day > today,
+    isFuture: day > getCurrentDay(),
     loading,
     song,
     songId,

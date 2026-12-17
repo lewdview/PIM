@@ -18,7 +18,7 @@ import {
 import { useLiveClaimCount } from '../hooks/useLiveClaimCount';
 import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { audioManager } from '../game/audio';
-import { getCurrentDay, getTimeUntilNextDay, formatDate } from '../utils/dayCalc';
+import { getCurrentDay, getFeaturedDay, getTimeUntilNextDay, formatDate } from '../utils/dayCalc';
 import { type PackCategory, type PackSize, RARITY_CONFIG, PACK_CONFIGS, isPackOnSale, type Rarity, RARITIES } from '../utils/rarity';
 import { loadCatalog } from '../game/api';
 import { payWithCrypto } from '../services/coinbaseService';
@@ -118,7 +118,8 @@ export default function LandingPage() {
     setCollection, startReveal, addToCollection, removeFromCollection, collection, echoPrestigeScore
   } = useVaultStore();
   const user = useAuthStore(s => s.user);
-  const today = getCurrentDay();
+  const today = getCurrentDay();        // newest day that's out
+  const featured = getFeaturedDay();    // today's free card and song
 
   const [isClaimingAnimation, setIsClaimingAnimation] = useState(false);
   const [isPurchasing, setIsPurchasing] = useState(false);
@@ -378,7 +379,7 @@ export default function LandingPage() {
   }, [bonusCode, addToCollection, startReveal, setLocation, loadVaultData]);
 
   const [songId, setSongId] = useState<string | null>(null);
-  const { count: realClaimedCount, optimisticIncrement: incrementClaimedCount } = useLiveClaimCount(today);
+  const { count: realClaimedCount, optimisticIncrement: incrementClaimedCount } = useLiveClaimCount(featured);
   const [countdown, setCountdown] = useState(getTimeUntilNextDay());
 
   // 3D Card Tilt State
@@ -410,18 +411,18 @@ export default function LandingPage() {
   // Fetch daily card and match it with game level
   useEffect(() => {
     async function load() {
-      const card = await getCardByDay(today);
+      const card = await getCardByDay(featured);
       setDailyCard(card);
-      const claimedStr = await hasClaimedToday(today);
+      const claimedStr = await hasClaimedToday(featured);
       setHasClaimed(claimedStr);
       await loadVaultData();
 
       // Match song catalog
       try {
         const catalog = await loadCatalog();
-        const matched = catalog.find(s => s.day === today) || 
+        const matched = catalog.find(s => s.day === featured) || 
                         catalog.find(s => s.id === card?.id) || 
-                        catalog.find(s => s.day === (today % (catalog.length || 1))) ||
+                        catalog.find(s => s.day === (featured % (catalog.length || 1))) ||
                         catalog[catalog.length - 1];
         if (matched) {
           setSongId(matched.id);
@@ -431,7 +432,7 @@ export default function LandingPage() {
       }
     }
     load();
-  }, [today, setDailyCard, setHasClaimed, loadVaultData]);
+  }, [featured, setDailyCard, setHasClaimed, loadVaultData]);
 
   // Claim action: Claim daily drop -> cinematic reveal -> gameplay levels
   const handleClaim = useCallback(async () => {
@@ -441,10 +442,10 @@ export default function LandingPage() {
     try {
       let owned: OwnedCard | null = null;
       if (user) {
-        owned = await claimDailyCard(today);
+        owned = await claimDailyCard(featured);
       } else {
         // Guest mode claim: increments global_supply on server and assigns genuine edition
-        owned = await silentClaimGuestDailyCard(today);
+        owned = await silentClaimGuestDailyCard(featured);
       }
 
       useLoadingToast.getState().hide();
@@ -478,14 +479,14 @@ export default function LandingPage() {
       console.error('Claim daily card threw error:', err);
       alert(`Couldn't claim today's drop: ${err?.message || err}`);
     }
-  }, [today, hasClaimed, setHasClaimed, addToCollection, startReveal, setLocation, user, incrementClaimedCount]);
+  }, [featured, hasClaimed, setHasClaimed, addToCollection, startReveal, setLocation, user, incrementClaimedCount]);
 
   // Direct play launcher (claim-first: today's free card is claimed silently before entering play)
   const handlePlayNow = useCallback(async () => {
     if (songId) {
-      if (!ownsCardForDay(collection, today)) {
+      if (!ownsCardForDay(collection, featured)) {
         try {
-          await useVaultStore.getState().silentClaimDailyDrop(today);
+          await useVaultStore.getState().silentClaimDailyDrop(featured);
         } catch (err) {
           console.error("[LandingPage] Claim-first failed:", err);
         }
@@ -494,7 +495,7 @@ export default function LandingPage() {
     } else {
       setLocation('/arcade');
     }
-  }, [songId, setLocation, collection, today]);
+  }, [songId, setLocation, collection, featured]);
 
   // Purchase pack handler
   const handlePurchasePack = useCallback(async (category: PackCategory, size: PackSize, sessionId?: string) => {

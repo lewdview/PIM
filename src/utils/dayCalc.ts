@@ -21,6 +21,20 @@ export function getDayIndex(): number {
   return Math.floor((Date.now() - EPOCH.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 }
 
+/** The day whose song and card are featured. After day 365 the calendar starts over at day 1. */
+export function getFeaturedDay(index = getDayIndex()): number {
+  return ((Math.max(1, index) - 1) % 365) + 1;
+}
+
+/**
+ * The day index a card's day stands for when it is claimed as a daily card, or null if it
+ * isn't today's. Yesterday and tomorrow count, since the server runs on UTC.
+ */
+export function getDailyClaimIndex(day: number, index = getDayIndex()): number | null {
+  return [index, index - 1, index + 1].find((i) => i >= 1 && getFeaturedDay(i) === day) ?? null;
+}
+
+/** Newest day that is out. Stays at 365 once the year is done: for daily limits use getDayIndex. */
 export function getCurrentDay(): number {
   const now = new Date();
   const diff = now.getTime() - EPOCH.getTime();

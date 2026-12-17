@@ -24,7 +24,7 @@ import { DELUXE_UNLOCK_ACCURACY, contestBaseSongId, hasEarnedSongDeluxe, isDelux
 import { purchasePack, requestRunToken, type OwnedCard } from "@/services/vaultService";
 import { TransmissionIcon } from "../../components/icons/CustomVectorIcons";
 import VideoExportModal from "@/components/ui/VideoExportModal";
-import { getRelativeDay, getCurrentDay } from "../../utils/dayCalc";
+import { getRelativeDay, getFeaturedDay } from "../../utils/dayCalc";
 import { getSmartCoverCandidates, isBombshellCoverPath } from "@/utils/rarityArtwork";
 import { resolveGameCover } from "@/utils/gameCover";
 import { MEDAL_STOPS, MEDAL_COLOR_MAP, LANE_COUNT, HIT_RATIO, HW_TOP, HW_BOT, MATRIX_CHARS, MATRIX_COLUMNS, POWER_UPS, type PUType } from './constants';
@@ -12706,7 +12706,7 @@ export default function Game() {
                     >
                       Play standard chart
                     </button>
-                  ) : lockedSong.day === getCurrentDay() ? (
+                  ) : lockedSong.day === getFeaturedDay() ? (
                     <button
                       onClick={handleClaimAndPlay}
                       disabled={claimingCard}
