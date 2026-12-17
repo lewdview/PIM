@@ -6,6 +6,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { audioManager } from '../../game/audio';
 import { logAnalyticsEvent } from '../../services/telemetryService';
 import { CLAW_PULL_PRICE } from '../../services/vaultService';
+import { getPendingInvite } from '../../services/inviteService';
 import { CartoonClaw } from './ClawEvent';
 import { MysteryPack, MYSTERY_ACCENTS, PackToken } from './PackToken';
 import { clawPrizePacks, clawPrizeWeight } from './clawPits';
@@ -36,6 +37,10 @@ export default function ClawLandingPage() {
   const code = useMemo(() => new URLSearchParams(window.location.search).get('code')?.trim() || '', []);
   const source = useMemo(() => new URLSearchParams(window.location.search).get('src') || 'direct', []);
 
+  // Came through a friend's link: the free pull needs an email, so guests sign in first.
+  const [invited] = useState(() => !!getPendingInvite());
+  const needsSignIn = !user || (invited && !!user.is_anonymous);
+
   const packs = useMemo(() => clawPrizePacks('dark'), []);
   const odds = useMemo(() => {
     const total = packs.reduce((s, p) => s + clawPrizeWeight(p), 0);
@@ -61,24 +66,24 @@ export default function ClawLandingPage() {
   const start = useCallback((via: string) => {
     audioManager.playSfx('tap_nav', 0.3);
     logAnalyticsEvent('claw_funnel_cta', { via, source, signedIn: !!user });
-    if (user) { goToMachine(via); return; }
+    if (!needsSignIn) { goToMachine(via); return; }
     try { sessionStorage.setItem(PENDING_FUNNEL_KEY, via); } catch { /* storage blocked */ }
     useAuthStore.getState().setShowAuthModal(true);
-  }, [user, source, goToMachine]);
+  }, [user, needsSignIn, source, goToMachine]);
 
   // Signed in from the CTA's auth modal: carry on to the machine.
   useEffect(() => {
-    if (!user) return;
+    if (needsSignIn) return;
     let via: string | null = null;
     try { via = sessionStorage.getItem(PENDING_FUNNEL_KEY); } catch { /* storage blocked */ }
     if (!via) return;
     try { sessionStorage.removeItem(PENDING_FUNNEL_KEY); } catch { /* storage blocked */ }
     logAnalyticsEvent('claw_funnel_signed_in', { via, source });
     goToMachine(via);
-  }, [user, source, goToMachine]);
+  }, [needsSignIn, source, goToMachine]);
 
   const onChapterView = useCallback((id: string) => logAnalyticsEvent('claw_funnel_tour_view', { chapter: id, source }), [source]);
-  const ctaLabel = code ? 'Use my code' : `Pull for ${CENTS}`;
+  const ctaLabel = invited && needsSignIn ? 'Claim my free pull' : code ? 'Use my code' : `Pull for ${CENTS}`;
 
   return (
     <div className="cb">
@@ -110,6 +115,9 @@ export default function ClawLandingPage() {
               50-card Bombshell bundles. One pull, three drops. Win one and it opens straight
               into your collection.
             </p>
+            {invited && needsSignIn && (
+              <p className="cb-code" role="status"><Ticket size={16} /> A friend sent you a free pull. Sign in with your email to claim it.</p>
+            )}
             {code && (
               <p className="cb-code" role="status"><Ticket size={16} /> Code <b>{code}</b> is loaded. It’ll be filled in for you.</p>
             )}

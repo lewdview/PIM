@@ -831,3 +831,13 @@
 @media (prefers-reduced-motion: reduce) {
   .clawx-rays, .clawl-claw, .clawx-win-sheen { animation: none; }
 }
+
+/* ----- Invite a friend ----- */
+.claw-invite {
+  grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  padding: 16px; border-radius: 14px; background: #111018; border: 1px solid #27272a;
+}
+.claw-invite h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-family: 'Outfit', sans-serif; font-weight: 900; font-size: 18px; color: #fff; }
+.claw-invite .claw-code { width: 100%; max-width: 640px; flex: none; flex-wrap: wrap; margin: 0; }
+.claw-invite .claw-code .claw-invite-link { flex: 1 1 240px; text-transform: none; letter-spacing: 0; font-size: 13px; }
+.claw-invite .claw-muted b { color: #fff; }
