@@ -3231,6 +3231,8 @@ export default function Game() {
           continuesUsed,
           laneTelemetry,
           coverUrl: finalCover,
+          songTitle: songRef.current?.title,
+          artist: songRef.current?.artist,
           mode: campaignStage ? 'campaign' : 'on_demand',
           campaign: campaignStage
             ? { month: campaignStage.month, idx: campaignStage.idx, level: campaignStage.level, firstClear: campaignFirstClear }
