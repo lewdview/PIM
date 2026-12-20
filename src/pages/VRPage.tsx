@@ -211,6 +211,8 @@ function VRGame({ songId }: { songId: string }) {
           end: new VREngine(s.notes, s.difficultyLevel || 5).lastNoteEnd,
           seed: s.id,
           approach: approachTime(s.difficultyLevel || 5),
+          title: s.title,
+          notes: s.notes,
         });
         const input = new VRInput(renderer, stage, renderer.domElement);
         st.renderer = renderer;
