@@ -37,6 +37,8 @@ export interface VRNoteState {
   targetArmed: boolean;
   /** Song time the player was last in a lane that keeps this hold alive. */
   lastHeldAt: number;
+  /** Slice mode: a hand has the note and is pulling it; judged when the pull lands. */
+  pulling: boolean;
 }
 
 export interface JudgeEvent {
@@ -124,7 +126,15 @@ export class VREngine {
   private windowStart = 0;
   private followThroughUntil = -Infinity;
 
-  constructor(notes: Note[], difficulty: number, timingProfile?: string) {
+  /** Seconds past due before a note counts as missed, and how long a hold survives with no hand on it. */
+  private readonly lateLimit: number;
+  private readonly holdGrace: number;
+
+  constructor(notes: Note[], difficulty: number, timingProfile?: string, rules: 'strike' | 'slice' = 'strike') {
+    const slice = rules === 'slice';
+    // A missed slice is behind the player almost at once, so it is called at once.
+    this.lateLimit = slice ? goodWindow(difficulty, timingProfile) : missWindow(difficulty, timingProfile);
+    this.holdGrace = slice ? 0.2 : 0;
     this.difficulty = difficulty;
     this.timingProfile = timingProfile;
     this.notes = notes
@@ -141,6 +151,7 @@ export class VREngine {
         assist: false,
         targetArmed: false,
         lastHeldAt: -Infinity,
+        pulling: false,
       }));
     const scored = this.notes.reduce((sum, n) => sum + (n.isMine ? 0 : hasTail(n.note) ? 2 : 1), 0);
     this.stats = {
@@ -285,30 +296,67 @@ export class VREngine {
       if (dir !== undefined && !isDirectionMatch(want, dir)) return null;
     }
 
-    const j = this.grade(bestErr);
-    best.judgment = j;
-    best.hitAt = t;
+    return this.judge(best, t - best.note.time, t, dir === undefined);
+  }
+
+  /** Settle a note's head with a known timing error. */
+  judge(ns: VRNoteState, error: number, t: number, assist = false): JudgeEvent {
+    const j = this.grade(Math.abs(error));
+    ns.judgment = j;
+    ns.hitAt = t;
+    ns.pulling = false;
     if (j === 'MISS') {
-      best.missed = true;
-      this.dropTail(best);
+      ns.missed = true;
+      this.dropTail(ns);
     } else {
-      best.hit = true;
-      if (isHold(best.note)) {
-        best.holdActive = true;
-        best.assist = dir === undefined;
-        best.lastHeldAt = t;
+      ns.hit = true;
+      if (isHold(ns.note)) {
+        ns.holdActive = true;
+        ns.assist = assist;
+        ns.lastHeldAt = t;
       }
     }
     this.apply(j);
-    return { ns: best, judgment: j, lane, error: t - best.note.time };
+    return { ns, judgment: j, lane: ns.note.lane, error };
   }
+
+  /** A note that was caught but never finished. */
+  fail(ns: VRNoteState): JudgeEvent {
+    ns.pulling = false;
+    ns.missed = true;
+    ns.judgment = 'MISS';
+    this.dropTail(ns);
+    this.apply('MISS');
+    return { ns, judgment: 'MISS', lane: ns.note.lane, error: 0 };
+  }
+
+  /** Throw a held note. Null when it isn't time yet or it went the wrong way. */
+  throwHold(ns: VRNoteState, dir: SwipeDir | null, t: number): JudgeEvent | null {
+    const want = releaseDir(ns.note);
+    const end = ns.note.time + (ns.note.holdDuration ?? 0);
+    if (!ns.holdActive || !want || !dir || !isDirectionMatch(want, dir)) return null;
+    return Math.abs(t - end) <= goodWindow(this.difficulty, this.timingProfile) ? this.release(ns, t) : null;
+  }
+
+  /** Notes that could be judged around `t`, earliest first. */
+  *due(t: number): Generator<VRNoteState> {
+    const w = this.window;
+    for (let i = this.windowStart; i < this.notes.length && this.notes[i].note.time - t <= w; i++) {
+      const ns = this.notes[i];
+      if (!ns.hit && !ns.missed && !ns.isMine && t - ns.note.time <= w) yield ns;
+    }
+  }
+
+  /** How far off a hit can be and still count, and how close earns the top grade. */
+  get window(): number { return goodWindow(this.difficulty, this.timingProfile); }
+  get sharp(): number { return perfectPlusWindow(this.difficulty, this.timingProfile); }
 
   /**
    * Advance the clock: mark notes that slid past as missed, and settle holds.
    * `held(lane)` reports whether the player is still holding that lane.
    * `tails` carries the judgments for hold-swipes and slides that settled here.
    */
-  tick(t: number, held: (lane: number) => boolean): { missed: VRNoteState[]; tails: JudgeEvent[]; holdsDone: VRNoteState[]; holdsBroken: VRNoteState[] } {
+  tick(t: number, held: (lane: number, ns: VRNoteState) => boolean): { missed: VRNoteState[]; tails: JudgeEvent[]; holdsDone: VRNoteState[]; holdsBroken: VRNoteState[] } {
     const missed: VRNoteState[] = [];
     const tails: JudgeEvent[] = [];
     const holdsDone: VRNoteState[] = [];
@@ -322,7 +370,7 @@ export class VREngine {
       if (ns.holdActive) {
         const end = ns.note.time + (ns.note.holdDuration ?? 0);
         if (hasTail(ns.note)) {
-          const ev = this.tickTail(ns, t, end, maxErr, held);
+          const ev = this.tickTail(ns, t, end, maxErr, (l) => held(l, ns));
           if (ev) tails.push(ev);
           continue;
         }
@@ -332,7 +380,9 @@ export class VREngine {
           this.stats.holdsDone++;
           this.stats.score += 200;
           holdsDone.push(ns);
-        } else if (!held(ns.note.lane) && t < end - 0.12) {
+        } else if (held(ns.note.lane, ns)) {
+          ns.lastHeldAt = t;
+        } else if (t < end - 0.12 && t - ns.lastHeldAt >= this.holdGrace) {
           ns.holdActive = false;
           ns.holdBroken = true;
           this.stats.holdsBroken++;
@@ -342,7 +392,7 @@ export class VREngine {
         continue;
       }
 
-      if (!ns.hit && !ns.missed && t - ns.note.time > maxErr) {
+      if (!ns.hit && !ns.missed && !ns.pulling && t - ns.note.time > this.lateLimit) {
         if (ns.isMine) {
           ns.missed = true; // dodged: fine
         } else {
@@ -382,7 +432,7 @@ export class VREngine {
 
     if (held(from)) ns.lastHeldAt = t;
     else if (ns.assist && Math.abs(t - end) <= maxErr) return this.release(ns, t);
-    else if (t - ns.lastHeldAt > HOLD_GRACE) return this.endTail(ns, 'MISS', from, t, t - end);
+    else if (t - ns.lastHeldAt > Math.max(HOLD_GRACE, this.holdGrace)) return this.endTail(ns, 'MISS', from, t, t - end);
     return t > end + maxErr ? this.endTail(ns, 'MISS', from, t, t - end) : null;
   }
 

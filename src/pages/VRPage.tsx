@@ -5,6 +5,9 @@
 //  "Enter VR" button starts an immersive session; anywhere else the
 //  same scene plays on screen as a preview.
 //
+//  Two ways to play: Slice (cut, catch and throw notes with your hands)
+//  and Ride (strike pads on a track that climbs, banks and rolls).
+//
 //  Rewards are deliberately not wired in: VR strikes are a different
 //  skill from taps, so the 98% reward threshold needs its own tuning
 //  before VR runs can earn packs.
@@ -16,60 +19,31 @@ import * as THREE from 'three';
 import { getSongById, isSongTimeLocked, loadCatalog, type GameSong } from '../game/api';
 import { loadLyricsForDay, type TimedLine } from './GamePlay/trackLyrics';
 import { approachTime } from './GamePlay/geometry';
-import { extractPalette, getFallbackPalette, type ExtractedPalette } from '../utils/extractPalette';
+import { resolveGameCover } from '../utils/gameCover';
+import { readCover, type LevelLook } from '../xr/vrColors';
+import { SliceJudge, fitToTwoHands, noteHeights } from '../xr/vrSlice';
 import { VREngine } from '../xr/vrEngine';
-import { VRStage } from '../xr/vrScene';
+import { VRStage, type PlayMode } from '../xr/vrScene';
 import { LAUNCH, RIDE_MODES, type RideMode } from '../xr/vrRide';
 import { selectSongArchetype } from './GamePlay/archetypes';
 import { getStageStarts } from './GamePlay/stageTimeline';
 import { VRInput } from '../xr/vrInput';
 import { SongClock } from '../xr/vrAudio';
 import { loadPanelFonts } from '../xr/vrLook';
-import { drawHud, drawLyricLine, drawResults } from '../xr/vrText';
+import { drawHud, drawLyricLine, drawResults, judgmentColors } from '../xr/vrText';
 
 type Phase = 'loading' | 'ready' | 'playing' | 'results' | 'error';
 
 const LEAD_IN = LAUNCH;
 const RIDE_KEY = 'pim_vr_ride';
+const PLAY_KEY = 'pim_vr_play';
 const RIDE_NOTES: Record<RideMode, string> = {
   smooth: 'Gentle curves and hills, horizon stays level.',
   rush: 'Bigger drops and leaning turns. Never upside down.',
   coaster: 'Steep drops, banked turns and barrel rolls. Not for a first time in VR.',
 };
-const bestKey = (id: string) => `pim_vr_best_${id}`;
-
-// ── Colour: cover palette → neon lane colours ──────────────────────────────
-
-function neon(hex: string, lightness = 0.6): THREE.Color {
-  const c = new THREE.Color(hex);
-  const hsl = { h: 0, s: 0, l: 0 };
-  c.getHSL(hsl, THREE.SRGBColorSpace);
-  return new THREE.Color().setHSL(hsl.h, Math.max(0.72, hsl.s), lightness, THREE.SRGBColorSpace);
-}
-
-function laneColorsFrom(p: ExtractedPalette): [string, string, string] {
-  const picks = [p.dominant, p.accent, p.secondary, ...p.colors].map((c) => neon(c.hex));
-  const out: THREE.Color[] = [];
-  const hueOf = (c: THREE.Color) => { const h = { h: 0, s: 0, l: 0 }; c.getHSL(h, THREE.SRGBColorSpace); return h.h; };
-  for (const c of picks) {
-    if (out.length === 3) break;
-    const h = hueOf(c);
-    if (out.every((o) => { const d = Math.abs(hueOf(o) - h); return Math.min(d, 1 - d) > 0.07; })) out.push(c);
-  }
-  // Monochrome covers: fan the hue out so the three lanes still read apart.
-  while (out.length < 3) {
-    const base = out[0] ?? new THREE.Color('#7cf9ff');
-    out.push(new THREE.Color().setHSL((hueOf(base) + out.length * 0.18) % 1, 0.8, 0.6, THREE.SRGBColorSpace));
-  }
-  return out.map((c) => `#${c.getHexString(THREE.SRGBColorSpace)}`) as [string, string, string];
-}
-
-function backgroundFrom(p: ExtractedPalette): string {
-  const c = new THREE.Color(p.dark.hex);
-  const hsl = { h: 0, s: 0, l: 0 };
-  c.getHSL(hsl, THREE.SRGBColorSpace);
-  return `#${new THREE.Color().setHSL(hsl.h, Math.min(0.55, hsl.s), 0.045, THREE.SRGBColorSpace).getHexString(THREE.SRGBColorSpace)}`;
-}
+/** Each way of playing keeps its own best: they are different skills. */
+const bestKey = (play: PlayMode, id: string) => (play === 'slice' ? `pim_vr_slice_best_${id}` : `pim_vr_best_${id}`);
 
 function currentLine(lines: TimedLine[], t: number): { line: TimedLine | null; idx: number } {
   for (let i = 0; i < lines.length; i++) {
@@ -108,7 +82,7 @@ function VRSongPicker() {
         <p className="font-mono text-xs tracking-[0.3em] text-cyan-300/70">PIM · TH3V4ULT</p>
         <h1 className="text-4xl md:text-5xl font-black tracking-tight mt-2">VR MODE <span className="text-cyan-300 text-lg align-top font-mono">PROTOTYPE</span></h1>
         <p className="text-white/60 mt-3 max-w-xl">
-          Ride the song. The notes are already out there on the track, and you travel to them. Strike them with the mallets, or put the controllers down and use your bare hands, and slash swipe notes the way their arrow points.
+          Put the controllers down and play with your hands. Slice the notes out of the air, take hold of the mic and stay on it, catch the arrows and throw them the way they point. Or switch to Ride and take the coaster.
         </p>
         <p className="mt-3 font-mono text-xs text-white/50">
           {xrOk === null ? 'Checking for a headset…' : xrOk ? 'Headset detected: pick a song and press Enter VR.' : 'No headset here. Songs play as an on-screen preview (A S D keys or tap). Open pim.th3scr1b3.art/vr in the Quest browser for VR.'}
@@ -149,6 +123,8 @@ function VRGame({ songId }: { songId: string }) {
   const [xrOk, setXrOk] = useState(false);
   const [inXR, setInXR] = useState(false);
   const [ride, setRide] = useState<RideMode>(() => RIDE_MODES.find((m) => m === localStorage.getItem(RIDE_KEY)) ?? 'smooth');
+  const [play, setPlay] = useState<PlayMode>(() => (localStorage.getItem(PLAY_KEY) === 'ride' ? 'ride' : 'slice'));
+  const [look, setLook] = useState<LevelLook | null>(null);
   const [summary, setSummary] = useState<{ score: number; accuracy: number; maxCombo: number; best: number; isNewBest: boolean } | null>(null);
 
   // Long-lived objects live in one ref so the frame loop never sees stale React state.
@@ -158,6 +134,9 @@ function VRGame({ songId }: { songId: string }) {
     input?: VRInput;
     clock?: SongClock;
     engine?: VREngine;
+    judge?: SliceJudge;
+    play: PlayMode;
+    look?: LevelLook;
     lines: TimedLine[];
     song?: GameSong;
     phase: Phase;
@@ -174,7 +153,7 @@ function VRGame({ songId }: { songId: string }) {
     lyricKey: string;
     accent: string;
     lyricColors: { sung: string; current: string; upcoming: string };
-  }>({ lines: [], phase: 'loading', placePending: false, lastFrame: 0, xrFrames: 0, xrSeconds: 0, errSum: 0, errCount: 0, resultsAt: 0, hudKey: '', lyricKey: '', accent: '#7cf9ff', lyricColors: { sung: '#ffffff', current: '#7cf9ff', upcoming: 'rgba(255,255,255,0.45)' } });
+  }>({ play: 'slice', lines: [], phase: 'loading', placePending: false, lastFrame: 0, xrFrames: 0, xrSeconds: 0, errSum: 0, errCount: 0, resultsAt: 0, hudKey: '', lyricKey: '', accent: '#7cf9ff', lyricColors: { sung: '#ffffff', current: '#7cf9ff', upcoming: 'rgba(255,255,255,0.45)' } });
 
   const setPhaseBoth = useCallback((p: Phase) => {
     g.current.phase = p;
@@ -197,18 +176,18 @@ function VRGame({ songId }: { songId: string }) {
 
         const clock = new SongClock();
         st.clock = clock;
-        const [palette, lines] = await Promise.all([
-          s.coverArt ? extractPalette(s.coverArt).catch(() => getFallbackPalette()) : Promise.resolve(getFallbackPalette()),
+        const [cover, lines] = await Promise.all([
+          readCover(resolveGameCover(s), s.coverArt),
           s.day ? loadLyricsForDay(s.day).catch(() => [] as TimedLine[]) : Promise.resolve([] as TimedLine[]),
           clock.load(s.audioUrl, s.day, (p) => !cancelled && setLoadPct(Math.round(p))),
           loadPanelFonts(),
         ]);
         if (cancelled) return;
 
-        const lanes = laneColorsFrom(palette);
-        const accent = `#${neon(palette.accent.hex, 0.66).getHexString(THREE.SRGBColorSpace)}`;
-        st.accent = accent;
-        st.lyricColors = { sung: lanes[0], current: accent, upcoming: 'rgba(255,255,255,0.5)' };
+        st.look = cover;
+        setLook(cover);
+        st.accent = cover.accent;
+        st.lyricColors = { sung: cover.accent, current: cover.light, upcoming: 'rgba(255,255,255,0.5)' };
         st.lines = lines;
         st.song = s;
 
@@ -222,17 +201,14 @@ function VRGame({ songId }: { songId: string }) {
         host.appendChild(renderer.domElement);
         renderer.domElement.style.touchAction = 'none';
 
-        const engine = new VREngine(s.notes, s.difficultyLevel || 5, s.timingProfile);
         const stage = new VRStage({
-          laneColors: lanes,
-          accent,
-          background: backgroundFrom(palette),
-          coverUrl: s.coverArt,
+          look: cover,
+          play,
           mode: ride,
           bpm: s.bpm,
           archetype: selectSongArchetype(s),
           stageStarts: getStageStarts(s),
-          end: engine.lastNoteEnd,
+          end: new VREngine(s.notes, s.difficultyLevel || 5).lastNoteEnd,
           seed: s.id,
           approach: approachTime(s.difficultyLevel || 5),
         });
@@ -240,7 +216,9 @@ function VRGame({ songId }: { songId: string }) {
         st.renderer = renderer;
         st.stage = stage;
         st.input = input;
-        st.engine = engine;
+        st.play = play;
+        input.setSlicing(play === 'slice');
+        newEngine();
         placeFlat();
 
         setSong(s);
@@ -272,7 +250,7 @@ function VRGame({ songId }: { songId: string }) {
       st.clock?.dispose();
       r?.dispose();
       r?.domElement.remove();
-      st.renderer = st.stage = st.input = st.clock = st.engine = undefined;
+      st.renderer = st.stage = st.input = st.clock = st.engine = st.judge = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [songId]);
@@ -282,6 +260,29 @@ function VRGame({ songId }: { songId: string }) {
     g.current.stage?.setMode(ride);
   }, [ride]);
 
+  useEffect(() => {
+    const st = g.current;
+    localStorage.setItem(PLAY_KEY, play);
+    st.play = play;
+    st.stage?.setPlay(play);
+    st.input?.setSlicing(play === 'slice');
+    if (st.song) { newEngine(); st.stage?.reset(); placeFlat(); }
+  }, [play]);
+
+  /** A fresh chart for the way of playing that's selected. */
+  function newEngine() {
+    const st = g.current, s = st.song, stage = st.stage;
+    if (!s || !stage) return;
+    const level = s.difficultyLevel || 5;
+    if (st.play === 'slice') {
+      const engine = (st.engine = new VREngine(fitToTwoHands(s.notes), level, s.timingProfile, 'slice'));
+      st.judge = new SliceJudge(engine, noteHeights(engine.notes, s.bpm, getStageStarts(s), s.id), (l) => stage.laneX(l));
+    } else {
+      st.engine = new VREngine(s.notes, level, s.timingProfile);
+      st.judge = undefined;
+    }
+  }
+
   // ── Placement ────────────────────────────────────────────────────────────
   function placeFlat() {
     const st = g.current;
@@ -290,8 +291,8 @@ function VRGame({ songId }: { songId: string }) {
     st.stage.stage.rotation.set(0, 0, 0);
     const cam = st.stage.flatCamera;
     cam.aspect = hostRef.current.clientWidth / Math.max(1, hostRef.current.clientHeight);
-    cam.position.set(0, 1.72, 0.75);
-    cam.lookAt(0, 1.05, -4);
+    if (st.play === 'slice') { cam.position.set(0, 1.5, 0.95); cam.lookAt(0, 1.3, -4); }
+    else { cam.position.set(0, 1.72, 0.75); cam.lookAt(0, 1.05, -4); }
     cam.updateProjectionMatrix();
   }
 
@@ -316,7 +317,7 @@ function VRGame({ songId }: { songId: string }) {
   const startRun = useCallback(async () => {
     const st = g.current;
     if (!st.song || !st.stage || !st.clock) return;
-    st.engine = new VREngine(st.song.notes, st.song.difficultyLevel || 5, st.song.timingProfile);
+    newEngine();
     st.stage.reset();
     st.stage.results.mesh.visible = false;
     st.stage.lyrics.mesh.visible = true;
@@ -332,14 +333,15 @@ function VRGame({ songId }: { songId: string }) {
     const e = st.engine, stage = st.stage, s = st.song;
     if (!e || !stage || !s || st.phase !== 'playing') return;
     const score = e.stats.score;
-    const prev = Number(localStorage.getItem(bestKey(s.id)) || 0);
+    const prev = Number(localStorage.getItem(bestKey(st.play, s.id)) || 0);
     const isNewBest = score > prev;
-    if (isNewBest) localStorage.setItem(bestKey(s.id), String(score));
+    if (isNewBest) localStorage.setItem(bestKey(st.play, s.id), String(score));
     const best = Math.max(prev, score);
     const inXr = !!st.renderer?.xr.isPresenting;
     st.resultsAt = performance.now();
     const avg = Math.round((st.errSum / Math.max(1, st.errCount)) * 1000);
     const stats = `${Math.round(st.xrFrames / Math.max(1, st.xrSeconds))} FPS  ·  ${Math.abs(avg)} MS ${avg < 0 ? 'EARLY' : 'LATE'}`;
+    const moved = st.judge && inXr ? `  ·  HANDS MOVED ${Math.round(st.judge.travelled)} M` : '';
     const menu = st.input?.usingHands ? 'PINCH: PLAY AGAIN  ·  PINCH BOTH, HOLD: EXIT' : 'TRIGGER: PLAY AGAIN  ·  GRIP: EXIT VR';
     drawResults(stage.results, {
       title: s.title,
@@ -353,7 +355,8 @@ function VRGame({ songId }: { songId: string }) {
       best,
       isNewBest,
       accent: st.accent,
-      footer: inXr ? `${menu}\n${stats}` : 'R: PLAY AGAIN  ·  ESC: BACK',
+      colors: judgmentColors(st.look!),
+      footer: inXr ? `${menu}\n${stats}${moved}` : 'R: PLAY AGAIN  ·  ESC: BACK',
     });
     stage.results.mesh.visible = true;
     stage.lyrics.mesh.visible = false;
@@ -451,7 +454,9 @@ function VRGame({ songId }: { songId: string }) {
         const ev = engine.strike(s.lane, s.dir, t);
         if (!ev) continue;
         input.consume(s, nowMs);
-        stage.onJudge(ev, t);
+        // A key or a tap cuts too: swing it up and across, so the preview looks like the real thing.
+        if (st.judge) stage.onSlice({ kind: ev.ns.holdActive ? 'catch' : 'cut', ev, body: -1, x: stage.laneX(ev.lane), y: st.judge.height(ev.ns), dx: ev.lane === 2 ? -0.75 : 0.75, dy: 0.66 }, st.judge, t);
+        else stage.onJudge(ev, t);
         if (ev.judgment !== 'MISS' && ev.error !== 0) { st.errSum += ev.error; st.errCount++; }
         if (ev.judgment !== 'MISS') {
           const strength = ev.judgment === 'PERFECT+' ? 1 : ev.judgment === 'PERFECT' ? 0.8 : 0.5;
@@ -460,17 +465,30 @@ function VRGame({ songId }: { songId: string }) {
         } else if (s.source >= 0) input.buzz(s.source, 0.15, 20);
       }
     }
-    const held = input.held();
+    const judge = st.judge;
+    if (playing && judge) {
+      for (const e of judge.update(t, dt, input.bodies)) {
+        stage.onSlice(e, judge, t);
+        if (e.ev.judgment === 'MISS') { input.buzz(e.body, 0.15, 20); continue; }
+        if (e.kind === 'cut' && e.ev.error !== 0) { st.errSum += e.ev.error; st.errCount++; }
+        const strength = e.ev.judgment === 'PERFECT+' ? 1 : e.ev.judgment === 'PERFECT' ? 0.8 : 0.5;
+        clock.tick(e.ev.lane, strength);
+        input.buzz(e.body, 0.35 + strength * 0.5, e.kind === 'catch' ? 60 : 35);
+      }
+    }
+    const held = judge ? input.keysHeld() : input.held();
     if (playing) {
-      const res = engine.tick(t, (l) => held[l]);
-      for (const ns of res.missed) stage.onMiss(ns, t);
+      const res = engine.tick(t, (l, ns) => held[l] || !!judge?.held(l, ns));
+      for (const ns of res.missed) stage.onMiss(ns, t, judge && judge.height(ns) + 0.2);
       for (const ev of res.tails) {
-        stage.onJudge(ev, t);
+        if (judge) stage.onSlice({ kind: ev.judgment === 'MISS' ? 'miss' : 'throw', ev, body: -1, x: stage.laneX(ev.lane), y: judge.height(ev.ns), dx: 0, dy: 1 }, judge, t);
+        else stage.onJudge(ev, t);
         if (ev.judgment !== 'MISS') clock.tick(ev.lane, 1);
       }
     }
 
     stage.update(t, dt, engine, held);
+    if (judge) stage.updateSlice(t, dt, engine, judge, input.bodies);
 
     // HUD (redraw only when something on it changed)
     const s = st.song!;
@@ -507,8 +525,10 @@ function VRGame({ songId }: { songId: string }) {
   }
 
   // ── Overlay UI (flat screen only; inside VR everything is in the scene) ──
+  // The song's screen takes its colours from the cover too. (Song list and page label keep PIM's own.)
+  const tint = { '--lvl': look?.accent ?? '#ffffff' } as React.CSSProperties;
   return (
-    <div className="fixed inset-0 bg-black text-white select-none">
+    <div className="fixed inset-0 bg-black text-white select-none" style={tint}>
       <div ref={hostRef} className="absolute inset-0" />
 
       <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
@@ -519,7 +539,7 @@ function VRGame({ songId }: { songId: string }) {
       {phase === 'loading' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
           <p className="font-mono text-sm tracking-widest text-white/70">LOADING TRANSMISSION</p>
-          <div className="w-64 h-1 bg-white/10 rounded"><div className="h-full bg-cyan-300 rounded transition-all" style={{ width: `${loadPct}%` }} /></div>
+          <div className="w-64 h-1 bg-white/10 rounded"><div className="h-full bg-[var(--lvl)] rounded transition-all" style={{ width: `${loadPct}%` }} /></div>
         </div>
       )}
 
@@ -536,25 +556,35 @@ function VRGame({ songId }: { songId: string }) {
             <h2 className="text-2xl font-black">{song.title}</h2>
             <p className="font-mono text-xs text-white/50 mt-1">DAY {song.day} · {song.bpm} BPM · LV {song.difficultyLevel}</p>
             <div className="flex justify-center gap-2 mt-4">
-              {RIDE_MODES.map((m) => (
-                <button key={m} onClick={() => setRide(m)} className={`font-mono text-xs tracking-widest px-3 py-2 rounded border ${ride === m ? 'border-cyan-300 text-cyan-200 bg-cyan-300/10' : 'border-white/20 text-white/60'}`}>
+              {(['slice', 'ride'] as PlayMode[]).map((m) => (
+                <button key={m} onClick={() => setPlay(m)} className={`font-black text-sm tracking-widest px-6 py-2.5 rounded border-2 ${play === m ? 'border-[var(--lvl)] text-[var(--lvl)] bg-white/10' : 'border-white/20 text-white/60'}`}>
                   {m.toUpperCase()}
                 </button>
               ))}
             </div>
+            {play === 'ride' && <div className="flex justify-center gap-2 mt-3">
+              {RIDE_MODES.map((m) => (
+                <button key={m} onClick={() => setRide(m)} className={`font-mono text-xs tracking-widest px-3 py-2 rounded border ${ride === m ? 'border-[var(--lvl)] text-[var(--lvl)] bg-white/10' : 'border-white/20 text-white/60'}`}>
+                  {m.toUpperCase()}
+                </button>
+              ))}
+            </div>}
             <p className="font-mono text-[11px] text-white/55 mt-2">
-              {RIDE_NOTES[ride]}
+              {play === 'slice' ? 'Cut the notes out of the air. Give yourself room to swing: an arm’s length clear on every side.' : RIDE_NOTES[ride]}
             </p>
             <div className="flex flex-col sm:flex-row justify-center gap-3 mt-4">
               {xrOk && (
-                <button onClick={enterVR} className="px-6 py-3 rounded-lg bg-cyan-300 text-black font-black tracking-wide hover:bg-cyan-200">ENTER VR</button>
+                <button onClick={enterVR} className="px-6 py-3 rounded-lg bg-[var(--lvl)] text-black font-black tracking-wide hover:brightness-110">ENTER VR</button>
               )}
-              <button onClick={playFlat} className={`px-6 py-3 rounded-lg font-bold tracking-wide border ${xrOk ? 'border-white/25 text-white/80' : 'bg-cyan-300 text-black border-cyan-300 font-black'}`}>
+              <button onClick={playFlat} className={`px-6 py-3 rounded-lg font-bold tracking-wide border ${xrOk ? 'border-white/25 text-white/80' : 'bg-[var(--lvl)] text-black border-[var(--lvl)] font-black'}`}>
                 {xrOk ? 'PLAY ON SCREEN' : 'PLAY PREVIEW'}
               </button>
             </div>
             <p className="font-mono text-[11px] text-white/45 mt-3">
-              {xrOk ? 'In VR: hit the pads with the mallets, or put the controllers down and use your hands. Slash swipe notes along their arrow, stay in the lane for holds, follow slides across, and slash out of a hold that ends in an arrow. Recenter with grip, or pinch both hands for a second.' : 'Preview: A S D (or J K L) or tap a lane. Swipe notes accept any hit, hold-swipes let go at the tail, slides finish in the lane they lead to.'}
+              {play === 'slice' ? (xrOk
+                ? 'Put the controllers down and use your hands (controllers work too). Slice the art. Put a hand in the sector for a mic and stay until its line runs out. Arrows: catch the note and pull it, or carry it across. Pinch both hands for a second to recenter.'
+                : 'Preview: A S D (or J K L) or tap a lane. Hold for mics, finish slides in the lane they lead to.')
+                : xrOk ? 'In VR: hit the pads with the mallets, or put the controllers down and use your hands. Slash swipe notes along their arrow, stay in the lane for holds, follow slides across, and slash out of a hold that ends in an arrow. Recenter with grip, or pinch both hands for a second.' : 'Preview: A S D (or J K L) or tap a lane. Swipe notes accept any hit, hold-swipes let go at the tail, slides finish in the lane they lead to.'}
             </p>
             {error && <p className="text-red-300 font-mono text-xs mt-2">{error}</p>}
           </div>
@@ -566,8 +596,8 @@ function VRGame({ songId }: { songId: string }) {
           <div className="max-w-md mx-auto text-center">
             <p className="font-mono text-xs text-white/50">{summary.isNewBest ? 'NEW VR BEST' : `VR BEST ${summary.best.toLocaleString('en-US')}`}</p>
             <div className="flex justify-center gap-3 mt-3">
-              <button onClick={() => void startRun()} className="px-6 py-3 rounded-lg bg-cyan-300 text-black font-black">PLAY AGAIN</button>
-              <button onClick={backToReady} className="px-6 py-3 rounded-lg border border-white/25 text-white/80 font-bold">RIDE / VR</button>
+              <button onClick={() => void startRun()} className="px-6 py-3 rounded-lg bg-[var(--lvl)] text-black font-black">PLAY AGAIN</button>
+              <button onClick={backToReady} className="px-6 py-3 rounded-lg border border-white/25 text-white/80 font-bold">SLICE / RIDE / VR</button>
             </div>
           </div>
         </div>
