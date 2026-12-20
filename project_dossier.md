@@ -1,5 +1,43 @@
 # Project Dossier: PIM : th3v4ult - poetry in motion
 
+> **Production status — December 20, 2026 (read this first).** Sections below
+> predate several shipped systems; where they conflict with this banner or
+> `README.md`, the banner/README win.
+>
+> - **365 Days of Light and Dark** finale is December 31, 2026. Daily cards and
+>   limits keep working after day 365 (PR #287); released content stops at 365
+>   and the free daily card cycles back to day 1.
+> - **Code layout:** production code lives in `src/` in this repo (e.g.
+>   `src/pages/GamePlay/trackLyrics.ts`, `src/pages/VRPage.tsx`, `src/xr/`),
+>   not only under `artifacts/beatstar-vault` as older sections describe.
+> - **Sign-in:** email code, then optional passkey (PR #286); wallet sign-in
+>   remains for existing wallet players; guests can play.
+> - **VR mode** (WebXR, `/vr`, PRs #283–#284, Dec 16): controller mallets,
+>   bare-hand tracking, Rush ride; reuses Chart Master v6 charts and lyrics.
+> - **Vault settlement:** PR #257 cut over Dec 13, 2026 — run rewards, Stripe
+>   purchases and claw pulls settle atomically via the unified
+>   `vault_fulfillments` ledger; double fulfillment closed. Reward tiers
+>   ≥97% prophecy / ≥93% alpha / ≥80% special_picks / ≥60% taste; medals
+>   40 / 60 / 80 / 93%; combo FEVER 2× / SURGE 3× / SIGNAL LOCK 4×.
+> - **Echo/prophecy guards** (PR #285): echoes out of Prophecy/Bombshell packs,
+>   unreleased songs cannot become echoes; Prophecy closes on day 365.
+> - **Invites** (PR #290, authenticated-only) pay claw pulls; **Audius Weekly**
+>   top 5 lock weekly as `aud-<trackId>` songs with claw pulls, and Audius
+>   activity labels were fixed Dec 18 (PR #291).
+> - **Playback** is locked behind card ownership; today's track is claim-first
+>   free-card, then play. Shards unlock Award Play only (common 2 / uncommon 3 /
+>   rare 5 / legendary-mythic 10; 10 unlocks; gen-0 and bombshell counters
+>   separate, never summed), never playback. Excess/final states read
+>   **EXCESS COPY** / **FINAL PRINT**.
+> - **Waifu dress-up** base-layer toggle is **Real Mode** (UI "Real mode",
+>   `Outfit.realMode`). Deluxe charts are baked for all 365 days.
+> - **Chapter builds:** Playgama/Klyo builds exist and do not sell packs.
+>   **Donation card + donor marquee:** designed, not wired or live yet.
+> - **Truth guardrails:** nothing is deployed onchain; cards and V⚡ are
+>   game-database entries. Pack sales $0; only revenue $0.09 Playgama ads.
+>   Verified Dec 9, 2026: 2,110 players, 2,984 collectibles claimed (no runs
+>   figure is asserted). Older telemetry counts in this dossier are superseded.
+
 This dossier serves as the comprehensive, authoritative source of truth and master technical specification for **PIM : th3v4ult - poetry in motion**, a hybrid live-service ecosystem bridging a high-precision HTML5 canvas rhythm game, an audio-reactive collectible card engine, and decentralized ownership on Base EVM under a unified, technical brutalist cyberpunk aesthetic.
 
 ---
@@ -31,7 +69,7 @@ To sustain long-term engagement and economic balance, the application orchestrat
 * **The Social Economy**: Expressed through collection prestige scores, global leaderboard telemetry, replay ghosts, and 1-of-1 First Discoverer gold stamps.
 
 ### Product Classification: Live-Service Systems Platform
-Moving beyond a simple rhythm prototype or static NFT gallery, the project is classified as an **Experimental Live-Service Platform**. It features server-authoritative transactions, progression currency (V⚡ sparks, in-game only), audio-reactive gameplay mutations (Vocal Isolation, Bass Realm, Corrupted Signal), and stateful longitudinal player telemetry.
+Moving beyond a simple rhythm prototype or static collectible gallery, the project is classified as an **Experimental Live-Service Platform**. It features server-authoritative transactions, progression currency (V⚡ sparks, in-game only), audio-reactive gameplay mutations (Vocal Isolation, Bass Realm, Corrupted Signal), and stateful longitudinal player telemetry.
 
 ---
 
@@ -97,7 +135,7 @@ graph TD
   * [HomePage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/HomePage.tsx) (Main vault landing interface)
   * [PackRevealPage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/PackRevealPage.tsx) (Cinematic cards opening animation)
   * [CodexPage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/CodexPage.tsx) (Glossary of all 365 daily release cards)
-  * [ForgePage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/ForgePage.tsx) (Burn cards for tokens, upgrade rarities, and fuse duplicates)
+  * [ForgePage.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/ForgePage.tsx) (Burn cards for V⚡ sparks, upgrade rarities, and fuse duplicates)
   * [CardDesignShowcase.tsx](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/CardDesignShowcase.tsx) (Visual showcase of all card design tiers and holographic foils)
 * **Campaign & Chapters**:
   * [Campaign.tsx (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/pages/Campaign.tsx) | [Campaign.tsx (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/pages/Campaign.tsx) (Constellation Sector Map UI)
@@ -111,7 +149,7 @@ graph TD
 * **API, State & Data Layer**:
   * [api.ts (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/game/api.ts) | [api.ts (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/game/api.ts) (Release catalog fetching, local file mappings, and time-lock safety checks)
   * [vaultService.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/services/vaultService.ts) (Card claims, burn/sell logic, upgrade logic, database mappings, and safety fallbacks)
-  * [useVaultStore.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/store/useVaultStore.ts) (Global collection, tokens balance, and reveal state)
+  * [useVaultStore.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/store/useVaultStore.ts) (Global collection, V⚡ balance, and reveal state)
   * [useAuthStore.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/store/useAuthStore.ts) (Web3 wallet connect and email/anonymous fallback state)
   * [progress.ts (Vault)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/game/progress.ts) | [progress.ts (Rhythm)](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/rhythm-game/src/game/progress.ts) (Medal and high score persistence layer)
   * [desktop.ts](file:///Users/studio/BEATSTAR.th3scr1b3.art/beatstar/artifacts/beatstar-vault/src/utils/desktop.ts) (Cross-platform Tauri 2.0 runtime bridge and window controls)
@@ -197,7 +235,7 @@ erDiagram
 ### Core Supabase Tables
 
 #### A. Profiles (`public.profiles`)
-Stores account telemetry, wallet bindings, token balance, and streak counts.
+Stores account telemetry, wallet bindings, V⚡ balance, and streak counts.
 ```sql
 CREATE TABLE public.profiles (
     id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -285,7 +323,7 @@ Security is enforced by processing all economy and claim transactions inside Den
 1. **`vault-engine`**:
    - `claimDailyDrop`: Checks daily limits, increments profile claim count, rolls rarity, creates a `vault_collections` entry, and registers edition supply with upsert safety.
    - `purchasePack`: Implements gacha algorithm, evaluates active pity/streak/midnight modifiers, rolls rates, charges V⚡ sparks, and inserts rolled cards.
-   - `burnCard`: Burns/sells a card for tokens. Handles generational Echo variant creation and split payouts securely.
+   - `burnCard`: Burns/sells a card for V⚡ sparks. Handles generational Echo variant creation and split payouts securely.
    - `targetedPull`: Deducts 275 V⚡ sparks and awards a specific card from the released catalog (Day 1 to currentDay). Future days are strictly locked to preserve Prophecy Pull exclusivity (SS 97%+ / Prophecy cards).
    - `rarityUpgrade`: Deducts 150 V⚡ sparks and upgrades a card's rarity by 1 tier.
    - `duplicateFusion`: Combines 3 identical cards (same day and rarity) into 1 card of the next tier.
@@ -296,11 +334,10 @@ Security is enforced by processing all economy and claim transactions inside Den
 
 ### Production Migrations & Data State
 The database contains full un-truncated imported production telemetry:
-- **900 Auth Users & Profiles**
-- **10,764+ Gameplay Records**
-- **630+ Vault Card Records**
-- **416+ Global Supply Counters**
 - **365 Seeded Release Tracks** connected to Cloudflare R2 / CDN.
+- Player/collectible counts: verified December 9, 2026 — 2,110 players,
+  2,984 collectibles claimed. (Earlier telemetry counts here were superseded;
+  no runs figure is asserted.)
 
 ---
 
@@ -544,7 +581,7 @@ Behaviors confirmed in code that earlier sections of this dossier omit or descri
 **Payment & entitlement rules (`purchasePack`)** — enforced server-side:
 * `free` — once per day. Spark packs (`vault_token`, `bombshell_token`, spark `bombshell`) — charged atomically.
 * **Gameplay rewards** (`isGameplayReward`) — limited to `free/taste/light/dark/special_picks/alpha/prophecy`, `single` size only, and strictly throttled by the daily standard (60/day) and premium (5/day) limits to prevent draining supply.
-* **Stripe** — fulfilled by `verifyStripeSession` / the webhook after checking with Stripe; `purchasePack` with a `sessionId` only returns an already-completed order for that user, never mints.
+* **Stripe** — fulfilled by `verifyStripeSession` / the webhook after checking with Stripe; `purchasePack` with a `sessionId` only returns an already-completed order for that user, never issues cards itself.
 * **Crypto** — the `txHash` must be a successful Base tx containing a USDC `Transfer` to the vault collector (`VAULT_COLLECTOR_ADDRESS`) for at least the pack price, sent from the player's wallet when known. Each tx hash is claimed atomically in `stripe_orders` (`crypto_<hash>`) and is single-use.
 * **Welcome pack** — a single `taste` pack when `total_pulls = 0`.
 * Anything else is rejected with `Payment required`.
