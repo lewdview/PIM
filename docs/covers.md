@@ -4,7 +4,7 @@ Where cover art comes from, every place it is shown, which assets and helpers
 nothing uses, and how the right cover reaches the lane-color picker and the
 results screen.
 
-Last audited: 2026-10-24.
+Last audited: 2026-10-24. Addendum December 20, 2026 below.
 
 ## 1. Where covers come from
 
@@ -89,3 +89,9 @@ All of this lives in `src/utils/gameCover.ts`.
 | Daily drop route (`App.tsx`), `UniverseHome`, `HeroLandingPage`, `LandingPage`, `NextGenLandingPage`, `DayArtifactPage`, `SongDetail`, `StageHome`, `Archive365Page`, `WordChain`, `LaunchPage`, `CommandPaletteModal`, `NavbarSpotlightWidgets`, `GlobalPlayerBar` | `/play/<id>`, `/play/day-<n>`, `/play/card-<n>` | Saved preference |
 | Pack reveal redirect (`useDailyRewards.ts`, `HomePage.tsx`), live activity links | `/play/<cardId>`, `/play/card-<n>` | Saved preference |
 | Direct URL / shared link | any `/play/...` | Saved preference |
+
+## 6. Addendum (December 20, 2026)
+
+- **VR mode** (`src/pages/VRPage.tsx`, `src/xr/`, merged December 16, 2026) reuses the flat game's cover-art palette; it does not introduce a new cover source.
+- **Audius Weekly / Beyond 365** songs (`aud-<trackId>`) carry their own cover art, and since PR #291 (December 18, 2026) live activity and the play log name and picture Audius songs from the Audius tables instead of misreading track-id digits as a 365 day.
+- Echo/prophecy guards (PR #285) change which cards packs can issue, not cover resolution.
