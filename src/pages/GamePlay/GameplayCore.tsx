@@ -5148,7 +5148,7 @@ export default function Game() {
             ctx.font = '900 13px "Space Mono", monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(keyLabel, bx, by);
+            if (lastInputModalityRef.current !== 'touch') ctx.fillText(keyLabel, bx, by);
             ctx.restore();
           });
 
@@ -6058,7 +6058,8 @@ export default function Game() {
       ctx.font = `bold ${fs}px "Space Mono", monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(
+      // Touch players tap the lanes: no keyboard hints (Playgama 1.4.7).
+      if (gamepadConnectedRef.current || lastInputModalityRef.current !== 'touch') ctx.fillText(
         rawLabel,
         x + w / 2,
         hitY + (H - hitY) * 0.42 + (pressed ? 2 : 0),
