@@ -6132,6 +6132,8 @@ export default function Game() {
         stage: calculatedStage,
         // Active-word highlight follows the track's cover-art lane colors.
         highlightColor: laneColorsRef.current[1],
+        // Same colouring as Poetic Lines: sung / sung-now / still to come.
+        colors: laneColorsRef.current,
       });
     }
 
