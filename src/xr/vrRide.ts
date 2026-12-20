@@ -39,6 +39,9 @@ export interface RecordPlan {
   inner: number;
   crestS: number;
   landS: number;
+  /** Where stage 3 switches routes, or null when it comes too late to ride one. */
+  forkS: number | null;
+  route: RecordRoute;
 }
 
 export interface Section {
@@ -136,7 +139,7 @@ export class Ride {
     this.quat = new Float32Array(this.n * 4);
 
     if (opts.mode === 'record') {
-      this.record = layRecord(this, opts.stageStarts[4], opts.beat ?? 0.5, this.pos, this.quat);
+      this.record = layRecord(this, opts.stageStarts[2], opts.stageStarts[4], opts.archetype, opts.beat ?? 0.5, this.pos, this.quat);
       this.groundY = this.record.y - 3;
       return;
     }
@@ -241,14 +244,37 @@ function rollEase(x: number): number {
 
 /** Fastest the groove turns the rider, radians a second: the record is sized from it. */
 export const RECORD_TURN = 8 * DEG;
-const WEAVE = 35 * DEG; // how far the approach swings either side of its course
-const WEAVE_SECONDS = 30;
 const CREST_TURN = 30 * DEG; // the closest the approach heads at the record before the drop
 const DROP_TIME = 4.5; // seconds from the crest down onto the vinyl
 const BLEND = 2; // seconds either side of the drop the heading takes to settle into the groove
 const RIM_GAP = 4; // metres outside the rim at the crest
 
-function layRecord(ride: Ride, stage5: number, beat: number, pos: Float64Array, quat: Float32Array): RecordPlan {
+/**
+ * Ways down to the record. The ride takes 'cruise' until stage 3, then
+ * switches onto the one the song's archetype picks; the others hang in the
+ * sky as ghosts from the fork to the crest. Every weave stays under 8°/s.
+ */
+export type RecordRoute = 'cruise' | 'dive' | 'hills' | 'straight' | 'braid';
+interface RouteShape { swing: number; period: number; wave: number; stretch: number; }
+const ROUTES: Record<RecordRoute, RouteShape> = {
+  cruise: { swing: 35 * DEG, period: 30, wave: 1, stretch: 1 },
+  dive: { swing: 18 * DEG, period: 18, wave: 1.1, stretch: 1 },
+  hills: { swing: 20 * DEG, period: 36, wave: 1.8, stretch: 1.6 },
+  straight: { swing: 6 * DEG, period: 40, wave: 0.6, stretch: 1 },
+  braid: { swing: 24 * DEG, period: 24, wave: 1, stretch: 1 },
+};
+export const STAGE3_ROUTE: Record<TrackArchetype, RecordRoute> = {
+  corkscrew_slide: 'dive',
+  wave_coaster: 'hills',
+  horizontal_drift: 'hills',
+  cyber_tunnel: 'straight',
+  radial_orbit: 'straight',
+  matrix_split: 'braid',
+};
+export const GHOST_ROUTES: RecordRoute[] = ['dive', 'hills', 'straight', 'braid'];
+const SWITCH = 9; // seconds the switch at stage 3 takes: slow enough that easing off a big weave never turns hard
+
+function layRecord(ride: Ride, stage3: number, stage5: number, archetype: TrackArchetype, beat: number, pos: Float64Array, quat: Float32Array): RecordPlan {
   const v = ride.speed, n = ride.n, S0 = ride.startS;
   const inner = v / RECORD_TURN;
   const outer = inner / 0.46;
@@ -260,26 +286,39 @@ function layRecord(ride: Ride, stage5: number, beat: number, pos: Float64Array, 
   const reach = outer + RIM_GAP;
   const approach = crestS - S0;
   const far = reach + Math.min(0.8 * approach, 1100);
-  const span = WEAVE_SECONDS * v;
   const at = (i: number) => S0 + i * STEP;
+
+  // Stage 3 forks the route, if it comes early enough to ride one before the crest.
+  const route = STAGE3_ROUTE[archetype] ?? 'straight';
+  const forkS = Number.isFinite(stage3) && stage3 * v < crestS - 16 * v ? stage3 * v : null;
+  const mix = (s: number) => (forkS === null ? 0 : ease((s - forkS) / (SWITCH * v)));
+  const shape = (s: number, key: keyof RouteShape) => ROUTES.cruise[key] + (ROUTES[route][key] - ROUTES.cruise[key]) * mix(s);
+  // Weave and wave phases are summed along the track so a change of period never jumps.
+  // The weave is counted back from the crest, where it is always at its most inward.
+  const weavePh = new Float64Array(n), wavePh = new Float64Array(n);
+  const wave0 = Math.max(60, 8 * beat * v);
+  for (let i = 1; i < n; i++) wavePh[i] = wavePh[i - 1] + (STEP / (wave0 * shape(at(i), 'stretch'))) * Math.PI * 2;
+  const iCrest = Math.min(n - 1, Math.max(0, Math.round((crestS - S0) / STEP)));
+  weavePh[iCrest] = -Math.PI / 2;
+  for (let i = iCrest - 1; i >= 0; i--) weavePh[i] = weavePh[i + 1] - (STEP / (shape(at(i), 'period') * v)) * Math.PI * 2;
 
   // Steer by the angle between the heading and the line to the centre:
   // 0 heads straight at it, 90° circles it, and a constant angle a closes
   // in at cos(a) metres per metre.
-  const steer = (s: number, mean: number, swing: number, settle: number) => {
-    const a = s < crestS ? mean + swing * Math.sin(((s - crestS) / span) * Math.PI * 2 - Math.PI / 2) : mean - swing;
+  const steer = (i: number, s: number, mean: number, settle: number) => {
+    const swing = Math.max(4 * DEG, Math.min(shape(s, 'swing'), mean - CREST_TURN));
+    const a = s < crestS ? mean + swing * Math.sin(weavePh[i]) : mean - swing;
     const k = (s - (crestS - BLEND * v)) / ((DROP_TIME + 2 * BLEND) * v);
     return k <= 0 ? a : a + (settle - a) * ease(k);
   };
   const lay = (mean: number, settle: number, out: Float64Array | null) => {
-    const swing = Math.max(8 * DEG, Math.min(WEAVE, mean - CREST_TURN));
     let x = far, z = 0, rCrest = far, rLand = far, closest = far;
     for (let i = 0; i < n; i++) {
       const s = at(i), r = Math.hypot(x, z);
       if (out) { out[i * 3] = x; out[i * 3 + 2] = z; }
       if (s <= crestS) { rCrest = r; closest = Math.min(closest, r); }
       if (s <= landS) rLand = r;
-      const a = steer(s, mean, swing, settle);
+      const a = steer(i, s, mean, settle);
       const bx = -x / r, bz = -z / r;
       x += STEP * (bx * Math.cos(a) - bz * Math.sin(a));
       z += STEP * (bx * Math.sin(a) + bz * Math.cos(a));
@@ -305,21 +344,20 @@ function layRecord(ride: Ride, stage5: number, beat: number, pos: Float64Array, 
   const lowH = crestH * 0.55;
   const riseS = crestS - 3 * v;
   const topH = Math.min(90, lowH + 0.08 * Math.max(0, riseS - S0));
-  const wave = Math.max(60, 8 * beat * v);
   const amp = (s: number) => {
-    const t = s / v, st = ride.sections;
+    const t = s / v;
     let a = 0;
-    for (const sec of st) {
+    for (const sec of ride.sections) {
       if (t < sec.t0 - 2 || t > sec.t1 + 2) continue;
       const w = ease((t - sec.t0 + 2) / 4) * ease((sec.t1 + 2 - t) / 4);
       a += [0.9, 1.2, 1.5, 1.0, 1.2][sec.stage - 1] * w; // neighbours' weights add up to 1
     }
-    return a * ease((s - S0) / wave) * ease((riseS - wave * 0.25 - s) / wave);
+    return a * shape(s, 'wave') * ease((s - S0) / wave0) * ease((riseS - wave0 * 0.25 - s) / wave0);
   };
   for (let i = 0; i < n; i++) {
     const s = at(i);
     let y = 0;
-    if (s < riseS) y = lowH + (topH - lowH) * (1 - ease((s - S0) / (riseS - S0))) + amp(s) * Math.sin(((s - S0) / wave) * Math.PI * 2);
+    if (s < riseS) y = lowH + (topH - lowH) * (1 - ease((s - S0) / (riseS - S0))) + amp(s) * Math.sin(wavePh[i]);
     else if (s < crestS) y = lowH + (crestH - lowH) * ease((s - riseS) / (crestS - riseS));
     else if (s < landS) y = crestH * (1 - ease((s - crestS) / dropLen));
     pos[i * 3 + 1] = y;
@@ -336,5 +374,5 @@ function layRecord(ride: Ride, stage5: number, beat: number, pos: Float64Array, 
     q.setFromRotationMatrix(m.makeBasis(right, up, f.negate()));
     quat.set([q.x, q.y, q.z, q.w], i * 4);
   }
-  return { x: 0, z: 0, y: 0, outer, label, inner, crestS, landS };
+  return { x: 0, z: 0, y: 0, outer, label, inner, crestS, landS, forkS, route };
 }

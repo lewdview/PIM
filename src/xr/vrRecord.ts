@@ -7,12 +7,17 @@
 //  When the song ends the record plays: the label spins up and a ring of
 //  light runs out across the grooves.
 //
+//  Stage 3 is a fork: the ride switches onto the route the song's archetype
+//  picks, and the routes it didn't take hang in the sky around it as ghosts,
+//  splitting off where it switches and meeting it again at the crest.
+//
 //  Everything here is built once per song and never moves, except the
 //  cover, which turns to face the rider.
 // ═══════════════════════════════════════════════════════════════
 
 import * as THREE from 'three';
-import type { Ride } from './vrRide';
+import type { Ride, RecordRoute } from './vrRide';
+import { GHOST_ROUTES } from './vrRide';
 
 const HUD_FONT = '"Anton", "Impact", "Arial Narrow", sans-serif';
 const THICK = 1.4; // the record's edge, metres
@@ -35,6 +40,9 @@ export class RecordView {
   readonly group = new THREE.Group();
   private discMat: THREE.ShaderMaterial;
   private waveMat: THREE.ShaderMaterial | null = null;
+  private ghostMat: THREE.ShaderMaterial | null = null;
+  private ghosts: THREE.Mesh | null = null;
+  private waves: THREE.Mesh | null = null;
   private cover = new THREE.Group();
   private coverMat: THREE.MeshBasicMaterial | null = null;
   private spin = 0;
@@ -98,7 +106,9 @@ export class RecordView {
     this.cover.position.copy(this.center);
     this.group.add(this.cover);
 
-    this.buildWaves(ride, look, notes);
+    const heights = this.noteHeights(ride, notes);
+    this.buildWaves(ride, look, heights);
+    this.buildGhosts(ride, look, heights);
   }
 
   /**
@@ -138,7 +148,7 @@ export class RecordView {
    * to the vinyl, spiking on every note and holding up through holds, so
    * the song's shape runs out ahead of the rider.
    */
-  private buildWaves(ride: Ride, look: RecordLook, notes: WaveNote[]) {
+  private noteHeights(ride: Ride, notes: WaveNote[]): Float32Array {
     const plan = this.plan, v = ride.speed;
     const s0 = ride.startS, s1 = plan.landS;
     const count = Math.max(2, Math.ceil((s1 - s0) / WAVE_STEP) + 1);
@@ -154,6 +164,13 @@ export class RecordView {
       const hold = (n.holdDuration ?? 0) * v;
       if (hold > 1) for (let i = Math.max(0, at(sn)); i <= Math.min(count - 1, at(sn + hold)); i++) h[i] = Math.max(h[i], 1.1);
     }
+    return h;
+  }
+
+  private buildWaves(ride: Ride, look: RecordLook, h: Float32Array) {
+    const plan = this.plan, v = ride.speed;
+    const s0 = ride.startS, s1 = plan.landS;
+    const count = h.length;
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), a = new THREE.Vector3();
     const pos = new Float32Array(count * 4 * 3), info = new Float32Array(count * 4 * 3), idx: number[] = [];
     for (let i = 0; i < count; i++) {
@@ -178,11 +195,79 @@ export class RecordView {
     g.setAttribute('info', new THREE.BufferAttribute(info, 3));
     g.setIndex(idx);
     this.waveMat = makeWaveMaterial(look);
-    const mesh = new THREE.Mesh(g, this.waveMat);
+    const mesh = (this.waves = new THREE.Mesh(g, this.waveMat));
     mesh.frustumCulled = false;
     mesh.renderOrder = 1;
     this.group.add(mesh);
     this.disposables.push(g, this.waveMat);
+  }
+
+  /**
+   * The routes not taken: each is the ride's own course pushed out sideways
+   * and up by an amount that grows from nothing at the fork and shrinks back
+   * to nothing at the crest, shaped like that route. They carry the same
+   * note waves, and fade out wherever they come within 30 m of the ride.
+   */
+  private buildGhosts(ride: Ride, look: RecordLook, h: Float32Array) {
+    const plan = this.plan, s0 = ride.startS;
+    if (plan.forkS === null) return;
+    const fork = plan.forkS, crest = plan.crestS;
+    const kinds = GHOST_ROUTES.filter((r) => r !== plan.route);
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), right = new THREE.Vector3(), d = new THREE.Vector3(), c = new THREE.Vector3(), a = new THREE.Vector3();
+    const UP = new THREE.Vector3(0, 1, 0);
+    const pos: number[] = [], info: number[] = [], vis: number[] = [], idx: number[] = [];
+    const STEP = 1;
+    const offset = (kind: RecordRoute, u: number, out: THREE.Vector3) => {
+      const e = Math.pow(Math.sin(Math.PI * u), 1.2);
+      switch (kind) {
+        case 'dive': { const th = Math.PI * 2 * 2.5 * u, r = 55 * e; return out.set(Math.cos(th) * r, (Math.abs(Math.sin(th)) * 0.7 + 0.25) * r, 0); }
+        case 'hills': return out.set(-80 * e, (18 + 14 * Math.sin(Math.PI * 2 * 3 * u)) * e, 0);
+        case 'straight': return out.set(95 * e, 30 * e, 0);
+        default: return out.set((-45 + 18 * Math.sin(Math.PI * 4 * u)) * e, 48 * e, 0);
+      }
+    };
+    for (let g = 0; g < kinds.length; g++) {
+      const steps = Math.ceil((crest - fork) / STEP);
+      for (let i = 0; i <= steps; i++) {
+        const s = fork + ((crest - fork) * i) / steps, u = i / steps;
+        ride.frame(s, p, q);
+        right.set(1, 0, 0).applyQuaternion(q).setY(0).normalize();
+        offset(kinds[g], u, d);
+        c.copy(p).addScaledVector(right, d.x).addScaledVector(UP, d.y);
+        c.y = Math.max(4, c.y);
+        const seen = Math.min(1, Math.max(0, (c.distanceTo(p) - 14) / 16));
+        const wave = h[Math.min(h.length - 1, Math.max(0, Math.round((s - s0) / WAVE_STEP)))] * 1.6;
+        // Each step: the ribbon's two edges, then each rail's curtain top and tip.
+        const base = pos.length / 3;
+        for (const side of [-1, 1]) {
+          a.copy(c).addScaledVector(right, side * 1.7);
+          pos.push(a.x, a.y, a.z);
+          info.push(-1, s, side > 0 ? 1 : 0);
+        }
+        for (const side of [-1, 1]) {
+          a.copy(c).addScaledVector(right, side * 1.7);
+          pos.push(a.x, a.y - 0.05, a.z, a.x, a.y - 0.05 - wave, a.z);
+          info.push(0, s, side > 0 ? 1 : 0, 1, s, side > 0 ? 1 : 0);
+        }
+        for (let k = 0; k < 6; k++) vis.push(seen);
+        if (i < steps) {
+          const nb = base + 6;
+          idx.push(base, base + 1, nb, base + 1, nb + 1, nb);
+          for (const t of [2, 4]) idx.push(base + t, base + t + 1, nb + t, base + t + 1, nb + t + 1, nb + t);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('info', new THREE.Float32BufferAttribute(info, 3));
+    geo.setAttribute('vis', new THREE.Float32BufferAttribute(vis, 1));
+    geo.setIndex(idx);
+    this.ghostMat = makeGhostMaterial(look);
+    const mesh = (this.ghosts = new THREE.Mesh(geo, this.ghostMat));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 1;
+    this.group.add(mesh);
+    this.disposables.push(geo, this.ghostMat);
   }
 
   /**
@@ -202,7 +287,15 @@ export class RecordView {
     // The record plays when the song is done: the label spins up to speed.
     this.spin += dt * (0.12 + finish * finish * 3.4);
     u.uSpin.value = this.spin;
+    if (this.ghostMat) {
+      this.ghostMat.uniforms.uPulse.value = pulse;
+      // Ghosts fade once the ride has crested and they have all joined it.
+      const show = Math.min(1, Math.max(0, (this.plan.crestS + 20 - s) / 30));
+      this.ghostMat.uniforms.uShow.value = show;
+      this.ghosts!.visible = show > 0; // gone after the crest: don't even rasterise them
+    }
     if (this.waveMat) {
+      this.waves!.visible = s < this.plan.landS + 10;
       this.waveMat.uniforms.uRider.value = s;
       this.waveMat.uniforms.uPulse.value = pulse;
     }
@@ -337,6 +430,48 @@ function makeWaveMaterial(look: RecordLook): THREE.ShaderMaterial {
         vec3 c = mix(uLeft, uRight, vInfo.z);
         vec3 col = c * (0.05 + 0.16 * v) + uTip * pow(v, 16.0) * 1.8;
         gl_FragColor = vec4(col * fade * (0.8 + uPulse * 0.4), 1.0);
+      }`,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+    toneMapped: false,
+  });
+}
+
+function makeGhostMaterial(look: RecordLook): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uPulse: { value: 0 },
+      uShow: { value: 1 },
+      uLeft: { value: look.lanes[0].clone() },
+      uRight: { value: look.lanes[2].clone() },
+      uTip: { value: look.accent.clone().lerp(look.light, 0.5) },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 info;
+      attribute float vis;
+      varying vec3 vInfo;
+      varying float vVis;
+      void main() {
+        vInfo = info;
+        vVis = vis;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uPulse, uShow;
+      uniform vec3 uLeft, uRight, uTip;
+      varying vec3 vInfo;
+      varying float vVis;
+      void main() {
+        float k = vVis * uShow;
+        if (k <= 0.001) discard;
+        vec3 c = mix(uLeft, uRight, vInfo.z);
+        vec3 col = vInfo.x < 0.0
+          ? c * 0.22 + uTip * 0.25 * pow(abs(vInfo.z * 2.0 - 1.0), 6.0)
+          : c * (0.03 + 0.08 * vInfo.x) + uTip * pow(vInfo.x, 16.0) * 1.1;
+        gl_FragColor = vec4(col * k * (0.75 + uPulse * 0.4), 1.0);
       }`,
     transparent: true,
     blending: THREE.AdditiveBlending,
