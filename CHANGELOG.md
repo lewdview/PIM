@@ -4,6 +4,29 @@ All notable advancements, architectural updates, features, and resolved trials &
 
 ---
 
+## [v2.6.0] - 2026-12-20
+
+### 🚀 Shipped since v2.5.0 (October–December 2026)
+
+- **Deluxe charts for all 365 days** baked (Nov 1), with Deluxe score listings; Deluxe opens at ≥97% (Prophecy tier) or by owning the day's Deluxe card.
+- **Waifu dress-up** with front/back views, colour pickers and the **Real Mode** base-layer toggle (UI label "Real mode", Off/On; code `Outfit.realMode`), merged Nov 2–4.
+- **Bonus claw machine**: its own page and full-screen cinematic event, server-rolled prizes, persistent per-account request UUIDs so a lost response retries without another debit (Nov 4).
+- **Audius Weekly contest** (Nov 9): weekly top 5 locked in as playable `aud-<trackId>` songs, week-scoped contest cards claimed on clear, claw-pull prizes; Beyond 365 Audius tracks playable with leaderboards. Audius song names fixed in live activity and the play log (PR #291, Dec 18; migration `20261217170000_audius_activity_labels.sql`).
+- **Run rewards saved-then-claimed** against a submitted run (PR #247, Nov 6); verified rewards skip shop daily caps. Reward tiers: ≥97% prophecy / ≥93% alpha / ≥80% special_picks / ≥60% taste; medals at 40 / 60 / 80 / 93%.
+- **Vault settlement cutover** (PR #257, Dec 13): run rewards, Stripe purchases and claw pulls settle atomically through the unified `vault_fulfillments` ledger; double fulfillment closed. See `docs/reward-payment-rollout.md`.
+- **Slash-to-rip pack opening** (Dec 15) and on-track lyrics / Poetic Lines colour pass (`src/pages/GamePlay/trackLyrics.ts`, Dec 12).
+- **VR mode** (PRs #283–#284, Dec 16): WebXR at `/vr` reusing Chart Master v6 charts, timing and lyrics; controller mallets, bare-hand tracking and the Rush ride (`src/pages/VRPage.tsx`, `src/xr/`).
+- **Echo/prophecy guards** (PR #285, Dec 16): echoes kept out of Prophecy and Bombshell packs, unreleased songs cannot become echoes or reach a pack, Special Picks odds corrected, Prophecy closes on day 365.
+- **Email-code + passkey sign-in** (PR #286, Dec 17): one sign-in window (email code or passkey); wallet sign-in remains for existing wallet players.
+- **After day 365** (PR #287, Dec 17): daily cards and limits keep working past the finale; released content stops at day 365 and the free daily card cycles back to day 1.
+- **Player invites** (PR #290, Dec 17): invite links pay bonus claw pulls (authenticated-only invite functions; migration `20261217160000_player_invites.sql`), with branded sign-in/invite emails.
+- **Rights & takedowns contact** added to the legal page (PR #289, Dec 20).
+- Gen1 remaster audio repointed and charts re-baked across the catalog (Dec 6).
+
+Cards and V⚡ remain game-database entries; nothing is deployed onchain. Pack sales are $0 to date; only revenue so far is $0.09 in Playgama ads. Playgama/Klyo chapter builds do not sell packs. Donation card + donor marquee are designed, not wired or live yet.
+
+---
+
 ## [v2.5.0] - 2026-10-11
 
 ### 🚀 Chart Master (v6) — audio-driven chart generation
