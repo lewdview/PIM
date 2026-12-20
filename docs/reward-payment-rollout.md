@@ -1,8 +1,15 @@
 # Reward and payment reconciliation
 
+**Status (December 20, 2026): shipped.** This work merged as PR #257 and cut
+over in production on December 13, 2026: run rewards, Stripe purchases and claw
+pulls now settle atomically through the unified `vault_fulfillments` ledger,
+and the previous double-fulfillment path is closed. The coordinated-cutover
+steps below are kept as the historical record of that rollout.
+
 This branch builds on merged #247 and supersedes the overlapping implementation
 in open #212. Do not merge #212 over this branch: it uses a different grant ledger
-and a time-expiring Stripe lock that does not atomically commit the minted cards.
+and a time-expiring Stripe lock that does not atomically commit the issued cards.
+Cards and V⚡ are game-database entries; nothing here is onchain.
 
 ## Resulting behavior
 
@@ -19,17 +26,17 @@ and a time-expiring Stripe lock that does not atomically commit the minted cards
   never caller-supplied category, quantity or user ID. Completed legacy receipts
   are honored only for their recorded owner. Anonymous receipt retrieval is refused.
 - A Stripe checkout produces its purchased pack, spark bundle, or ONE claw credit.
-  It cannot fulfill as a different product or credit/mint twice.
+  It cannot fulfill as a different product or credit/issue twice.
 - Claw pulls use a persistent per-account request UUID. A lost response can be
   retried without another debit. The server picks the prize. A lost grip consumes
-  one credit under the existing rule; failed minting consumes none.
+  one credit under the existing rule; failed issuance consumes none.
 - The settlement transaction commits cards, supply/echo allocation, counters,
   reward ledgers, credit debit and receipt together. Failed batches roll back together.
   Supply exhaustion fails the operation safely rather than inserting duplicate
   capped editions; retry recalculates the pack from the current supply.
 - Five-minute leases permit retrying abandoned work. A new lease fences the old
   worker: an expired worker cannot later commit or release a newer attempt.
-- A database trigger serializes actual Ultra inserts across every mint path and
+- A database trigger serializes actual Ultra inserts across every issuance path and
   enforces `admin_config.ultraRewardMax` (default 5). It leaves existing over-cap
   awards untouched. It does not use expiring reservations that can overbook slots.
 
@@ -67,7 +74,7 @@ separately from the production Vite build.
    `proof`, `fingerprint`, `ultra_reward`, and profile counters. Rehearse on a
    staging copy with the existing constraints/triggers.
 2. Stop new checkout/claim traffic and pause the OLD Stripe webhook delivery.
-   Drain existing invocations. An old webhook that independently mints bypasses
+   Drain existing invocations. An old webhook that independently issues cards and bypasses
    the new protocol; running both implementations together is unsafe. Stripe's
    pending deliveries must be replayed after the new endpoint is ready.
 3. Confirm #247's `20261106120000_gameplay_reward_payouts.sql` and the claw migration
@@ -99,8 +106,8 @@ separately from the production Vite build.
    a lost response, and a cancelled checkout. Do not make a real charge as a test.
 7. Verify five reward tiers with shop caps already exhausted; retry the same run,
    use a different qualifying run for the same song, and deliberately fail one
-   mint. Verify only unpaid earned tiers can retry, and campaign milestones cannot
-   pay twice. Test zero claw credits and a failed mint: balances must not go negative.
+   issuance. Verify only unpaid earned tiers can retry, and campaign milestones cannot
+   pay twice. Test zero claw credits and a failed issuance: balances must not go negative.
 8. Re-enable the NEW webhook, replay pending paid deliveries through it, then
    reopen new checkouts. Compare Stripe sessions, receipts, actual collection rows,
    claw grants and player balances. Check the Ultra count before/after concurrent
@@ -108,7 +115,7 @@ separately from the production Vite build.
    while the configured cap is five.
 
 Rollback must keep the new settlement backend while disabling new purchase/claim
-entry points. Restoring an old minting webhook or an unchecked reward client path
+entry points. Restoring an old card-issuing webhook or an unchecked reward client path
 reintroduces double fulfillment. Never delete receipts to retry a payment.
 
 ## Historical missing rewards and over-cap awards
@@ -137,8 +144,8 @@ evidence and returns one stable approval UUID for the player/song/tier.
 
 Then invoke vault-engine's `restoreApprovedReward` action with
 `{ "approvalId": "<returned UUID>" }` using the service role or an authenticated
-administrator. It mints the existing single pack for that tier through the same
-atomic settlement, with a unique `restore:<approval UUID>` receipt. A failed mint
+administrator. It issues the existing single pack for that tier through the same
+atomic settlement, with a unique `restore:<approval UUID>` receipt. A failed issuance
 can retry; a duplicate request returns the existing result. The player does not
 need to replay a song to receive the approved missing pack. This procedure must
 not be used simply because a backfill row has no `record_id`.
