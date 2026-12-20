@@ -40,8 +40,21 @@ function resolve(): Lang {
   return s === 'auto' ? deviceLang() : s;
 }
 
-const current: Lang = resolve();
+let current: Lang = resolve();
 if (typeof document !== 'undefined') document.documentElement.lang = current;
+
+/**
+ * Called once the Playgama Bridge is initialized, before the first render: the
+ * platform's language (bridge.platform.language) decides the interface language
+ * unless the player picked one in Options.
+ */
+export function applyPlatformLanguage(code: string | null | undefined): void {
+  if (!PORTAL || readLangSetting() !== 'auto') return;
+  const c = (code || '').toLowerCase().slice(0, 2);
+  const next: Lang = c === 'pl' ? 'pl' : 'en';
+  current = next;
+  if (typeof document !== 'undefined') document.documentElement.lang = next;
+}
 
 export function lang(): Lang {
   return current;

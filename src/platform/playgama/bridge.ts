@@ -11,6 +11,7 @@
  * - showRewarded(), purchase(): the monthly build's bonus-song unlocks.
  */
 import { installAudioGate, setGate } from './audioGate';
+import { applyPlatformLanguage } from '@/i18n';
 import { installPathShim } from './paths';
 import { menuBannerSpace } from './bannerLayout';
 
@@ -234,6 +235,7 @@ export async function initPlatform(): Promise<void> {
     return;
   }
 
+  try { applyPlatformLanguage(b.platform.language); } catch { /* keep the device language */ }
   ensureLocalStorage();
   await restoreSave(b);
   installSaveMirror();
