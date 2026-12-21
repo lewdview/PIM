@@ -25,6 +25,7 @@ import { SCENERY_VIEW, Scenery } from './vrScenery';
 import type { LevelLook } from './vrColors';
 import type { Body, SliceEvent, SliceJudge } from './vrSlice';
 import { SliceView } from './vrSliceView';
+import { RecordView, type WaveNote } from './vrRecord';
 import type { TrackArchetype } from '../pages/GamePlay/archetypes';
 
 export const LANE_SPACING = 0.42;
@@ -71,6 +72,10 @@ export interface StageOptions {
   end: number;
   /** Keeps a song's scenery the same every time. */
   seed: string;
+  /** Shown under the cover on Slice's record. */
+  title?: string;
+  /** The chart, for the note waves Slice rides in on. */
+  notes?: WaveNote[];
 }
 
 interface Particle { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; }
@@ -122,7 +127,11 @@ export class VRStage {
   private heavens = new THREE.Group();
   private deck = new THREE.Group();
   private chunks: { s0: number; s1: number; meshes: THREE.Mesh[] }[] = [];
-  private scenery!: Scenery;
+  private scenery: Scenery | null = null;
+  /** Slice's world: the record it rides to. */
+  private record: RecordView | null = null;
+  /** The poster sun and its rays: Ride's sky only. */
+  private sunParts: THREE.Object3D[] = [];
   private slabTex: THREE.CanvasTexture;
   private matcap: THREE.CanvasTexture;
   /** Distance the rider has travelled. */
@@ -244,6 +253,7 @@ export class VRStage {
     this.buildDeck();
     this.buildCourse();
     this.buildBackdrop(look.sleeve);
+    this.dressWorld();
 
     // Particles
     this.particleGeo = new THREE.BufferGeometry();
@@ -344,7 +354,7 @@ export class VRStage {
 
   private makeRide(): Ride {
     const o = this.opts;
-    return new Ride({ speed: this.speed, end: o.end, stageStarts: o.stageStarts, archetype: o.archetype, mode: this.play === 'slice' ? 'smooth' : this.mode });
+    return new Ride({ speed: this.speed, end: o.end, stageStarts: o.stageStarts, archetype: o.archetype, mode: this.play === 'slice' ? 'record' : this.mode, beat: this.beat });
   }
 
   /**
@@ -425,16 +435,39 @@ export class VRStage {
       this.chunks.push({ s0, s1, meshes });
     }
 
-    this.scenery = new Scenery(ride, {
-      beat: this.beat, seed: this.opts.seed, lanes: this.laneColors, accent: this.accent, slabTex: this.slabTex, matcap: this.matcap, headroom: this.play === 'slice' ? 1.2 : 0,
-    });
-    this.world.add(this.scenery.group);
+    if (ride.record) {
+      this.record = new RecordView(ride, {
+        lanes: this.laneColors, accent: this.accent, light: this.light, background: this.background, sleeve: this.opts.look.sleeve, glow: this.glowTex,
+      }, this.opts.title ?? '', this.opts.notes ?? []);
+      this.world.add(this.record.group);
+    } else {
+      this.scenery = new Scenery(ride, {
+        beat: this.beat, seed: this.opts.seed, lanes: this.laneColors, accent: this.accent, slabTex: this.slabTex, matcap: this.matcap, headroom: this.play === 'slice' ? 1.2 : 0,
+      });
+      this.world.add(this.scenery.group);
+    }
+    this.dressWorld();
   }
 
   private clearCourse() {
     for (const c of this.chunks) for (const m of c.meshes) { m.removeFromParent(); m.geometry.dispose(); }
     this.chunks = [];
     this.scenery?.dispose();
+    this.scenery = null;
+    this.record?.dispose();
+    this.record = null;
+  }
+
+  /** The record replaces Ride's floor grid and poster sun, and is seen from much further off. */
+  private dressWorld() {
+    const onRecord = !!this.record;
+    if (this.floor) this.floor.visible = !onRecord;
+    for (const o of this.sunParts) o.visible = !onRecord;
+    const far = onRecord ? 2000 : 220;
+    if (this.flatCamera && this.flatCamera.far !== far) {
+      this.flatCamera.far = far;
+      this.flatCamera.updateProjectionMatrix();
+    }
   }
 
   private get beat(): number {
@@ -489,7 +522,7 @@ export class VRStage {
       const th = Math.random() * Math.PI * 2;
       const ph = Math.acos(2 * Math.random() - 1);
       pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
-      pos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) * 0.8 - 4;
+      pos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) * 0.8 + 1; // above the horizon: never over the record
       pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
       const k = Math.pow(Math.random(), 3) * 0.9 + 0.1;
       this.tmpC.copy(WHITE);
@@ -511,6 +544,7 @@ export class VRStage {
     rays.position.copy(SUN).setZ(SUN.z - 2);
     rays.renderOrder = -8;
     this.heavens.add(rays);
+    this.sunParts.push(rays);
     this.disposables.push(rays.geometry);
 
     if (sleeve) {
@@ -530,6 +564,7 @@ export class VRStage {
       rim.position.copy(SUN);
       rim.renderOrder = -6;
       this.heavens.add(disc, rim);
+      this.sunParts.push(disc, rim);
       this.disposables.push(tex, disc.geometry, disc.material, rim.geometry, rim.material);
     }
   }
@@ -747,6 +782,8 @@ export class VRStage {
     this.skyMat.uniforms.uPulse.value = pulse * (0.4 + 0.6 * this.energy);
     this.raysMat.uniforms.uPulse.value = pulse * (0.3 + 0.7 * this.energy);
     this.raysMat.uniforms.uTime.value += dt;
+    // The record plays once the last note is done.
+    this.record?.update(this.ride, rider, ROAD + 1.55, pulse * (0.4 + 0.6 * this.energy), clamp01((t - this.opts.end - 0.4) / 2.6), dt);
 
     // Shockwaves
     let nring = 0;
@@ -821,7 +858,7 @@ export class VRStage {
       const on = c.s1 > s - 1 && c.s0 < s + VIEW;
       for (const m of c.meshes) m.visible = on;
     }
-    this.scenery.update(s);
+    this.scenery?.update(s);
     this.deck.position.y = 0.01 - this.stage.position.y;
     this.deck.scale.y = Math.max(0.3, this.stage.position.y - 0.05);
     for (const c of this.deck.children) if (c.name === 'post') c.visible = this.play === 'ride';
