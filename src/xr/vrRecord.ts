@@ -365,7 +365,7 @@ function makeDiscMaterial(look: RecordLook, label: THREE.Texture, R: number, lab
           // The gaps between tracks are smooth and catch more light.
           float bandR = (uR - uLabelR) / 6.0;
           float gap = smoothstep(0.468, 0.49, abs(fract((r - uLabelR) / bandR) - 0.5));
-          float runout = smoothstep(uLabelR * 1.22, uLabelR * 1.12, r);
+          float runout = 1.0 - smoothstep(uLabelR * 1.12, uLabelR * 1.22, r);
           float glossy = max(gap, runout);
           groove = mix(groove, 0.5, glossy);
           // Brushed highlight: brightest where the groove runs square to the half vector.
@@ -424,7 +424,7 @@ function makeWaveMaterial(look: RecordLook): THREE.ShaderMaterial {
       varying vec3 vInfo;
       void main() {
         float d = vInfo.y - uRider;
-        float fade = smoothstep(-1.0, 6.0, d) * smoothstep(${WAVE_VIEW.toFixed(1)}, ${(WAVE_VIEW * 0.45).toFixed(1)}, d);
+        float fade = smoothstep(-1.0, 6.0, d) * (1.0 - smoothstep(${(WAVE_VIEW * 0.45).toFixed(1)}, ${WAVE_VIEW.toFixed(1)}, d));
         if (fade <= 0.0) discard;
         float v = vInfo.x;
         vec3 c = mix(uLeft, uRight, vInfo.z);

@@ -14,7 +14,7 @@ import { holdLaneAt, isHold, releaseDir, requiredDir, slideTarget, type SwipeDir
 import { makeGateTexture } from './vrLook';
 import { LEVELS, type Body, type SliceEvent, type SliceJudge } from './vrSlice';
 
-const W = 0.34, H = 0.26, DEPTH = 0.075;
+const W = 0.4, H = 0.31, DEPTH = 0.09; // as big as the sectors allow without touching
 const VIEW = 44; // metres ahead that notes can be seen
 const MAX = 90, MAX_HALVES = 40, MAX_BEAMS = 420, MAX_FX = 16;
 const HALF_LIFE = 0.55;
@@ -25,6 +25,12 @@ const ANGLE: Record<SwipeDir, number> = {
   down: Math.PI, 'down-left': (3 * Math.PI) / 4, left: Math.PI / 2, 'up-left': Math.PI / 4,
 };
 const WHITE = new THREE.Color(1, 1, 1);
+/** Swipe and catch notes are blocks with their arrow inside: the face's level slot carries 10 + the arrow's angle. */
+const ARROW = 10;
+function noteDir(n: VRNoteState['note']): SwipeDir | undefined {
+  const to = slideTarget(n);
+  return to !== undefined ? (to > n.lane ? 'right' : 'left') : requiredDir(n);
+}
 const Z = new THREE.Vector3(0, 0, 1);
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const fade = (d: number) => 1 - THREE.MathUtils.smoothstep(d, VIEW * 0.45, VIEW);
@@ -44,7 +50,7 @@ export interface SliceStage {
   textures: { glow: THREE.Texture; strip: THREE.Texture; ring: THREE.Texture; chevron: THREE.Texture; matcap: THREE.Texture };
 }
 
-interface Half { born: number; lane: number; y: number; nx: number; ny: number; side: number; x: number; py: number; vx: number; vy: number; spin: number; }
+interface Half { born: number; lane: number; y: number; arrow: number; nx: number; ny: number; side: number; x: number; py: number; vx: number; vy: number; spin: number; }
 interface Fx { born: number; lane: number; x: number; y: number; angle: number; cut: boolean; }
 
 /** Instanced tablets: cover art on the face, the lane's colour round the rim, light inside where they're cut. */
@@ -119,7 +125,7 @@ export class SliceView {
     this.s = stage;
     stage.world.add(this.ahead);
     stage.stage.add(this.near);
-    const { glow, strip, ring, chevron, matcap } = stage.textures;
+    const { glow, strip, ring, matcap } = stage.textures;
 
     const art = new THREE.CanvasTexture(sleeve ?? document.createElement('canvas'));
     art.colorSpace = THREE.SRGBColorSpace;
@@ -166,16 +172,36 @@ export class SliceView {
             // Looking into a cut tablet: it is full of light.
             col = mix(vLane, uLight, 0.45) * (0.5 + vCut.w);
           } else {
-            float rim = smoothstep(0.80, 0.97, max(abs(f.x), abs(f.y)));
-            if (vN.z > 0.6) {
+            // A thick neon frame in the lane's colour, so lanes read apart even on alike art,
+            // and a bar that says which lane without colour: left edge, right edge, or top and bottom.
+            float rim = smoothstep(0.66, 0.78, max(abs(f.x), abs(f.y)));
+            float lane = vInfo.x;
+            float mark = lane < 0.5 ? 1.0 - smoothstep(-0.7, -0.62, f.x) : lane > 1.5 ? smoothstep(0.62, 0.7, f.x) : smoothstep(0.55, 0.64, abs(f.y));
+            if (vN.z > 0.6 && vInfo.y > 5.0) {
+              // A block with its chevron inside, pointing the way to swipe.
+              float a = vInfo.y - ${ARROW.toFixed(1)};
+              vec2 g = mat2(cos(a), -sin(a), sin(a), cos(a)) * (f * vec2(1.0, ${(H / W).toFixed(4)}));
+              vec2 q = vec2(abs(g.x), g.y);
+              // Distance to an upward chevron: two strokes meeting at the top.
+              vec2 pa = q - vec2(0.0, 0.25), ba = vec2(0.46, -0.46);
+              float d = length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+              float stroke = 1.0 - smoothstep(0.13, 0.16, d);
+              float edge = 1.0 - smoothstep(0.2, 0.24, d);
+              col = vLane * (0.22 + 0.12 * f.y);
+              col = mix(col, vec3(0.02), edge);
+              col = mix(col, mix(vLane, uLight, 0.55) * 1.7, stroke);
+              col = mix(col, vLane * 1.35, rim);
+              col = mix(col, mix(vLane, uLight, 0.6) * 1.5, smoothstep(0.93, 0.99, max(abs(f.x), abs(f.y))));
+            } else if (vN.z > 0.6) {
               vec2 uv = vec2(uPaint.x + uPaint.z * (vInfo.x + 0.5 + f.x * 0.5) / 3.0, 0.0);
               float tall = uPaint.z / 3.0 * ${(H / W).toFixed(4)};
               float mid = mix(uPaint.y + uPaint.w - tall * 0.5, uPaint.y + tall * 0.5, vInfo.y);
               uv.y = 1.0 - (mid - f.y * 0.5 * tall);
               vec3 paint = texture2D(uArt, uv).rgb;
-              col = mix(vLane * (0.25 + 0.25 * f.y), paint * 1.12, uHasArt);
-              col = mix(col, mix(vLane, uLight, 0.25) * 1.15, rim);
-            } else col = vLane * (0.45 + 0.4 * max(0.0, vN.y));
+              col = mix(vLane * (0.25 + 0.25 * f.y), mix(paint * 1.05, vLane, 0.18), uHasArt);
+              col = mix(col, vLane * 1.35, max(rim, mark));
+              col = mix(col, mix(vLane, uLight, 0.6) * 1.5, smoothstep(0.93, 0.99, max(abs(f.x), abs(f.y))));
+            } else col = vLane * (0.8 + 0.4 * max(0.0, vN.y));
             col += vLane * vInfo.z * (0.12 + 0.6 * rim);
           }
           col += mix(vLane, uLight, 0.7) * seam * 1.6;
@@ -193,11 +219,13 @@ export class SliceView {
     const add = (map: THREE.Texture | null, extra: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({
       map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false, ...extra,
     });
-    this.mics = this.instanced(micGeometry(), new THREE.MeshMatcapMaterial({ matcap, vertexColors: true, toneMapped: false }), MAX, this.ahead);
+    this.mics = this.instanced(micGeometry(), makeMicMaterial(stage.light), MAX, this.ahead);
     this.beams = this.instanced(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateX(Math.PI / 2), add(null), MAX_BEAMS, this.ahead);
     this.glows = this.instanced(new THREE.PlaneGeometry(1, 1), add(glow, { opacity: 0.55 }), MAX, this.ahead);
     this.shadows = this.instanced(new THREE.PlaneGeometry(0.5, 0.7).rotateX(-Math.PI / 2), add(glow, { opacity: 0.5 }), MAX, this.ahead);
-    this.chevrons = this.instanced(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshBasicMaterial({ map: chevron, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }), MAX * 3, this.ahead);
+    const arrow = makeArrowTexture();
+    this.owned.push(arrow);
+    this.chevrons = this.instanced(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: arrow, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }), MAX * 3, this.ahead);
     this.rings = this.instanced(new THREE.PlaneGeometry(0.5, 0.5), add(ring), MAX_FX, this.near);
     this.slashes = this.instanced(new THREE.PlaneGeometry(0.07, 1.1), add(strip), MAX_FX, this.near);
     this.fists = this.instanced(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshMatcapMaterial({ matcap, toneMapped: false }), 2, this.near);
@@ -228,7 +256,7 @@ export class SliceView {
       this.owned.push(geo, mesh.material);
       this.trails.push({ mesh, a: [], b: [], heat: [] });
     }
-    for (let i = 0; i < MAX_HALVES; i++) this.pieces.push({ born: -9, lane: 0, y: 0, nx: 1, ny: 0, side: 1, x: 0, py: 0, vx: 0, vy: 0, spin: 0 });
+    for (let i = 0; i < MAX_HALVES; i++) this.pieces.push({ born: -9, lane: 0, y: 0, arrow: 0, nx: 1, ny: 0, side: 1, x: 0, py: 0, vx: 0, vy: 0, spin: 0 });
     for (let i = 0; i < MAX_FX; i++) this.fx.push({ born: -9, lane: 0, x: 0, y: 0, angle: 0, cut: false });
   }
 
@@ -265,7 +293,7 @@ export class SliceView {
     const nx = -e.dy, ny = e.dx;
     for (const side of [1, -1]) {
       Object.assign(this.pieces[this.nextPiece++ % MAX_HALVES], {
-        born: t, lane, y: level, nx, ny, side, x: e.x, py: e.y,
+        born: t, lane, y: level, arrow: noteDir(e.ev.ns.note) ? ARROW + ANGLE[noteDir(e.ev.ns.note)!] : 0, nx, ny, side, x: e.x, py: e.y,
         vx: e.dx * 1.1 + nx * side * 0.75, vy: e.dy * 1.1 + ny * side * 0.75 + 0.35, spin: side * (2 + Math.random() * 3),
       });
     }
@@ -284,12 +312,12 @@ export class SliceView {
     const chevron = (x: number, y: number, dist: number, dir: SwipeDir, power: number, lane: number) => {
       if (nChev >= this.chevrons.instanceMatrix.count) return;
       S.spot(x, y, dist, d.position, d.quaternion);
-      d.position.add(this.p.set(0, 0, 0.06).applyQuaternion(d.quaternion));
+      d.position.add(this.p.set(0, 0, DEPTH / 2 + 0.03).applyQuaternion(d.quaternion));
       d.quaternion.multiply(this.quat.setFromAxisAngle(Z, ANGLE[dir]));
       d.scale.setScalar(1);
       d.updateMatrix();
       this.chevrons.setMatrixAt(nChev, d.matrix);
-      this.chevrons.setColorAt(nChev++, this.c.copy(S.laneColors[lane]).lerp(S.light, 0.75).multiplyScalar(power));
+      this.chevrons.setColorAt(nChev++, this.c.copy(S.laneColors[lane]).lerp(S.light, 0.35).multiplyScalar(0.5 + power * 1.3));
     };
 
     for (let i = this.first; i < notes.length; i++) {
@@ -324,7 +352,7 @@ export class SliceView {
         this.c.copy(color).multiplyScalar(dead ? 0.12 : ns.holdActive ? 1 : 0.6);
         for (let z = from; z < end - 0.01 && nBeam < MAX_BEAMS; z += stepLen) {
           at(Math.min(end, z + stepLen), this.q);
-          this.beams.setMatrixAt(nBeam, this.span(this.p, this.q, d.quaternion, ns.holdActive ? 0.016 : 0.012));
+          this.beams.setMatrixAt(nBeam, this.span(this.p, this.q, d.quaternion, ns.holdActive ? 0.022 : 0.017));
           this.beams.setColorAt(nBeam++, this.c.clone().multiplyScalar(fade(z)));
           this.p.copy(this.q);
         }
@@ -332,7 +360,7 @@ export class SliceView {
         const tail = (n.time + dur) * speed - rider;
         if (rel && tail > -0.5 && tail < VIEW && !dead) {
           const beat = 0.6 + 0.4 * Math.sin(t * 12);
-          for (let k = 0; k < 3; k++) chevron(S.laneX(lane) + (rel === 'left' ? -1 : rel === 'right' ? 1 : 0) * k * 0.13, y + (rel === 'up' ? 1 : 0) * k * 0.13, Math.max(0, tail), rel, (1 - k * 0.28) * beat, lane);
+          for (let k = 0; k < 3; k++) chevron(S.laneX(lane) + (rel === 'left' ? -1 : rel === 'right' ? 1 : 0) * k * 0.17, y + (rel === 'up' ? 1 : 0) * k * 0.17, Math.max(0, tail), rel, (1 - k * 0.25) * beat, lane);
         }
       }
 
@@ -348,10 +376,10 @@ export class SliceView {
 
       // Light behind it, and a pool of it on the road so height is easy to read
       if (nGlow < MAX && !dead) {
-        const power = (n.type === 'accent' ? 1.25 : 0.75) * fade(Math.max(0, dist)) * gone;
+        const power = (n.type === 'accent' ? 1.4 : 1) * fade(Math.max(0, dist)) * gone;
         this.p.copy(d.position);
         d.position.add(this.q.set(0, 0, -0.06).applyQuaternion(d.quaternion));
-        d.scale.setScalar(size * 0.85);
+        d.scale.setScalar(size * 1.05);
         d.updateMatrix();
         this.glows.setMatrixAt(nGlow, d.matrix);
         this.glows.setColorAt(nGlow, this.c.copy(color).multiplyScalar(power));
@@ -367,27 +395,17 @@ export class SliceView {
       if (mic) {
         if (nMic < MAX) {
           d.quaternion.multiply(this.quat.setFromAxisAngle(Z, inHand ? 0 : Math.sin(t * 2 + i) * 0.12 - 0.12));
-          d.scale.setScalar(size * 1.15);
+          d.scale.setScalar(size * (inHand ? 1.25 : 1.7));
           d.updateMatrix();
           this.mics.setMatrixAt(nMic, d.matrix);
-          this.mics.setColorAt(nMic++, this.c.copy(color).lerp(S.light, 0.3).multiplyScalar(dead ? 0.3 : 1.15));
+          this.mics.setColorAt(nMic++, this.c.copy(color).multiplyScalar(dead ? 0.25 : ns.holdActive ? 1.3 : 1));
         }
         continue;
       }
       d.updateMatrix();
-      this.notes.put(d.matrix, lane, level, (n.type === 'accent' ? 0.55 : 0.1) + (inHand ? 0.5 : 0), dead ? 0.3 : 1);
-
-      // Which way a catch wants to go, streaming off that side
-      const to = slideTarget(n);
-      const dir: SwipeDir | undefined = to !== undefined ? (to > lane ? 'right' : 'left') : requiredDir(n);
-      if (dir && !dead && !inHand && dist > -0.3) {
-        const flow = (t * 2.2) % 1;
-        for (let k = 0; k < 3; k++) {
-          const off = 0.02 + (k + flow) * 0.11;
-          const a = Math.sin(((k + flow) / 3) * Math.PI) * fade(dist);
-          chevron(S.laneX(lane) + (dir === 'right' ? off : dir === 'left' ? -off : 0), y + (dir === 'up' ? off : dir === 'down' ? -off : 0), dist, dir, a, lane);
-        }
-      }
+      // Swipes and catches are a block with their arrow inside, nothing streaming off them.
+      const dir = noteDir(n);
+      this.notes.put(d.matrix, lane, dir ? ARROW + ANGLE[dir] : level, (n.type === 'accent' ? 0.55 : 0.1) + (inHand ? 0.5 : 0), dead ? 0.3 : 1);
     }
     this.notes.commit();
     this.commit(this.mics, nMic);
@@ -405,7 +423,7 @@ export class SliceView {
       d.rotation.set(-age * 2, h.nx * h.side * age * 2.5, h.spin * age);
       d.scale.setScalar(1 - k * k);
       d.updateMatrix();
-      this.halves.put(d.matrix, h.lane, h.y / LEVELS[2], 0.2 * (1 - k), 1, h.nx, h.ny, h.side, 1 - k * 0.6);
+      this.halves.put(d.matrix, h.lane, h.arrow || h.y / LEVELS[2], 0.2 * (1 - k), 1, h.nx, h.ny, h.side, 1 - k * 0.6);
     }
     this.halves.commit();
 
@@ -511,3 +529,75 @@ function micGeometry(): THREE.BufferGeometry {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
 }
+
+/**
+ * The mic: a grille head lit from inside in its lane's colour, a neon band,
+ * and a dark handle with a coloured rim, so it reads at a glance as a mic
+ * and as that lane.
+ */
+function makeMicMaterial(light: THREE.Color): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uLight: { value: light } },
+    vertexShader: /* glsl */ `
+      varying vec3 vP, vN, vV, vCol;
+      void main() {
+        vP = position;
+        vCol = vec3(1.0);
+        #ifdef USE_INSTANCING_COLOR
+          vCol = instanceColor;
+        #endif
+        vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+        vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vV = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uLight;
+      varying vec3 vP, vN, vV, vCol;
+      void main() {
+        vec3 n = normalize(vN), v = normalize(vV);
+        float facing = max(0.0, dot(n, v));
+        float rim = pow(1.0 - facing, 2.5);
+        float spec = pow(max(0.0, dot(reflect(-v, n), normalize(vec3(0.3, 0.8, 0.5)))), 24.0);
+        vec3 col;
+        if (vP.y > 0.056) {
+          // Grille: a mesh of bright wire over a glowing core.
+          float ang = atan(vP.z, vP.x) * 9.0 / 3.14159265;
+          float wire = max(smoothstep(0.82, 0.95, abs(fract(ang) * 2.0 - 1.0)), smoothstep(0.82, 0.95, abs(fract(vP.y * 70.0) * 2.0 - 1.0)));
+          vec3 core = vCol * (1.1 + 0.4 * facing);
+          col = mix(core, mix(uLight, vCol, 0.3) * (0.9 + spec), wire);
+        } else if (vP.y > 0.03) {
+          col = mix(vCol, uLight, 0.25) * 1.6; // the band
+        } else {
+          col = vec3(0.07) + vec3(0.25) * spec + vCol * (0.15 + 1.1 * rim); // handle
+        }
+        col += vCol * rim * 0.5;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    toneMapped: false,
+  });
+}
+
+/** A bold single chevron with a dark outline, so it shows up against bright art and glow. */
+function makeArrowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const path = () => { ctx.beginPath(); ctx.moveTo(40, 170); ctx.lineTo(128, 72); ctx.lineTo(216, 170); };
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  path();
+  ctx.lineWidth = 70;
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+  ctx.stroke();
+  path();
+  ctx.lineWidth = 40;
+  ctx.strokeStyle = '#ffffff';
+  ctx.shadowColor = '#ffffff';
+  ctx.shadowBlur = 14;
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+

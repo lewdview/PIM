@@ -167,3 +167,31 @@ export async function readCover(...urls: (string | null | undefined)[]): Promise
     return neutral;
   }
 }
+
+/**
+ * Make sure the three lanes can be told apart at a glance. A cover with one
+ * strong colour gives three shades of it, which blur together in a headset:
+ * when any two lanes are too close, the most colourful lane keeps its hue and
+ * the others turn 80° either side of it, at full neon. Lanes that already
+ * differ keep the art's colours and are only lifted to glow.
+ */
+export function distinctLanes(hexes: readonly string[]): [string, string, string] {
+  const lch = hexes.map((h) => {
+    const n = parseInt(h.replace('#', ''), 16);
+    const [L, a, b] = toLab((n >> 16) & 255, (n >> 8) & 255, n & 255);
+    return { L, a, b, C: Math.hypot(a, b), h: Math.atan2(b, a) };
+  });
+  const apart = (i: number, j: number) => {
+    const p = lch[i], q = lch[j];
+    const dE = Math.hypot((p.L - q.L) * 0.6, p.a - q.a, p.b - q.b); // lightness counts for less on black
+    return dE > 0.11 && (Math.min(p.C, q.C) < 0.05 || hueGap(p.h, q.h) > 0.6);
+  };
+  const ok = apart(0, 1) && apart(1, 2) && apart(0, 2) && lch.every((c) => c.C > 0.06);
+  if (ok) return lch.map((c) => fromLch(Math.max(0.74, c.L), Math.max(0.12, c.C), c.h)) as [string, string, string];
+  let k = 0;
+  lch.forEach((c, i) => { if (c.C > lch[k].C) k = i; });
+  const base = lch[k];
+  const C = Math.max(0.17, Math.min(0.24, base.C * 1.2));
+  return [0, 1, 2].map((i) => fromLch(0.78, C, base.h + (i - k) * 80 * (Math.PI / 180))) as [string, string, string];
+}
+
