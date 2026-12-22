@@ -99,12 +99,14 @@ export function useWatchers(root: RefObject<HTMLElement | null>, claw: () => { x
 /** Petals puffed out of the horn once it has swallowed the pack. */
 export function HornPuff() {
   return (
-    <svg viewBox="-100 -100 200 200" className="horn-puff" aria-hidden>
+    <svg viewBox="0 0 200 200" className="horn-puff" aria-hidden>
+      <g transform="translate(100 100)">
       {Array.from({ length: 9 }, (_, i) => (
-        <g key={i} style={{ ['--a' as string]: `${-72 + i * 18}deg`, ['--d' as string]: `${(i * 5 % 9) * 22}ms`, ['--r' as string]: `${70 + (i * 7 % 4) * 14}%` }}>
+        <g key={i} className="puff-ray" style={{ ['--a' as string]: `${-72 + i * 18}deg`, ['--d' as string]: `${(i * 5 % 9) * 22}ms`, ['--r' as string]: `${58 + (i * 7 % 4) * 12}px` }}>
           <path className={i % 2 ? 'puff-heart' : 'puff-petal'} d="M0 0C-9 -9 -9 -22 0 -32C9 -22 9 -9 0 0Z" />
         </g>
       ))}
+      </g>
     </svg>
   );
 }
