@@ -253,6 +253,18 @@ function Skin({ d, mirrored, depth = 1 }: { d: string; mirrored?: boolean; depth
   return <Cel d={d} fill={SKIN} shade="#d9826e" shadeOpacity={0.55} line={SKIN_LINE} depth={depth} mirrored={mirrored} />;
 }
 
+/** A gel-pen white: one short, crisp stroke tapering out, with an optional dot after it. The marker
+ *  hand keeps its whites small and on the lit side only, so skin and knit never read as vinyl. */
+function Gel({ d, w = 1.5, dot }: { d: string; w?: number; dot?: [number, number] }) {
+  return (
+    <g fill="none" stroke="#ffffff" strokeLinecap="round">
+      <path d={d} strokeWidth={w} strokeOpacity="0.92" pathLength={1} strokeDasharray="0.82 1" />
+      <path d={d} strokeWidth={w * 0.55} strokeOpacity="0.92" />
+      {dot && <circle cx={dot[0]} cy={dot[1]} r={w * 0.45} fill="#ffffff" fillOpacity="0.92" stroke="none" />}
+    </g>
+  );
+}
+
 type Wrap = 'bust' | 'hips';
 const neutral = 'rgb(128,128,128)';
 const WRAP_MAPS: Record<Wrap, string> = {
@@ -650,7 +662,7 @@ function Scene({ category }: { category: string }) {
       {/* Floor plane darkens toward the viewer so the feet sit on something. */}
       <rect x="0" y="470" width="300" height="130" fill={`url(#${floorId})`} />
       {/* Floor shadow grounds the character in every scene. */}
-      <ellipse cx="150" cy="582" rx="56" ry="9" fill="#000" opacity="0.35" />
+      <path d="M96 582 C100 576 128 574 160 574.6 C190 575.2 214 578 216 582.6 C214 588 186 590.4 156 590.2 C126 590 98 587.6 96 582 Z" fill={SHADOW_INK} opacity="0.3" />
     </g>
   );
 }
@@ -948,11 +960,11 @@ function Body() {
           {/* Form shading: inner-thigh shadow where the thighs meet, a shade under the kneecap, and a
               shin highlight on the lit leg (dimmer on the far one). */}
           <path d="M150 400 C147 412 145.4 428 146.6 444 C148 438 149.4 424 150 410 Z" fill={SKIN_SHADE} stroke="none" />
-          <path d="M108 420 C112 432 118 442 124 448" fill="none" stroke="#ffffff" strokeOpacity={m ? 0.2 : 0.45} strokeWidth="2" strokeLinecap="round" />
+          {!m && <Gel d="M108.6 421 C110.4 426 112.6 430 115.4 433.6" />}
           {back ? <>
             {/* From behind: the crease behind the knee, a lit calf and the heel. */}
             <path d="M124.6 454 Q131 457.6 137.6 454" fill="none" stroke={SKIN_LINE} strokeOpacity="0.4" strokeWidth="0.9" />
-            <path d="M118 476 C117.6 488 119.6 498 123 506" fill="none" stroke="#ffffff" strokeOpacity={m ? 0.25 : 0.5} strokeWidth="2.2" strokeLinecap="round" />
+            {!m && <Gel d="M118.2 478 C118 484 118.6 489 119.8 493.6" />}
             <path d="M128.6 566 C129.6 573.6 134 578 139.6 578 C143 578 145.6 575 146.4 571" fill="none" stroke={SKIN_LINE} strokeOpacity="0.45" strokeWidth="0.9" />
             <path d="M130.4 574 Q136 578.6 142 576" fill="none" stroke={SKIN_SHADE} strokeWidth="1.6" strokeLinecap="round" />
           </> : <>
@@ -960,27 +972,21 @@ function Body() {
             {/* Kept faint and open-ended so the knee reads as form, not a doll's joint. */}
             <path d="M126 460.6 Q131 463.6 136 460.6 M128.4 449.4 Q131 448 133.6 449.4" fill="none" stroke={SKIN_LINE} strokeOpacity="0.22" strokeWidth="0.8" strokeLinecap="round" />
             <path d="M126 462 Q131 466 136.4 462 Q131 468 126 462 Z" fill={SKIN_SHADE} stroke="none" opacity="0.5" />
-            <path d="M134 472 C135 490 134.6 508 132.6 526" fill="none" stroke="#ffffff" strokeOpacity={m ? 0.25 : 0.55} strokeWidth="2.2" strokeLinecap="round" />
+            {!m && <Gel d="M134 476 C134.6 482 134.7 487 134.4 492" dot={[133.8, 497]} />}
             <path d={TOES} fill="none" stroke={SKIN_LINE} strokeOpacity="0.6" strokeWidth="0.8" strokeLinecap="round" />
             {/* Toenails on every toe (big toe largest), a crease where the toes meet the ball of the foot,
                 and a highlight down the instep. */}
             <path d="M142.6 578.6 Q144.6 576.2 146.6 578.6 Q144.6 579.8 142.6 578.6 Z M138 578.8 Q139 577.2 140 578.8 Q139 579.6 138 578.8 Z M133.8 578.6 Q134.7 577.1 135.6 578.6 Q134.7 579.4 133.8 578.6 Z M129.9 578.1 Q130.7 576.7 131.5 578.1 Q130.7 578.9 129.9 578.1 Z M126.2 577.2 Q126.9 576 127.6 577.2 Q126.9 577.9 126.2 577.2 Z"
               fill="#ffd9d0" stroke={SKIN_LINE} strokeOpacity="0.4" strokeWidth="0.4" />
             <path d="M126.4 574.4 Q136 572 147.4 574.6" fill="none" stroke={SKIN_SHADE} strokeWidth="1.6" strokeLinecap="round" />
-            <path d="M131 562 Q135 566 138.6 571" fill="none" stroke="#ffffff" strokeOpacity={m ? 0.18 : 0.35} strokeWidth="1.4" strokeLinecap="round" />
+            {!m && <Gel d="M131.4 563 Q133.4 565.4 135.2 568" w={1} />}
             <path d="M138.5 560 Q141.6 566 143.6 573" fill="none" stroke={SKIN_LINE} strokeOpacity="0.25" strokeWidth="0.7" />
           </>}
           <path d="M140 548 Q142 551 141 554.5 M128.6 551 Q127.6 554 128.8 557" fill="none" stroke={SKIN_LINE} strokeOpacity="0.4" strokeWidth="0.7" />
         </g>
       ))}
-      {/* Cool rim light along the shadow-side calf and outer thigh. */}
-      <g transform={MIRROR} fill="none" stroke="#dbeafe" strokeOpacity="0.7" strokeWidth="1.3" strokeLinecap="round">
-        <path d="M115.8 470 C113.8 480 114.2 490 117.2 500" />
-        <path d="M100.6 412 C104 420 108 428 112 434" />
-      </g>
       {/* Contact shadows where the feet meet the floor. */}
-      <ellipse cx="136" cy="581.4" rx="13" ry="2.2" fill="#000" opacity="0.3" />
-      <ellipse cx="164" cy="581.4" rx="13" ry="2.2" fill="#000" opacity="0.3" />
+      <path d="M123.6 580.6 Q136 578.6 149 580.8 Q137 584.4 123.6 580.6 Z M151 580.8 Q164 578.6 176.4 580.6 Q163 584.4 151 580.8 Z" fill={SHADOW_INK} opacity="0.5" />
     </g>
   );
 }
@@ -1024,7 +1030,7 @@ function UpperBody({ base, realMode = false }: { base: string; realMode?: boolea
           <path d="M77.6 290 C75.4 302 73.6 314 72.6 324" fill="none" strokeOpacity="0.18" strokeWidth="0.7" />
           <path d="M68.4 343 L67.6 351 M72 344 L71.6 352 M75.6 343.6 L75.8 351.6" fill="none" strokeOpacity="0.16" strokeWidth="0.6" strokeLinecap="round" />
           {/* Highlights down the outer edge of the upper arm and forearm, brighter on the lit arm. */}
-          <path d="M97 204 C91 212 88.4 224 87.6 238 M80.6 290 C78.8 300 77 310 75.6 320" fill="none" stroke="#ffffff" strokeOpacity={m ? 0.2 : 0.5} strokeWidth="2" strokeLinecap="round" />
+          {!m && <><Gel d="M95.6 207 C92.6 211 90.6 216 89.6 221.4" /><Gel d="M80.2 293 C79.4 297 78.7 301 78.2 304.6" w={1.2} /></>}
         </g>
       ))}
       <Skin d={NECK} depth={0.5} />
@@ -1055,7 +1061,7 @@ function UpperBody({ base, realMode = false }: { base: string; realMode?: boolea
           {[false, true].map((m) => (
             <path key={String(m)} transform={m ? MIRROR : undefined} d="M118 212 C110 222 110 238 120 246 C128 250 136 244 139 236" strokeOpacity="0.22" strokeWidth="1" />
           ))}
-          <path d="M106 216 C104 226 106 236 112 242" stroke="#ffffff" strokeOpacity="0.45" strokeWidth="2" />
+          <Gel d="M106.4 218 C105.4 223 105.8 228 107.6 232" />
         </g>
       ) : <path d="M130 200 Q138 203 145 200 M155 200 Q162 203 170 200 M147.5 198 Q150 200 152.5 198" fill="none" strokeOpacity="0.4" />}
       {/* Where the arms hang against the ribcage the torso's side contour is redrawn finer, so the
@@ -1070,7 +1076,7 @@ function UpperBody({ base, realMode = false }: { base: string; realMode?: boolea
       {!back && [0, 1].map((side) => (
         <g key={side} transform={side ? MIRROR : undefined}>
           <Skin d={BUST} mirrored={!!side} depth={0.8} />
-          <path d="M104 216 Q107 211 112 209" fill="none" stroke="#ffffff" strokeOpacity="0.55" strokeWidth="2.2" strokeLinecap="round" />
+          {!side && <Gel d="M104.4 215.4 Q107 211.4 111.4 209.4" w={1.4} />}
         </g>
       ))}
       {[false, true].map((m) => (
@@ -1089,13 +1095,8 @@ function UpperBody({ base, realMode = false }: { base: string; realMode?: boolea
       <path d="M177 278 C172 288 173 298 186 312 L192 318 L183 318 C174 308 168 296 171.4 283 Z" fill={SKIN_SHADE} stroke="none" />
       <path d="M123 278 C128 288 127 298 114 312 L111 315 C120 304 124 294 121.6 284 Z" fill={SKIN_SHADE} stroke="none" opacity="0.6" />
       {!back && <path d="M150 284 L150 293" fill="none" strokeOpacity="0.18" strokeWidth="0.9" strokeLinecap="round" />}
-      <path d="M126.4 286 C127.6 294 125 302 118 310" fill="none" stroke="#ffffff" strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" />
+      <Gel d="M126.6 288 C127.2 293 126.2 297.6 123.6 301.6" />
       {!back && <path d="M150 296 Q148.6 300 150 304" fill="none" strokeOpacity="0.35" strokeWidth="1" strokeLinecap="round" />}
-      {/* Cool rim light on the shadow side: outer upper arm, forearm and waist. */}
-      <g transform={MIRROR} fill="none" stroke="#dbeafe" strokeOpacity="0.7" strokeWidth="1.3" strokeLinecap="round">
-        <path d="M87.2 228 C85.8 242 84.2 256 82.6 268 M74.2 300 C72.8 310 71.6 320 70.6 330" />
-        <path d="M125.4 283 C128.6 291 128 299 119 309" />
-      </g>
       {/* Buttocks – only visible on the back */}
       <Buttocks realMode={realMode} />
       {!realMode && <>
@@ -1108,7 +1109,7 @@ function UpperBody({ base, realMode = false }: { base: string; realMode?: boolea
           {back && <>
             <path d="M149.6 380 C141 394 126 400.4 106 400.6 C122 405 139 403.6 148.6 396 Z" fill={BASE_SHADE} stroke="none" opacity="0.7" />
             <path d="M149 382 C141 395 127 400 108 400.4" fill="none" stroke={BASE_LINE} strokeOpacity="0.45" strokeWidth="0.9" strokeLinecap="round" />
-            <path d="M106 352 C110 340 122 334 136 337" fill="none" stroke="#ffffff" strokeOpacity={m ? 0.25 : 0.5} strokeWidth="2.4" strokeLinecap="round" />
+            {!m && <Gel d="M107.4 349 C110 343 115 339.4 121 338" w={1.6} />}
             <path d="M146 336 C143 352 143 368 146 380" fill="none" stroke={BASE_SHADE} strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" />
           </>}
         </g>
@@ -1120,10 +1121,8 @@ function UpperBody({ base, realMode = false }: { base: string; realMode?: boolea
       </g>
       {/* The shorts' hems cast a thin shadow round each thigh. */}
       <path d="M98.4 406 Q122 412 146 408 L146.4 412.4 Q123 416.6 100 411 Z M201.6 406 Q178 412 154 408 L153.6 412.4 Q177 416.6 200 411 Z" fill={SKIN_SHADE} stroke="none" />
-      <g fill="none" stroke="#ffffff" strokeLinecap="round">
-        <path d="M94 352 C94 366 96 380 100 392" strokeWidth="2.6" strokeOpacity="0.6" />
-        <path d="M112 330 C108 336 104 342 102 348" strokeWidth="2" strokeOpacity="0.45" />
-      </g>
+      <Gel d="M95.2 354 C95 360 95.4 366 96.6 371.6" w={1.8} dot={[97.6, 377]} />
+      <Gel d="M110.6 331.4 C108.4 334.4 106.6 337.6 105.4 341" w={1.3} />
       </>}
       {!realMode && (back ? <>
         {/* Racerback: the straps run from the shoulders into a centre panel down to a wide band. */}
@@ -1161,10 +1160,8 @@ function UpperBody({ base, realMode = false }: { base: string; realMode?: boolea
           <path d="M120.4 213.4 Q118.6 219 116.4 223 M125 214 Q124.4 219.6 122.6 224" strokeOpacity="0.2" strokeWidth="0.8" />
         </g>
         <path d="M119 268 Q150 275 181 268" fill="none" stroke={BASE_LINE} strokeOpacity="0.45" strokeLinecap="round" />
-        <g fill="none" stroke="#ffffff" strokeLinecap="round">
-          <path d="M103 238 C103 227 109 219 119 216.5" strokeWidth="3" strokeOpacity="0.75" />
-          <path d="M157 233 C159 225 165 220 173 218.5" strokeWidth="2.2" strokeOpacity="0.45" />
-        </g>
+        <Gel d="M103.6 234 C104.2 227 107.6 222 113 219" w={2} dot={[117.6, 217.6]} />
+        <Gel d="M158.4 229.4 C160 225.4 162.8 222.6 166.4 221" w={1.3} />
       </>)}
       {realMode && !back && (
         <g>
@@ -1179,21 +1176,23 @@ function UpperBody({ base, realMode = false }: { base: string; realMode?: boolea
           <ellipse cx="177.5" cy="237.1" rx="1.15" ry="0.95" fill="#ffffff" fillOpacity="0.38" />
         </g>
       )}
-      <BustShading upper={realMode} opacity={realMode ? 0.28 : 0.35} />
+      <BustShading upper={realMode} opacity={realMode ? 0.28 : 0.35} gel={false} />
     </g>
   );
 }
 
 /** Contour lines that sell the curves; reused on top of every top. */
-function BustShading({ opacity = 0.35, upper = true }: { opacity?: number; upper?: boolean }) {
+function BustShading({ opacity = 0.35, upper = true, gel = true }: { opacity?: number; upper?: boolean; gel?: boolean }) {
   if (useBack()) return null;
   return (
     <g fill="none" stroke="#000" strokeOpacity={opacity} strokeWidth="1.4" strokeLinecap="round">
       {/* Upper curves give tops the same rounded shape as the bust underneath. */}
       {upper && <path d="M96 236 C96 220 104 208 116 206 C128 204.5 140 210 147 222" strokeOpacity={opacity * 0.6} />}
       {upper && <path d="M204 236 C204 220 196 208 184 206 C172 204.5 160 210 153 222" strokeOpacity={opacity * 0.6} />}
-      {upper && <path d="M104 238 C104 227 110 219 120 216.5" stroke="#ffffff" strokeOpacity="0.5" strokeWidth="3" />}
-      {upper && <path d="M158 233 C160 225 166 220 174 218.5" stroke="#ffffff" strokeOpacity="0.3" strokeWidth="2.2" />}
+      {upper && !gel && <path d="M104 238 C104 227 110 219 120 216.5" stroke="#ffffff" strokeOpacity="0.5" strokeWidth="3" />}
+      {upper && !gel && <path d="M158 233 C160 225 166 220 174 218.5" stroke="#ffffff" strokeOpacity="0.3" strokeWidth="2.2" />}
+      {/* On tops the cloth takes the same small gel-pen whites as the base layer. */}
+      {upper && gel && <><Gel d="M104.4 233 C105 227 108.4 222 113.6 219" w={1.8} dot={[118, 217.6]} /><Gel d="M158.6 229.6 C160.2 225.6 163 222.8 166.6 221.2" w={1.2} /></>}
       <path d="M98 252 Q110 268 124 268 Q140 268 148 256" />
       <path d="M202 252 Q190 268 176 268 Q160 268 152 256" />
       <path d="M150 230 L150 246" strokeOpacity={opacity * 0.8} />
@@ -1229,10 +1228,7 @@ function Buttocks({ realMode = false }: { realMode?: boolean }) {
       />
 
       {/* Highlights on the lit (upper-left) side of each volume. */}
-      <g fill="none" stroke="#ffffff" strokeLinecap="round">
-        <path d="M104 344 C100 352 99 362 101 372" strokeOpacity="0.45" strokeWidth="2.4" />
-        <path d="M158 338 C166 332 176 332 184 336" strokeOpacity="0.25" strokeWidth="2" />
-      </g>
+      <Gel d="M103.4 348 C101.6 353 101 358 101.4 363" w={1.6} />
 
       {/* Real-mode only: subtle dimples of Venus + soft crease */}
       {realMode && (
