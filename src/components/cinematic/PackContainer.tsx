@@ -1644,13 +1644,15 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
         </div>
       )}
 
-      {/* ── PACK SHELL ──────────────────────────────────────────── */}
-      <AnimatePresence>
+      {/* ── PACK SHELL ────────────────────────────────────────────
+          popLayout: the fading pack leaves the flow, so the cards don't jump up when it unmounts */}
+      <AnimatePresence mode="popLayout">
         {showPack && (
           <motion.div
             key="pack-wrapper"
             ref={packRef}
             data-testid="pack-slash-target"
+            className={packDesignStyle === 'cyber_cartridge' ? undefined : 'fp-opener'}
             role="button"
             tabIndex={phase === 'idle' ? 0 : -1}
             aria-label="Slash across the pack to rip it open"
@@ -1682,7 +1684,9 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
             }
             exit={{ opacity: 0, scale: 0.8 }}
             style={{
-              position: 'relative', width: '220px', height: '300px',
+              position: 'relative', flexShrink: 0,
+              // The cyber cartridge is laid out in fixed pixels; foil packs scale (.fp-opener)
+              ...(packDesignStyle === 'cyber_cartridge' ? { width: '220px', height: '300px' } : {}),
               perspective: '800px', outline: 'none', zIndex: 20,
             }}
           >
