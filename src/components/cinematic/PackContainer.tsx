@@ -2063,6 +2063,9 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
                   fontWeight: 800, letterSpacing: '0.3em', textTransform: 'uppercase',
                   color: isBombshell ? '#FF1493' : 'rgba(255,255,255,0.45)',
                   textShadow: isBombshell ? '0 0 10px #FF1493' : 'none',
+                  // The tier title lands in this strip, so the counter steps aside for it
+                  opacity: tierReveal?.profile.title && tierReveal.stage !== 'charge' ? 0 : 1,
+                  transition: 'opacity 0.15s ease',
                 }}
               >
                 CARD {flipIndex + 1} / {cards.length}
