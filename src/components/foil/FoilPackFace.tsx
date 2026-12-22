@@ -8,6 +8,7 @@ export interface FoilPackFaceProps {
   coverUrl?: string;
   /** Used when coverUrl fails to load. */
   fallbackCoverUrl?: string;
+  /** Omit once the pack is owned (the openers) and the price sticker goes away. */
   price?: string;
   cardCount: number;
   tagline?: string;
@@ -15,6 +16,8 @@ export interface FoilPackFaceProps {
   brand?: string;
   /** Small line printed above the bottom seal. */
   footer?: ReactNode;
+  /** Pack category; packs with their own foil finish are styled off it. */
+  category?: string;
   /** Bombshell packs: the art is the whole wrapper instead of a window. */
   fullArt?: boolean;
   /** Inactive packs (off-centre in the carousel) stop animating. */
@@ -40,8 +43,9 @@ export default function FoilPackFace({
   price,
   cardCount,
   tagline,
-  brand = 'PIM : th3v4ult · 365 DAYS OF LIGHT & DARK',
+  brand = 'PIM : th3v4ult',
   footer,
+  category,
   fullArt = false,
   active = true,
   interactive = false,
@@ -109,7 +113,8 @@ export default function FoilPackFace({
   return (
     <div
       ref={tiltRef}
-      className={`fp-tilt${tracking ? ' is-tracking' : ''}${active ? '' : ' is-dim'}${className ? ` ${className}` : ''}`}
+      className={`fp-tilt${tracking ? ' is-tracking' : ''}${active ? '' : ' is-dim'}${fullArt ? ' is-fullart' : ''}${className ? ` ${className}` : ''}`}
+      data-pack={category}
       style={{ '--fp-accent': accent, ...style } as CSSProperties}
       onPointerMove={onPointerMove}
       onPointerDown={interactive && active
@@ -148,7 +153,7 @@ export default function FoilPackFace({
           </div>
         )}
 
-        <div className="fp-holo" style={{ opacity: fullArt ? 0.38 : undefined }} />
+        <div className="fp-holo" />
         {active && <div className="fp-glitter" />}
         <div className="fp-pillow" />
         <div className="fp-crinkle" />

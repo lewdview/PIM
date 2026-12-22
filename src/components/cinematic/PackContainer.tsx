@@ -344,8 +344,8 @@ function FoilPackShell({ meta, phase, cut }: { meta: RevealPackMeta; phase: Phas
       label={meta.label || (isBombshell ? 'BOMBSHELL' : 'VAULT PACK')}
       coverUrl={coverUrl}
       fallbackCoverUrl={isBombshell ? '/data/packs/bs_cover.png' : undefined}
+      category={meta.category}
       fullArt={isBombshell}
-      price={meta.price}
       cardCount={meta.cardCount || 1}
       tagline={isBombshell ? 'Bombshell anime graffiti cards' : variant.tagline}
       active={!isTorn}

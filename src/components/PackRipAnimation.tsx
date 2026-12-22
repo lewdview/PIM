@@ -90,8 +90,8 @@ function FoilRipPack({ meta, phase }: { meta: RevealPackMeta; phase: Phase }) {
       accent={meta.accent}
       label={meta.label}
       coverUrl={meta.coverImage || (isBombshell ? undefined : getPackCoverFallback(meta.category))}
+      category={meta.category}
       fullArt={isBombshell && !!meta.coverImage}
-      price={meta.price}
       cardCount={meta.cardCount}
       tagline={get365CardVariantStyle(meta.category || meta.label).tagline}
       active={!isRipping}

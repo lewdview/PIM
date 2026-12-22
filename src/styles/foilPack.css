@@ -19,8 +19,8 @@
 }
 
 @keyframes fp-glitter {
-  0%, 100% { opacity: 0.2; }
-  50% { opacity: 0.5; }
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
 }
 
 .fp-tilt {
@@ -59,18 +59,27 @@
 
 .foilpack > * { position: absolute; pointer-events: none; }
 
-/* 1. Anodised metal tinted by the pack colour */
+/* 1. Anodised metal tinted by the pack colour. Kept deep so the holo above it
+   has something to light up; pale metal just washes the rainbow out. */
 .fp-metal {
   inset: 0;
   background:
     repeating-linear-gradient(90deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 3px),
     linear-gradient(168deg,
-      color-mix(in srgb, var(--fp-accent) 55%, #fff) 0%,
-      var(--fp-accent) 16%,
-      color-mix(in srgb, var(--fp-accent) 45%, #07050d) 44%,
-      color-mix(in srgb, var(--fp-accent) 78%, #fff) 70%,
-      color-mix(in srgb, var(--fp-accent) 35%, #05040a) 100%);
+      color-mix(in srgb, var(--fp-metal, var(--fp-accent)) 80%, #fff) 0%,
+      color-mix(in srgb, var(--fp-metal, var(--fp-accent)) 82%, #07050d) 14%,
+      color-mix(in srgb, var(--fp-metal, var(--fp-accent)) 34%, #07050d) 44%,
+      color-mix(in srgb, var(--fp-metal, var(--fp-accent)) 72%, #07050d) 72%,
+      color-mix(in srgb, var(--fp-metal, var(--fp-accent)) 28%, #05040a) 100%);
   z-index: 0;
+}
+/* Dark pack: near-black foil, violet only where light catches it */
+.fp-tilt[data-pack='dark'] { --fp-metal: #1d1433; }
+.fp-tilt[data-pack='dark'] .fp-seal {
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.4) 0 0.5cqw, rgba(0,0,0,0.45) 0.5cqw 1.2cqw),
+    linear-gradient(180deg, #3a2a63, #0b0716);
+  background-blend-mode: overlay, normal;
 }
 .fp-metal-art {
   inset: 0;
@@ -141,38 +150,52 @@
     radial-gradient(circle at 50% 44%, transparent 40%, color-mix(in srgb, var(--fp-accent) 30%, transparent) 100%);
 }
 
-/* 3. Holographic rainbow that tracks the light */
+/* 3. Holographic rainbow that tracks the light. It sits on the metal, under
+   the art window, so the foil can run hot while the art stays clean. */
 .fp-holo {
   inset: 0;
-  z-index: 5;
+  z-index: 2;
   mix-blend-mode: color-dodge;
-  opacity: 0.55;
+  opacity: 0.62;
   background:
     repeating-linear-gradient(115deg,
-      hsl(330 100% 65% / 0.55) 0%,
-      hsl(45 100% 60% / 0.5) 8%,
-      hsl(140 100% 55% / 0.5) 16%,
-      hsl(195 100% 60% / 0.55) 24%,
-      hsl(265 100% 65% / 0.5) 32%,
-      hsl(330 100% 65% / 0.55) 40%);
+      hsl(330 100% 58% / 0.8) 0%,
+      hsl(45 100% 52% / 0.75) 5%,
+      hsl(140 100% 46% / 0.7) 10%,
+      hsl(195 100% 52% / 0.8) 15%,
+      hsl(265 100% 60% / 0.8) 20%,
+      hsl(330 100% 58% / 0.8) 25%);
   background-size: 260% 260%;
   background-position: var(--fp-x) var(--fp-y);
-  -webkit-mask: radial-gradient(farthest-corner circle at var(--fp-x) var(--fp-y), #000 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0.15) 100%);
-  mask: radial-gradient(farthest-corner circle at var(--fp-x) var(--fp-y), #000 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0.15) 100%);
+  -webkit-mask: radial-gradient(farthest-corner circle at var(--fp-x) var(--fp-y), #000 0%, rgba(0,0,0,0.7) 45%, rgba(0,0,0,0.3) 100%);
+  mask: radial-gradient(farthest-corner circle at var(--fp-x) var(--fp-y), #000 0%, rgba(0,0,0,0.7) 45%, rgba(0,0,0,0.3) 100%);
 }
+/* Irregular flecks (thresholded noise), not a repeating dot grid */
 .fp-glitter {
   inset: 0;
-  z-index: 6;
+  z-index: 2;
   mix-blend-mode: color-dodge;
-  background-image:
-    radial-gradient(circle at 20% 30%, #fff 0 0.35px, transparent 0.9px),
-    radial-gradient(circle at 70% 60%, #fff 0 0.35px, transparent 0.9px),
-    radial-gradient(circle at 45% 85%, #fff 0 0.3px, transparent 0.8px);
-  background-size: 7px 7px, 11px 11px, 5px 5px;
-  -webkit-mask: radial-gradient(circle at var(--fp-x) var(--fp-y), #000 0%, transparent 55%);
-  mask: radial-gradient(circle at var(--fp-x) var(--fp-y), #000 0%, transparent 55%);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' width='240' height='240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 14 0 0 0 -9.4'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 240px 240px;
+  -webkit-mask: radial-gradient(circle at var(--fp-x) var(--fp-y), #000 0%, transparent 65%);
+  mask: radial-gradient(circle at var(--fp-x) var(--fp-y), #000 0%, transparent 65%);
   animation: fp-glitter 2.4s ease-in-out infinite;
 }
+/* Dark keeps its sheen in the violets, with wide black gaps between bands */
+.fp-tilt[data-pack='dark'] .fp-holo {
+  mix-blend-mode: screen; /* dodge drags violet to pure blue on metal this dark */
+  opacity: 0.8;
+  background-image: repeating-linear-gradient(115deg,
+    transparent 0%,
+    hsl(272 80% 45% / 0.65) 6%,
+    hsl(300 75% 48% / 0.5) 9%,
+    hsl(258 80% 50% / 0.55) 12%,
+    transparent 18%,
+    transparent 25%);
+}
+/* Full-art wrappers have no bare metal, so the holo lies lightly over the art */
+.is-fullart .fp-holo { z-index: 5; opacity: 0.3; }
+.is-fullart .fp-glitter { display: none; }
 .fp-glare {
   inset: 0;
   z-index: 9;
@@ -253,22 +276,24 @@
 
 /* 7. Brand line above the window */
 .fp-brand {
-  top: 12.6%;
+  top: 12.9%;
   left: 0;
   right: 0;
   z-index: 12;
   text-align: center;
-  font: 800 2.6cqw/1 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: 0.32em;
+  font: 800 3.6cqw/1 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
   color: rgba(255, 255, 255, 0.9);
-  text-shadow: 0 0.3cqw 0.6cqw rgba(0, 0, 0, 0.8);
+  text-shadow: 0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.9), 0 0 1.6cqw rgba(0, 0, 0, 0.7);
 }
 
 /* 8. Embossed chrome title */
 .fp-title {
   left: 6%;
   right: 6%;
-  top: 66.5%;
+  /* clears the 365 seal, which ends 8.6cqw below the window */
+  top: calc(61% + 12cqw);
   z-index: 12;
   text-align: center;
   text-transform: uppercase;

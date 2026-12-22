@@ -281,6 +281,7 @@ export function ClassicFoilPackBag({
           label={cfg.label}
           coverUrl={foilCoverUrl}
           fallbackCoverUrl={isBombshell ? '/data/packs/bs_cover.png' : undefined}
+          category={category}
           fullArt={isBombshell}
           price={tier.price}
           cardCount={tier.cardCount}
