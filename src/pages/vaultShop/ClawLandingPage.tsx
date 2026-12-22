@@ -7,7 +7,9 @@ import { audioManager } from '../../game/audio';
 import { logAnalyticsEvent } from '../../services/telemetryService';
 import { CLAW_PULL_PRICE } from '../../services/vaultService';
 import { getPendingInvite } from '../../services/inviteService';
-import { CartoonClaw } from './ClawEvent';
+import ClawField from './claw/ClawField';
+import { LilyClaw } from './claw/ClawArt';
+import { INK, TRY_INKS, inkVars } from './claw/clawInks';
 import { MysteryPack, MYSTERY_ACCENTS, PackToken } from './PackToken';
 import { clawPrizePacks, clawPrizeWeight } from './clawPits';
 import MainBrandLogo from '../../components/MainBrandLogo';
@@ -267,20 +269,23 @@ function PracticeCabinet({ onConvert, source }: { onConvert: () => void; source:
     logAnalyticsEvent('claw_funnel_practice_grab', { source });
   }, [phase, x, drop, source]);
 
+  const center = useCallback(() => {
+    const w = glassRef.current?.clientWidth ?? 0;
+    return { x: x.get() * w, y: cable.get() + 74 };
+  }, [x, cable]);
+
   return (
-    <div className="cb-cab">
+    <div className="cb-cab" style={{ ...inkVars(TRY_INKS[0]), ['--ink' as string]: INK }}>
       <div className="cb-cab-marquee">
-        <span className="cb-cab-bulbs" aria-hidden />
         <b>CLAW</b><i>BOT</i>
       </div>
       <div ref={glassRef} className="cb-cab-glass" onClick={phase === 'swing' ? doDrop : undefined} role="presentation">
-        <div className="cb-cab-rays" aria-hidden />
-        <div className="cb-cab-rail" aria-hidden />
+        <ClawField inks={TRY_INKS[0]} center={center} />
+        <div className="cb-cab-rail claw-curl-rail" aria-hidden />
         <motion.div className="cb-cab-rig" style={{ left }}>
-          <motion.div className="cb-cab-cable" style={{ height: cable }} />
+          <motion.div className="claw-stem" style={{ height: cable }}><div className="cm-vine" /></motion.div>
           <div className="cb-cab-head">
-            <CartoonClaw open={open} />
-            <span className="cb-cab-eyes" aria-hidden><i /><i /></span>
+            <LilyClaw open={open} />
             {grabbed !== null && lifting && <span className="cb-cab-held"><MysteryPack accent={MYSTERY_ACCENTS[grabbed]} /></span>}
           </div>
         </motion.div>

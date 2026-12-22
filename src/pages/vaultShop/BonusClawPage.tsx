@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence, useAnimationFrame, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { useLocation } from 'wouter';
-import { ArrowLeft, Ticket, Play } from 'lucide-react';
+import { ArrowLeft, Ticket } from 'lucide-react';
 import { useVaultStore } from '../../store/useVaultStore';
 import { useLoadingToast } from '../../store/useLoadingToast';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -12,13 +12,17 @@ import {
   CLAW_PULL_PRICE,
   type OwnedCard,
 } from '../../services/vaultService';
-import ClawEvent, { CartoonClaw, type ClawWinResult } from './ClawEvent';
+import ClawEvent, { type ClawWinResult } from './ClawEvent';
+import ClawField from './claw/ClawField';
+import { LilyClaw, PosterText } from './claw/ClawArt';
+import { INK, TRY_INKS, inkVars } from './claw/clawInks';
 import { PackToken, MysteryPack, MYSTERY_ACCENTS } from './PackToken';
 import InvitePanel from './InvitePanel';
 import { CLAW_CREDITS_EVENT } from '../../services/inviteService';
 import { logAnalyticsEvent } from '../../services/telemetryService';
 import { clawPrizePacks, clawPrizeWeight, rollClawPrize, type PitPack } from './clawPits';
 import '../../styles/vaultShop.css';
+import '../../styles/clawMachine.css';
 
 const PENDING_KEY = 'pim_claw_pending_session';
 const LAUNCH_TILTS = [-12, 7, -4, 10, -8, 3, -10, 6, -2, 9];
@@ -162,78 +166,35 @@ export default function BonusClawPage() {
     setLocation('/vault/reveal');
   }, [addToCollection, loadVaultData, startReveal, setLocation]);
 
-  const playLabel = !user ? 'Sign in to play' : credits > 0 ? 'PLAY' : `${CENTS} · PLAY`;
+  const pulls = `${credits} pull${credits === 1 ? '' : 's'}`;
+  const playNote = !user ? 'Sign in to play' : credits > 0 ? `${pulls} ready` : `${CENTS} a pull`;
 
   return (
-    <div className="claw-page">
-      <div className="claw-room" aria-hidden />
+    <div className="claw-page cm" style={{ ...inkVars(TRY_INKS[0]), ['--ink' as string]: INK }}>
+      <section className="cm-poster">
+        <PosterScene paused={playing} onPlay={play} />
 
-      <header className="claw-top">
-        <div>
-          <p className="claw-kicker">Arcade floor</p>
-          <h1 className="claw-title">Bonus claw</h1>
-        </div>
-        <div className="claw-top-actions">
-          <span className="claw-pulls" aria-live="polite"><Ticket size={16} /> <b>{credits}</b> pull{credits === 1 ? '' : 's'}</span>
-          <button type="button" className="claw-chip" onClick={() => setLocation('/next-vault')}>
-            <ArrowLeft size={14} /> Vending machine
+        <div className="cm-top">
+          <button type="button" className="cm-chip" onClick={() => setLocation('/next-vault')}>
+            <ArrowLeft size={16} /> Vending machine
           </button>
+          <span className="cm-chip cm-chip-pulls" aria-live="polite"><Ticket size={16} /> {pulls}</span>
         </div>
-      </header>
 
-      <main className="clawl">
-        <section className="clawl-cab">
-          <div className="clawl-marquee"><span>BONUS</span> CLAW</div>
-          <div className="clawl-glass" onClick={play} role="presentation">
-            <div className="clawx-rays" aria-hidden />
-            <div className="clawl-rail" aria-hidden />
-            <div className="clawl-claw" aria-hidden><CartoonClaw open /></div>
-            <div className="clawl-pile" aria-hidden>
-              {[0, 1].map(row => (
-                <div key={row} className={`clawl-heap clawl-heap-${row ? 'front' : 'back'}`}>
-                  {Array.from({ length: row ? 8 : 7 }, (_, i) => (
-                    <span key={i} className="clawl-pack" style={{ rotate: `${LAUNCH_TILTS[(i + row * 3) % LAUNCH_TILTS.length]}deg` }}>
-                      <MysteryPack accent={MYSTERY_ACCENTS[(i * 3 + row * 5) % MYSTERY_ACCENTS.length]} />
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-          <motion.button
-            type="button"
-            className="clawl-play"
-            onClick={play}
-            whileTap={{ scale: 0.94 }}
-            animate={{ scale: [1, 1.04, 1] }}
-            transition={{ repeat: Infinity, duration: 1.4 }}
-          >
-            <Play size={26} fill="currentColor" /> {playLabel}
-          </motion.button>
-          <ol className="clawl-how">
-            <li><b>1</b> The claw swings on its own. Tap to drop it.</li>
-            <li><b>2</b> Every pull gets you 3 tries.</li>
-            <li><b>3</b> Every pack is covered. Win one and see what’s inside.</li>
-          </ol>
-        </section>
+        <h1 className="cm-title"><PosterText phrase="bonusClaw" label="Bonus claw" /></h1>
 
-        <section className="clawl-prizes" aria-labelledby="clawl-prizes-h">
-          <h2 id="clawl-prizes-h">What’s in the machine</h2>
-          <p className="claw-muted">Each win is one of these packs, at these odds.</p>
-          <ul>
-            {odds.map(({ pack, pct }) => (
-              <li key={pack.id}>
-                <span className="clawl-prize-pack"><PackToken pack={pack} hidePrice /></span>
-                <span className="clawl-prize-odds">{pct >= 1 ? pct.toFixed(1) : pct.toFixed(2)}%</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="cm-floor">
+          <button type="button" className="cm-play" onClick={play} aria-label={`Play. ${playNote}`}>
+            <PosterText phrase="play" />
+          </button>
+          <p className="cm-play-note">{playNote}</p>
+        </div>
+      </section>
 
-        <section className="claw-pullbar clawl-bar">
-          <span className="claw-pulls"><Ticket size={16} /> <b>{credits}</b> pull{credits === 1 ? '' : 's'}</span>
-          <button type="button" className="claw-btn claw-btn-gold" onClick={buyPull}>{CENTS} · 1 pull</button>
-          <form className="claw-code" onSubmit={redeem}>
+      <main className="cm-body">
+        <section className="cm-get" aria-label="Get pulls">
+          <button type="button" className="claw-ink-btn" onClick={buyPull}>Buy a pull for {CENTS}</button>
+          <form className="cm-code" onSubmit={redeem}>
             <input
               value={code}
               onChange={e => setCode(e.target.value)}
@@ -241,8 +202,30 @@ export default function BonusClawPage() {
               aria-label="Bonus code for a claw pull"
               autoCapitalize="characters" autoComplete="off" spellCheck={false}
             />
-            <button type="submit" className="claw-btn claw-btn-ghost" disabled={redeeming || !code.trim()}>Redeem</button>
+            <button type="submit" disabled={redeeming || !code.trim()}>Redeem</button>
           </form>
+        </section>
+
+        <section aria-labelledby="cm-how-h">
+          <h2 id="cm-how-h">How a pull works</h2>
+          <ol className="cm-how">
+            <li><b>1</b><p>The claw swings on its own. Tap to drop it.</p></li>
+            <li><b>2</b><p>Every pull gets you three tries.</p></li>
+            <li><b>3</b><p>Every pack is sealed. Win one and see what’s inside.</p></li>
+          </ol>
+        </section>
+
+        <section aria-labelledby="cm-prizes-h">
+          <h2 id="cm-prizes-h">What’s in the machine</h2>
+          <p className="cm-lede">Each win is one of these packs, at these odds.</p>
+          <ul className="cm-prizes">
+            {odds.map(({ pack, pct }) => (
+              <li key={pack.id}>
+                <span className="cm-prize-pack"><PackToken pack={pack} hidePrice /></span>
+                <span className="cm-prize-odds">{pct >= 1 ? pct.toFixed(1) : pct.toFixed(2)}%</span>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <InvitePanel onMessage={setToast} />
@@ -259,6 +242,52 @@ export default function BonusClawPage() {
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/** The poster's moving picture: the lily idling on its vine over the heap, with the rings behind. */
+function PosterScene({ paused, onPlay }: { paused: boolean; onPlay: () => void }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const lilyRef = useRef<HTMLDivElement>(null);
+  const still = useReducedMotion();
+  const x = useMotionValue(0);
+  const tilt = useTransform(x, [-1, 1], [5, -5]);
+  const shift = useTransform(x, v => v * 64);
+  const [open, setOpen] = useState(true);
+
+  useAnimationFrame(t => { if (!still && !paused) x.set(Math.sin(t / 1100)); });
+  // The petals flex now and then, so it reads as something that grabs.
+  useEffect(() => {
+    if (still || paused) return;
+    const id = setInterval(() => { setOpen(false); setTimeout(() => setOpen(true), 420); }, 3600);
+    return () => clearInterval(id);
+  }, [still, paused]);
+
+  const center = useCallback(() => {
+    const root = rootRef.current, lily = lilyRef.current;
+    if (!root || !lily) return { x: 0, y: 0 };
+    return { x: lily.offsetLeft + lily.offsetWidth / 2 + shift.get(), y: lily.offsetTop + lily.offsetHeight * 0.6 };
+  }, [shift]);
+
+  return (
+    <div ref={rootRef} className="cm-scene" onClick={onPlay} role="presentation">
+      <ClawField inks={TRY_INKS[0]} center={center} paused={paused} />
+      <motion.div className="cm-stem" style={{ x: shift }} aria-hidden><div className="cm-vine" /></motion.div>
+      <motion.div ref={lilyRef} className="cm-lily" style={{ x: shift, rotate: tilt }} aria-hidden>
+        <LilyClaw open={open} width={150} />
+      </motion.div>
+      <div className="cm-heap" aria-hidden>
+        {[0, 1, 2].map(row => (
+          <div key={row} className={`cm-heap-row cm-heap-${row}`}>
+            {Array.from({ length: 11 }, (_, i) => (
+              <span key={i} style={{ rotate: `${LAUNCH_TILTS[(i + row * 3) % LAUNCH_TILTS.length]}deg`, translate: `0 ${(i * 7 + row * 5) % 4 * -5}px` }}>
+                <MysteryPack accent={MYSTERY_ACCENTS[(i * 3 + row * 5) % MYSTERY_ACCENTS.length]} />
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

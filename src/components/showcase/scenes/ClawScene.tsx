@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { motion, animate, useMotionValue, useTransform, AnimatePresence } from 'framer-motion';
 import type { SceneProps } from '../sceneKit';
 import '../../../styles/vaultShop.css';
 import { useSceneScript } from '../sceneKit';
-import { CartoonClaw } from '../../../pages/vaultShop/ClawEvent';
+import ClawField from '../../../pages/vaultShop/claw/ClawField';
+import { INK, TRY_INKS, inkVars } from '../../../pages/vaultShop/claw/clawInks';
+import { HornBack, HornFront, LilyClaw, TryBud } from '../../../pages/vaultShop/claw/ClawArt';
 import { MysteryPack, MYSTERY_ACCENTS, PackToken } from '../../../pages/vaultShop/PackToken';
 import { clawPrizePacks } from '../../../pages/vaultShop/clawPits';
 
@@ -23,6 +25,8 @@ export default function ClawScene({ active }: SceneProps) {
   const [tryNo, setTryNo] = useState(1);
   const [shout, setShout] = useState<string | null>(null);
   const [won, setWon] = useState(false);
+
+  const center = useCallback(() => ({ x: x.get() * (glassRef.current?.clientWidth ?? 0), y: cable.get() + 56 }), [x, cable]);
 
   useSceneScript(active, async wait => {
     // Reach down until the prongs sit over the top half of a pack (measured at rest).
@@ -58,19 +62,19 @@ export default function ClawScene({ active }: SceneProps) {
   });
 
   return (
-    <div className="sc-claw">
+    <div className="sc-claw" style={{ ...inkVars(TRY_INKS[0]), ['--ink' as string]: INK }}>
       <div className="sc-claw-marquee"><span>BONUS</span> CLAW</div>
       <div className="sc-claw-glass" ref={glassRef}>
-        <div className="sc-claw-rays" aria-hidden />
-        <div className="sc-claw-rail" aria-hidden />
+        <ClawField inks={TRY_INKS[0]} center={center} paused={!active} />
+        <div className="sc-claw-rail claw-curl-rail" aria-hidden />
         <div className="sc-claw-tries" aria-hidden>
-          {[1, 2, 3].map(n => <i key={n} className={n < tryNo ? 'used' : n === tryNo ? 'now' : ''}>{n}</i>)}
+          {[1, 2, 3].map(n => <TryBud key={n} state={n < tryNo ? 'spent' : n === tryNo ? 'now' : 'waiting'} />)}
         </div>
-        <div className="sc-claw-chute" aria-hidden>PRIZE</div>
+        <div className="sc-claw-chute" aria-hidden><HornBack /><HornFront /></div>
         <motion.div className="sc-claw-rig" style={{ left }}>
-          <motion.div className="sc-claw-cable" style={{ height: cable }} />
+          <motion.div className="claw-stem" style={{ height: cable }}><div className="cm-vine" /></motion.div>
           <motion.div className="sc-claw-head">
-            <CartoonClaw open={open} />
+            <LilyClaw open={open} />
             {carry !== null && <span className="sc-claw-held"><MysteryPack accent={MYSTERY_ACCENTS[carry]} /></span>}
           </motion.div>
         </motion.div>
