@@ -228,6 +228,44 @@
   color: #fff;
   text-shadow: 0 0 0.5cqw #3d1a00, 0 0.3cqw 0.4cqw #3d1a00, 0 0 1.6cqw #3d1a00;
 }
+/* Prophecy: a lenticular print. Two pictures share the foil, night (metal) and
+   dawn (holo), and the tilt wipes one over the other. The wipe breaks up into
+   lens strips at its edge, and the rings around the seal jump as it passes. */
+.fp-tilt[data-pack='prophecy'] {
+  --lens: repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 0.25cqw, transparent 0.5cqw 1.1cqw, rgba(0,0,0,0.3) 1.4cqw 1.6cqw);
+}
+.fp-tilt[data-pack='prophecy'] .fp-metal {
+  background:
+    var(--lens),
+    repeating-radial-gradient(circle at 50% 61%, transparent 0 5cqw, rgba(150, 130, 255, 0.55) 5.6cqw 6cqw, transparent 6.8cqw 10cqw),
+    radial-gradient(circle at 50% 61%, #5a3fd6 0%, #2a1a86 38%, #120a45 100%);
+}
+.fp-tilt[data-pack='prophecy'] .fp-metal-art { opacity: 0.05; }
+.fp-tilt[data-pack='prophecy'] .fp-holo {
+  --wipe: calc(var(--fp-x) * 1.7 - 45%);
+  mix-blend-mode: normal;
+  opacity: 1;
+  background:
+    var(--lens),
+    repeating-radial-gradient(circle at 50% 61%, rgba(255, 255, 255, 0.75) 0 0.5cqw, transparent 1.4cqw 8.6cqw, rgba(255, 255, 255, 0.75) 10cqw),
+    linear-gradient(150deg, #35e0e6 0%, #7fa8ff 28%, #d774ff 55%, #ff7fb8 78%, #ffc58a 100%);
+  /* solid behind the wipe, plus strips across the 30% ahead of it */
+  mask:
+    linear-gradient(100deg, #000 var(--wipe), transparent calc(var(--wipe) + 6%)),
+    repeating-linear-gradient(90deg, #000 0 0.8cqw, transparent 0.8cqw 1.6cqw),
+    linear-gradient(100deg, #000 calc(var(--wipe) + 12%), transparent calc(var(--wipe) + 30%));
+  mask-composite: add, intersect, add;
+}
+.fp-tilt[data-pack='prophecy'] .fp-title {
+  filter:
+    drop-shadow(0 0 0.4cqw #120a45)
+    drop-shadow(0 0.5cqw 0 #120a45)
+    drop-shadow(0 0 2.5cqw rgba(18, 10, 69, 0.8));
+}
+.fp-tilt[data-pack='prophecy'] .fp-foot {
+  color: #fff;
+  text-shadow: 0 0 0.5cqw #120a45, 0 0.3cqw 0.4cqw #120a45, 0 0 1.6cqw #120a45;
+}
 /* Full-art wrappers have no bare metal, so the holo lies lightly over the art */
 .is-fullart .fp-holo { z-index: 5; opacity: 0.3; }
 .is-fullart .fp-glitter { display: none; }
