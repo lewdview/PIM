@@ -191,7 +191,8 @@
 .claw-page.cm { padding: 0 0 calc(var(--fc-safe-area-bottom, 0px) + env(safe-area-inset-bottom, 0px) + 6.5rem); background: #160733; }
 .cm-poster {
   position: relative; isolation: isolate; overflow: hidden;
-  height: clamp(620px, 92dvh, 900px); display: flex; flex-direction: column;
+  /* Leaves room for the app's header and bottom menu, so PLAY is always clear of them. */
+  height: clamp(500px, calc(100dvh - 166px - env(safe-area-inset-bottom, 0px)), 900px); display: flex; flex-direction: column;
 }
 .cm-scene { position: absolute; inset: 0; z-index: -1; cursor: pointer; }
 .cm-top { display: flex; justify-content: space-between; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px 0; }
@@ -282,6 +283,13 @@ button.cm-chip:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 @media (min-width: 700px) {
   .cm-heap-row > span { width: 128px; height: 174px; margin: 0 -4px; }
   .cm-heap-0 { bottom: 120px; } .cm-heap-1 { bottom: 60px; }
+}
+@media (max-height: 900px) and (max-width: 899px) { .cm-heap-0 { display: none; } }
+@media (max-height: 740px) and (max-width: 899px) {
+  .cm-poster { --title-w: min(74vw, 40dvh); }
+  .cm-title { width: var(--title-w); margin-top: 4px; }
+  .cm-lily .lily { transform: scale(.8); transform-origin: 50% 0; }
+  .cm-heap-1 { display: none; }
 }
 /* Wide screens: the title takes the left, the lily hangs large on the right. */
 @media (min-width: 900px) and (min-aspect-ratio: 11/10) {
