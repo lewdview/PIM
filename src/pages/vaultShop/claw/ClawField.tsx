@@ -78,14 +78,14 @@ export default function ClawField({ inks, center, handle, paused = false }: {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s);
     }
+    gl.bindAttribLocation(prog, 0, 'p');
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
     gl.useProgram(prog);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
-    gl.bindAttribLocation(prog, 0, 'p');
-    gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const u = (n: string) => gl.getUniformLocation(prog, n);
     const loc = { res: u('res'), px: u('px'), t: u('t'), wipe: u('wipe'), pr: u('pr'), ps: u('ps'), hist: u('hist'), a0: u('a0'), b0: u('b0'), a1: u('a1'), b1: u('b1') };
     gl.uniform3fv(u('ink'), rgb(INK));
