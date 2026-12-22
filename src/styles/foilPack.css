@@ -6,11 +6,13 @@
 
 @property --fp-x { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
 @property --fp-y { syntax: '<percentage>'; inherits: true; initial-value: 35%; }
+/* Turns radial foils (Light's sunburst) with the tilt */
+@property --fp-ray { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
 
 @keyframes fp-idle {
-  0%   { --fp-x: 18%; --fp-y: 22%; }
-  50%  { --fp-x: 82%; --fp-y: 64%; }
-  100% { --fp-x: 18%; --fp-y: 22%; }
+  0%   { --fp-x: 18%; --fp-y: 22%; --fp-ray: -14deg; }
+  50%  { --fp-x: 82%; --fp-y: 64%; --fp-ray: 14deg; }
+  100% { --fp-x: 18%; --fp-y: 22%; --fp-ray: -14deg; }
 }
 
 @keyframes fp-sweep {
@@ -192,6 +194,39 @@
     hsl(258 80% 50% / 0.55) 12%,
     transparent 18%,
     transparent 25%);
+}
+/* Light: rays of gold leaf struck from the 365 seal (centred on the window's
+   bottom edge, 61%). The engraved rays stay put; the bright ones turn over them
+   with the tilt, so the crossings flash. */
+.fp-tilt[data-pack='light'] .fp-metal {
+  background:
+    repeating-conic-gradient(from 0deg at 50% 61%,
+      rgba(255, 236, 170, 0.5) 0deg 0.6deg,
+      transparent 1.2deg 7deg,
+      rgba(92, 38, 0, 0.42) 9.4deg,
+      transparent 10deg),
+    radial-gradient(circle at 50% 61%, #ffd45c 0%, #f5a80f 32%, #c96f00 68%, #8a4300 100%);
+}
+.fp-tilt[data-pack='light'] .fp-metal-art { opacity: 0.06; }
+.fp-tilt[data-pack='light'] .fp-holo {
+  opacity: 0.8;
+  background: repeating-conic-gradient(from var(--fp-ray) at 50% 61%,
+    transparent 0deg 3deg,
+    hsl(40 100% 58% / 0.85) 7deg,
+    hsl(38 100% 72% / 0.9) 9deg,
+    hsl(18 100% 55% / 0.6) 12deg,
+    transparent 16deg 24deg);
+}
+/* White print needs a burnt edge to hold up on gold */
+.fp-tilt[data-pack='light'] .fp-title {
+  filter:
+    drop-shadow(0 0 0.4cqw #3d1a00)
+    drop-shadow(0 0.5cqw 0 #3d1a00)
+    drop-shadow(0 0 2.5cqw rgba(74, 32, 0, 0.75));
+}
+.fp-tilt[data-pack='light'] .fp-foot {
+  color: #fff;
+  text-shadow: 0 0 0.5cqw #3d1a00, 0 0.3cqw 0.4cqw #3d1a00, 0 0 1.6cqw #3d1a00;
 }
 /* Full-art wrappers have no bare metal, so the holo lies lightly over the art */
 .is-fullart .fp-holo { z-index: 5; opacity: 0.3; }
