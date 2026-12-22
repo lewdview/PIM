@@ -320,8 +320,6 @@
 }
 @keyframes sc-spin { to { rotate: 360deg; } }
 .sc-claw-rail { position: absolute; left: 0; right: 0; top: 2cqmin; z-index: 2; }
-.sc-claw-tries { position: absolute; left: 2.5cqmin; top: calc(2cqmin + 32px); z-index: 3; display: flex; gap: 1cqmin; }
-.sc-claw-tries .bud { width: max(20px, 6cqmin); height: auto; }
 .sc-claw-chute { position: absolute; left: 1.5%; bottom: -3px; width: 20%; aspect-ratio: 200 / 230; z-index: 3; }
 .sc-claw-chute .horn { position: absolute; inset: 0; }
 .sc-claw-rig { position: absolute; top: 5cqmin; translate: -50% 0; z-index: 4; display: flex; flex-direction: column; align-items: center; }
@@ -331,11 +329,6 @@
 .sc-claw-held .sleeve, .sc-claw-pile .sleeve { width: 100%; height: 100%; }
 .sc-claw-pile { position: absolute; left: 20%; right: 3%; bottom: 2cqmin; display: flex; justify-content: space-around; align-items: flex-end; z-index: 1; }
 .sc-claw-pile span { width: 12%; aspect-ratio: 1 / 1.36; display: block; transition: opacity 0.15s; }
-.sc-claw-shout {
-  position: absolute; left: 50%; top: 42%; translate: -50% -50%; z-index: 6; margin: 0;
-  font-family: 'Anton', sans-serif; font-size: max(26px, 9cqmin); color: #fde047; letter-spacing: 0.04em;
-  -webkit-text-stroke: 2px #120814; text-shadow: 0 5px 0 #120814;
-}
 .sc-claw-won {
   position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqmin;
   background: radial-gradient(circle, rgba(250,204,21,0.25), rgba(10,4,14,0.85) 65%);

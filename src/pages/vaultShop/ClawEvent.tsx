@@ -7,43 +7,38 @@ import type { OwnedCard } from '../../services/vaultService';
 import { PackToken, MysteryPack, MYSTERY_ACCENTS } from './PackToken';
 import type { PitPack } from './clawPits';
 import ClawField, { type ClawFieldHandle } from './claw/ClawField';
-import type { ClawPhrase } from './claw/clawLettering';
-import { HornBack, HornFront, LilyClaw, PosterText, TryBud } from './claw/ClawArt';
-import { INK, JAM_INKS, TRY_INKS, WIN_INKS, inkVars } from './claw/clawInks';
+import { HornBack, HornFront, LilyClaw, PosterText } from './claw/ClawArt';
+import { INK, JAM_INKS, PULL_INKS, WIN_INKS, inkVars } from './claw/clawInks';
 
 /**
  * Full-screen bonus claw event.
  *
- * One pull buys three tries. The claw swings on its own; tap to stop it and it drops.
- * Tries one and two always slip. Try three holds: that is when the pull is spent (onWin),
- * so backing out before then costs nothing.
+ * One pull is one drop. The claw swings on its own; tap to stop it and it drops, grips and wins.
+ * The pull is spent when it grips (onWin), so backing out before the drop costs nothing.
  *
  * The machine is a heap of covered mystery packs, so where you stop the claw doesn't pick
  * the prize. The server rolls it, and the win card unwraps it.
  *
  * It looks like a blacklight concert poster that's alive: the claw is a lily, rings of sound
- * spread from it (ClawField), and every try reprints the whole poster in new inks.
+ * spread from it (ClawField), and the poster reprints in new inks as the pull plays out.
  */
 
 export type ClawWinResult = { pack: PitPack; cards: OwnedCard[] } | { error: string; pullUsed: boolean };
 
 export interface ClawEventProps {
-  /** Third grab held: spend the pull, roll the prize and mint it. */
+  /** The claw gripped: spend the pull, roll the prize and mint it. */
   onWin: () => Promise<ClawWinResult>;
   /** Player tapped "Open it" on the prize. */
   onOpen: (pack: PitPack, cards: OwnedCard[]) => void;
   onClose: () => void;
 }
 
-type Phase = 'intro' | 'swing' | 'drop' | 'grip' | 'lift' | 'slip' | 'carry' | 'release' | 'won' | 'jammed';
+type Phase = 'intro' | 'swing' | 'drop' | 'grip' | 'lift' | 'carry' | 'release' | 'won' | 'jammed';
 
-const TRIES = 3;
-const SWING_SPEED = [1.5, 2.0, 2.5];     // radians per second, per try
+const SWING_SPEED = 1.8;                 // radians per second
 const RAIL_Y = 22;                       // px from stage top to the vine rail
 const REST_CABLE = 34;
 const FLOOR_PAD = 4;
-const SLIP_LINES: ClawPhrase[] = ['soClose', 'oneMore'];
-const SLIP_WORDS = ['So close', 'One more'];
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -53,14 +48,11 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 900, h: 600 });
   const [phase, setPhase] = useState<Phase>('intro');
-  const [tryNo, setTryNo] = useState(0);
   const [open, setOpen] = useState(true);
   const [carried, setCarried] = useState<Slot | null>(null);
-  const [bounce, setBounce] = useState<{ id: string; from: number; key: number } | null>(null);
   const [falling, setFalling] = useState<Slot | null>(null);
   const [taken, setTaken] = useState<string | null>(null);
   const [unwrapped, setUnwrapped] = useState(false);
-  const [shout, setShout] = useState<number | null>(null);
   const [prize, setPrize] = useState<{ pack: PitPack; cards: OwnedCard[] } | null>(null);
   const [jamMsg, setJamMsg] = useState('');
 
@@ -74,8 +66,6 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
 
   const phaseRef = useRef<Phase>('intro');
   phaseRef.current = phase;
-  const tryRef = useRef(0);
-  tryRef.current = tryNo;
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -132,7 +122,7 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
   // Intro: title card, then the claw starts swinging.
   useEffect(() => {
     audioManager.playSfx('open_case', 0.7);
-    const t = setTimeout(() => setPhase('swing'), 1500);
+    const t = setTimeout(() => setPhase('swing'), 1200);
     return () => clearTimeout(t);
   }, []);
 
@@ -144,10 +134,9 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
     const base = x.get();
     // Start the sine from wherever the claw is so it doesn't jump.
     const phase0 = Math.asin(Math.max(-1, Math.min(1, (base - swingMid) / swingAmp)));
-    const speed = SWING_SPEED[Math.min(tryRef.current, SWING_SPEED.length - 1)];
     const tick = (now: number) => {
       const t = (now - start) / 1000;
-      const v = swingMid + swingAmp * Math.sin(phase0 + t * speed);
+      const v = swingMid + swingAmp * Math.sin(phase0 + t * SWING_SPEED);
       const dx = v - x.get();
       x.set(v);
       sway.set(Math.max(-9, Math.min(9, -dx * 900)));
@@ -157,16 +146,8 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
     return () => cancelAnimationFrame(raf);
   }, [phase, x, sway, swingMid, swingAmp]);
 
-  const say = useCallback(async (attempt: number, ms = 1250) => {
-    setShout(attempt);
-    await wait(ms);
-    setShout(null);
-  }, []);
-
   const stop = useCallback(async () => {
     if (phaseRef.current !== 'swing') return;
-    const attempt = tryRef.current;           // 0, 1, 2
-    const isFinal = attempt === TRIES - 1;
     setPhase('drop');
     audioManager.playSfx('swipe', 0.6);
 
@@ -185,63 +166,41 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
     setPhase('grip');
     setOpen(false);
     audioManager.playSfx('cas_slam_down', 0.6);
-    fieldRef.current?.pulse(isFinal ? 1.6 : 1);
+    fieldRef.current?.pulse(1.6);
     await wait(280);
 
-    if (isFinal) {
-      const res = await onWin();
-      if ('error' in res) {
-        setOpen(true);
-        await animate(cable, REST_CABLE, { duration: 0.7, ease: 'easeInOut' });
-        setJamMsg(res.pullUsed ? res.error : `${res.error} Your pull wasn’t used.`);
-        setPhase('jammed');
-        audioManager.playSfx('locked_out', 0.6);
-        return;
-      }
-      setCarried(target);
-      setTaken(target.id);
-      setPhase('lift');
-      await animate(cable, REST_CABLE, { duration: 0.9, ease: [0.3, 0, 0.3, 1] });
-      setPhase('carry');
-      sway.set(10);
-      await animate(x, chuteX, { duration: 0.5 + Math.abs(target.cx - chuteX) * 0.9, ease: 'easeInOut' });
-      animate(sway, 0, { type: 'spring', stiffness: 120, damping: 5 });
-      setPhase('release');
+    const res = await onWin();
+    if ('error' in res) {
       setOpen(true);
-      setFalling(target);
-      setCarried(null);
-      audioManager.playSfx('open_chest', 0.9);
-      fieldRef.current?.pulse(1.4);
-      await wait(650);
-      setFalling(null);
-      setPrize({ pack: res.pack, cards: res.cards });
-      setPhase('won');
-      await wait(900);
-      setUnwrapped(true);
-      audioManager.playSfx('by_th3scr1b3', 0.9);
-      fieldRef.current?.pulse(2);
+      await animate(cable, REST_CABLE, { duration: 0.7, ease: 'easeInOut' });
+      setJamMsg(res.pullUsed ? res.error : `${res.error} Your pull wasn’t used.`);
+      setPhase('jammed');
+      audioManager.playSfx('locked_out', 0.6);
       return;
     }
-
-    // Tries one and two: lift, wobble, and lose it.
     setCarried(target);
+    setTaken(target.id);
     setPhase('lift');
-    const liftTo = REST_CABLE + (depth - REST_CABLE) * 0.42;
-    await animate(cable, liftTo, { duration: 0.75, ease: [0.3, 0, 0.3, 1] });
-    await animate(sway, [0, -12, 12, -9, 9, -5, 0], { duration: 0.55 });
-    setPhase('slip');
+    await animate(cable, REST_CABLE, { duration: 0.9, ease: [0.3, 0, 0.3, 1] });
+    setPhase('carry');
+    sway.set(10);
+    await animate(x, chuteX, { duration: 0.5 + Math.abs(target.cx - chuteX) * 0.9, ease: 'easeInOut' });
+    animate(sway, 0, { type: 'spring', stiffness: 120, damping: 5 });
+    setPhase('release');
     setOpen(true);
+    setFalling(target);
     setCarried(null);
-    const dropFrom = (depth - liftTo);
-    setBounce({ id: target.id, from: dropFrom, key: Date.now() });
-    audioManager.playSfx('miss', 0.7);
-    fieldRef.current?.pulse(1.8);
-    say(attempt);
-    await animate(cable, REST_CABLE, { duration: 0.6, ease: 'easeInOut' });
-    await wait(500);
-    setTryNo(attempt + 1);
-    setPhase('swing');
-  }, [slots, step, taken, x, sway, cable, onWin, say, headH, grip, chuteX]);
+    audioManager.playSfx('open_chest', 0.9);
+    fieldRef.current?.pulse(1.4);
+    await wait(650);
+    setFalling(null);
+    setPrize({ pack: res.pack, cards: res.cards });
+    setPhase('won');
+    await wait(900);
+    setUnwrapped(true);
+    audioManager.playSfx('by_th3scr1b3', 0.9);
+    fieldRef.current?.pulse(2);
+  }, [slots, step, taken, x, sway, cable, onWin, headH, grip, chuteX]);
 
   // Space / Enter also stop the claw; Esc closes when nothing is at stake.
   const closable = phase === 'intro' || phase === 'swing' || phase === 'jammed';
@@ -257,12 +216,9 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [stop, closable, onClose]);
 
-  const triesLeft = TRIES - tryNo;
-  const hint = phase === 'swing' ? (tryNo === TRIES - 1 ? 'Last try. Tap anywhere to drop' : 'Tap anywhere to drop')
-    : phase === 'grip' && tryNo === TRIES - 1 ? 'Holding on…'
-    : '';
+  const hint = phase === 'swing' ? 'Tap anywhere to drop' : phase === 'grip' ? 'Holding on…' : '';
 
-  const inks = phase === 'won' ? WIN_INKS : phase === 'jammed' ? JAM_INKS : TRY_INKS[Math.min(tryNo, TRIES - 1)];
+  const inks = phase === 'won' ? WIN_INKS : phase === 'jammed' ? JAM_INKS : PULL_INKS[phase === 'grip' || phase === 'lift' ? 1 : phase === 'carry' || phase === 'release' ? 2 : 0];
   const over = phase === 'won' || phase === 'jammed';
   const overRef = useRef(over);
   overRef.current = over;
@@ -294,11 +250,6 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
       <ClawField inks={inks} center={center} handle={fieldRef} />
 
       <header className="clawx-top">
-        <div className="clawx-tries" role="img" aria-label={`${triesLeft} ${triesLeft === 1 ? 'try' : 'tries'} left`}>
-          {Array.from({ length: TRIES }, (_, i) => (
-            <TryBud key={i} state={i < tryNo ? 'spent' : i === tryNo ? 'now' : 'waiting'} />
-          ))}
-        </div>
         <button type="button" className="clawx-close" aria-label="Close" disabled={!closable} onClick={onClose}>
           <X size={24} strokeWidth={3} />
         </button>
@@ -324,17 +275,14 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
         {/* The heap of sealed sleeves */}
         {slots.map(({ id, cx, top, row, tilt, accent }) => {
           const hidden = carried?.id === id || falling?.id === id || taken === id;
-          const bouncing = bounce?.id === id;
           return (
             <motion.div
-              key={bouncing ? `${id}-${bounce!.key}` : id}
-              className={`clawx-pack${bouncing ? ' is-back' : ''}`}
+              key={id}
+              className="clawx-pack"
               style={{ left: cx * size.w, top, width: packW, height: packH, zIndex: 2 + row, ['--depth' as string]: (rows - 1 - row) * 0.17 }}
-              initial={bouncing ? { y: -bounce!.from, rotate: tilt * 3 } : false}
-              animate={{ y: 0, rotate: tilt, opacity: hidden ? 0 : 1 }}
-              transition={bouncing
-                ? { y: { type: 'spring', stiffness: 380, damping: 11 }, rotate: { type: 'spring', stiffness: 200, damping: 8 } }
-                : { duration: 0.08 }}
+              initial={false}
+              animate={{ rotate: tilt, opacity: hidden ? 0 : 1 }}
+              transition={{ duration: 0.08 }}
             >
               <MysteryPack accent={accent} />
             </motion.div>
@@ -372,29 +320,16 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
         </motion.div>
 
         <AnimatePresence>
-          {shout !== null && (
-            <motion.div
-              key={`slip-${shout}`}
-              className="clawx-shout"
-              role="status"
-              initial={{ scaleY: 0.05, scaleX: 0.7, opacity: 0 }}
-              animate={{ scaleY: 1, scaleX: 1, opacity: 1 }}
-              exit={{ scaleY: 0.05, opacity: 0, transition: { duration: 0.18 } }}
-              transition={{ type: 'spring', stiffness: 320, damping: 13 }}
-            >
-              <PosterText phrase={SLIP_LINES[shout]} label={SLIP_WORDS[shout]} />
-            </motion.div>
-          )}
           {phase === 'intro' && (
             <motion.div
               key="intro"
-              className="clawx-shout clawx-shout-intro"
+              className="clawx-intro"
               initial={{ scale: 0.5, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scaleY: 0.05, opacity: 0, transition: { duration: 0.2 } }}
               transition={{ type: 'spring', stiffness: 240, damping: 15 }}
             >
-              <PosterText phrase="threeTries" label="Three tries" />
+              <PosterText phrase="onePull" label="One pull" />
             </motion.div>
           )}
         </AnimatePresence>

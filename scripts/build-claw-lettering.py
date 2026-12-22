@@ -90,15 +90,9 @@ ART = {
         letter('BONUS', band(400, lambda u: 34 - 34 * S(u * P), lambda u: 122 + 26 * S(u * 2 * P))),
         letter('CLAW', band(400, lambda u: 132 + 26 * S(u * 2 * P), lambda u: 296 - 92 * S(u * P) ** 2)),
     ]),
-    'threeTries': ('0 0 400 330', [
-        letter('THREE', band(400, lambda u: 60 - 60 * S(u * P), lambda u: 160 - 26 * S(u * 2 * P))),
-        letter('TRIES', band(400, lambda u: 170 - 26 * S(u * 2 * P), lambda u: 270 + 60 * S(u * P))),
-    ]),
-    'soClose': ('0 0 400 230', [
-        letter('SO CLOSE', band(400, lambda u: 50 + 50 * S(u * 2 * P), lambda u: 180 + 50 * S(u * 2 * P))),
-    ]),
-    'oneMore': ('0 0 400 230', [
-        letter('ONE MORE', band(400, lambda u: 50 - 50 * S(u * 2 * P), lambda u: 180 - 50 * S(u * 2 * P))),
+    'onePull': ('0 0 400 330', [
+        letter('ONE', band(400, lambda u: 60 - 60 * S(u * P), lambda u: 160 - 26 * S(u * 2 * P))),
+        letter('PULL', band(400, lambda u: 170 - 26 * S(u * 2 * P), lambda u: 270 + 60 * S(u * P))),
     ]),
     'youWon': ('0 0 400 232', [
         letter('YOU WON', arch(200, 232, 118, lambda u: 200 + 32 * S(u * P), 186, 354), gap=0.014, space=0.045),

@@ -15,7 +15,7 @@ import {
 import ClawEvent, { type ClawWinResult } from './ClawEvent';
 import ClawField from './claw/ClawField';
 import { LilyClaw, PosterText } from './claw/ClawArt';
-import { INK, TRY_INKS, inkVars } from './claw/clawInks';
+import { INK, PULL_INKS, inkVars } from './claw/clawInks';
 import { PackToken, MysteryPack, MYSTERY_ACCENTS } from './PackToken';
 import InvitePanel from './InvitePanel';
 import { CLAW_CREDITS_EVENT } from '../../services/inviteService';
@@ -170,7 +170,7 @@ export default function BonusClawPage() {
   const playNote = !user ? 'Sign in to play' : credits > 0 ? `${pulls} ready` : `${CENTS} a pull`;
 
   return (
-    <div className="claw-page cm" style={{ ...inkVars(TRY_INKS[0]), ['--ink' as string]: INK }}>
+    <div className="claw-page cm" style={{ ...inkVars(PULL_INKS[0]), ['--ink' as string]: INK }}>
       <section className="cm-poster">
         <PosterScene paused={playing} onPlay={play} />
 
@@ -210,8 +210,8 @@ export default function BonusClawPage() {
           <h2 id="cm-how-h">How a pull works</h2>
           <ol className="cm-how">
             <li><b>1</b><p>The claw swings on its own. Tap to drop it.</p></li>
-            <li><b>2</b><p>Every pull gets you three tries.</p></li>
-            <li><b>3</b><p>Every pack is sealed. Win one and see what’s inside.</p></li>
+            <li><b>2</b><p>One pull is one drop, and every drop wins a pack.</p></li>
+            <li><b>3</b><p>Your pack is sealed. Open it and see what’s inside.</p></li>
           </ol>
         </section>
 
@@ -272,7 +272,7 @@ function PosterScene({ paused, onPlay }: { paused: boolean; onPlay: () => void }
 
   return (
     <div ref={rootRef} className="cm-scene" onClick={onPlay} role="presentation">
-      <ClawField inks={TRY_INKS[0]} center={center} paused={paused} />
+      <ClawField inks={PULL_INKS[0]} center={center} paused={paused} />
       <motion.div className="cm-stem" style={{ x: shift }} aria-hidden><div className="cm-vine" /></motion.div>
       <motion.div ref={lilyRef} className="cm-lily" style={{ x: shift, rotate: tilt }} aria-hidden>
         <LilyClaw open={open} width={150} />

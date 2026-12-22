@@ -69,7 +69,7 @@ export default function ClawHomeCta() {
         </div>
         <h2 className="chc-title">Claw Pull</h2>
         <p className="chc-text">
-          Three drops into a machine stacked with card packs, from 2-card singles to 50-card bundles. Win one and it opens
+          One drop into a machine stacked with card packs, from single cards to 50-card bundles. Every pull wins one, and it opens
           straight into your collection.
         </p>
         <div className="chc-row">

@@ -56,23 +56,6 @@ export function HornFront() {
   );
 }
 
-/** One of the three tries: a closed bud, the open lily in play, or a spent, drooping one. */
-export function TryBud({ state }: { state: 'waiting' | 'now' | 'spent' }) {
-  return (
-    <svg viewBox="0 0 40 52" className={`bud bud-${state}`} aria-hidden>
-      {state === 'spent' ? (
-        <path className="bud-stem" d="M20 50C20 34 18 18 26 14C34 11 35 20 33 27" />
-      ) : <path className="bud-stem" d="M20 50C20 42 17 38 20 28M20 44C26 43 30 39 31 34" />}
-      {state === 'now' && <>
-        <path className="bud-petal" d="M20 32C8 32 2 20 3 6C12 9 19 17 20 32ZM20 32C32 32 38 20 37 6C28 9 21 17 20 32Z" />
-        <path className="bud-heart" d="M20 34C12 24 13 12 20 2C27 12 28 24 20 34Z" />
-      </>}
-      {state === 'waiting' && <path className="bud-petal" d="M20 34C10 27 12 14 20 6C28 14 30 27 20 34ZM20 34C17 25 17 17 20 10" />}
-      {state === 'spent' && <path className="bud-petal" d="M33 25C26 30 27 38 32 45C38 40 40 31 33 25Z" />}
-    </svg>
-  );
-}
-
 /** Second ink for each sleeve ink. */
 const PARTNER: Record<string, string> = {
   '#ff2e93': '#ffd91f', '#ff6a1a': '#5722c4', '#ffd91f': '#ff2e93', '#22c7b8': '#5722c4',

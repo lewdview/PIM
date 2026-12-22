@@ -25,15 +25,6 @@
 .horn .horn-ray { fill: none; stroke: var(--petal); stroke-width: 3; transition: stroke .5s; }
 .horn .horn-vein { fill: none; stroke-width: 3; }
 
-.bud { width: 38px; height: 50px; overflow: visible; }
-.bud path { stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
-.bud .bud-stem { fill: none; stroke-width: 4; }
-.bud-petal { fill: var(--petal); transition: fill .5s; }
-.bud-heart { fill: var(--heart); transition: fill .5s; }
-.bud-spent .bud-petal { fill: var(--ink); }
-.bud-now { transform-origin: 50% 100%; animation: bud-sway 1.6s ease-in-out infinite alternate; }
-@keyframes bud-sway { from { rotate: -7deg; } to { rotate: 7deg; } }
-
 .claw-ink-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px;
   padding: 10px 34px; cursor: pointer; border: 3px solid #160733; border-radius: 50% / 100%;
@@ -73,11 +64,7 @@
 .clawx-top, .clawx-stage, .clawx-foot { transition: opacity .25s; }
 .clawx.is-over .clawx-top, .clawx.is-over .clawx-stage, .clawx.is-over .clawx-foot { opacity: 0; pointer-events: none; }
 
-.clawx-top { position: relative; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 6px; }
-.clawx-tries {
-  display: flex; gap: 10px; padding: 8px 16px 0; height: 62px; overflow: hidden;
-  background: var(--ring-b); border: 3px solid var(--ink); border-radius: 32px 32px 8px 8px; transition: background .5s;
-}
+.clawx-top { position: relative; z-index: 5; display: flex; justify-content: flex-end; padding: 14px 16px 6px; }
 .clawx-close {
   width: 50px; height: 50px; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
   color: var(--ink); background: var(--heart); border: 3px solid var(--ink); transition: background .5s, opacity .2s;
@@ -104,8 +91,7 @@
 .clawx-head { position: absolute; top: 14px; left: 0; transform-origin: 50% 0; }
 .clawx-carried { position: absolute; left: 50%; translate: -50% 0; z-index: 1; }
 
-.clawx-shout { position: absolute; left: 50%; top: 34%; translate: -50% -50%; z-index: 12; pointer-events: none; width: min(94%, 760px); }
-.clawx-shout-intro { top: 46%; width: min(92%, 560px, 74dvh); }
+.clawx-intro { position: absolute; left: 50%; top: 46%; translate: -50% -50%; z-index: 12; pointer-events: none; width: min(92%, 560px, 74dvh); }
 
 /* The floor: a dark wave the heap sits in. */
 .clawx-foot {
@@ -158,10 +144,6 @@
   .clawx-win:not(.clawx-jam) .claw-ink-btn { align-self: start; justify-self: center; }
   .clawx-jam > .poster-text { width: 260px; }
 }
-
-/* A slipped sleeve sinks back into its row's shade as it lands. */
-.clawx-pack.is-back .sleeve::after { animation: sleeve-sink .7s ease-in backwards; }
-@keyframes sleeve-sink { from { opacity: 0; } }
 
 /* ===== The machine's page (/bonus-claw) ===== */
 .claw-page.cm { padding: 0 0 calc(var(--fc-safe-area-bottom, 0px) + env(safe-area-inset-bottom, 0px) + 6.5rem); background: #160733; }
@@ -267,6 +249,5 @@ button.cm-chip:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   .cm-heap-0 { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bud-now, .clawx-pack.is-back .sleeve::after { animation: none; }
   .lily-petal { transition: none; }
 }

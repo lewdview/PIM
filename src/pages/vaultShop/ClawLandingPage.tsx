@@ -9,7 +9,7 @@ import { CLAW_PULL_PRICE } from '../../services/vaultService';
 import { getPendingInvite } from '../../services/inviteService';
 import ClawField from './claw/ClawField';
 import { LilyClaw } from './claw/ClawArt';
-import { INK, TRY_INKS, inkVars } from './claw/clawInks';
+import { INK, PULL_INKS, inkVars } from './claw/clawInks';
 import { MysteryPack, MYSTERY_ACCENTS, PackToken } from './PackToken';
 import { clawPrizePacks, clawPrizeWeight } from './clawPits';
 import MainBrandLogo from '../../components/MainBrandLogo';
@@ -31,7 +31,7 @@ import '../../styles/clawLanding.css';
 const PENDING_FUNNEL_KEY = 'pim_claw_funnel_pending';
 const CENTS = CLAW_PULL_PRICE.replace('$0.', '') + '¢';
 const TILTS = [-12, 7, -4, 10, -8, 3, -10, 6];
-const TICKER = ['Three drops per pull', 'Every pack in the vault', 'Odds published', 'Win it, open it', '365 songs', 'One new song a day'];
+const TICKER = ['Every pull wins a pack', 'Every pack in the vault', 'Odds published', 'Win it, open it', '365 songs', 'One new song a day'];
 
 export default function ClawLandingPage() {
   const [, setLocation] = useLocation();
@@ -106,15 +106,15 @@ export default function ClawLandingPage() {
         <CoverWall />
         <div className="cb-hero-grid">
           <div className="cb-hero-copy">
-            <p className="cb-eyebrow"><span>Bonus claw</span><i />{CENTS} a pull<i />three drops</p>
+            <p className="cb-eyebrow"><span>Bonus claw</span><i />{CENTS} a pull<i />one drop, one pack</p>
             <h1 className="cb-h1">
-              <span className="cb-h1-line">Three drops.</span>
+              <span className="cb-h1-line">One drop.</span>
               <span className="cb-h1-line">Any pack</span>
               <em className="cb-h1-voice">in the vault.</em>
             </h1>
             <p className="cb-lede">
-              Claw Bot’s machine is stacked with covered card packs, from 2-card singles to
-              50-card Bombshell bundles. One pull, three drops. Win one and it opens straight
+              Claw Bot’s machine is stacked with covered card packs, from single cards to
+              50-card Bombshell bundles. One pull, one drop, one pack. It opens straight
               into your collection.
             </p>
             {invited && needsSignIn && (
@@ -131,7 +131,7 @@ export default function ClawLandingPage() {
             </div>
             <dl className="cb-facts">
               <div><dt>{CENTS}</dt><dd>per pull</dd></div>
-              <div><dt>3</dt><dd>drops each</dd></div>
+              <div><dt>1</dt><dd>pack a pull</dd></div>
               <div><dt>{packs.length}</dt><dd>packs inside</dd></div>
             </dl>
           </div>
@@ -161,7 +161,7 @@ export default function ClawLandingPage() {
           <li>
             <b>02</b>
             <h3>Drop the claw</h3>
-            <p>It swings on its own. Tap to drop. You get three drops, and the pull is only used on the third.</p>
+            <p>It swings on its own. Tap to drop. Whatever it grabs is yours.</p>
           </li>
           <li>
             <b>03</b>
@@ -204,7 +204,7 @@ export default function ClawLandingPage() {
         <p className="cb-eyebrow"><span>Claw Bot is warmed up</span></p>
         <h2 className="cb-final-h">Your <em>pull.</em></h2>
         <button type="button" className="cb-btn cb-btn-lg" onClick={() => start('footer')}>{ctaLabel} <ArrowRight size={22} /></button>
-        <p className="cb-fine">Three drops per pull. Odds above. <a href="/vault/legal">Terms &amp; privacy</a></p>
+        <p className="cb-fine">Every pull wins one pack. Odds above. <a href="/vault/legal">Terms &amp; privacy</a></p>
       </section>
     </div>
   );
@@ -275,12 +275,12 @@ function PracticeCabinet({ onConvert, source }: { onConvert: () => void; source:
   }, [x, cable]);
 
   return (
-    <div className="cb-cab" style={{ ...inkVars(TRY_INKS[0]), ['--ink' as string]: INK }}>
+    <div className="cb-cab" style={{ ...inkVars(PULL_INKS[0]), ['--ink' as string]: INK }}>
       <div className="cb-cab-marquee">
         <b>CLAW</b><i>BOT</i>
       </div>
       <div ref={glassRef} className="cb-cab-glass" onClick={phase === 'swing' ? doDrop : undefined} role="presentation">
-        <ClawField inks={TRY_INKS[0]} center={center} />
+        <ClawField inks={PULL_INKS[0]} center={center} />
         <div className="cb-cab-rail claw-curl-rail" aria-hidden />
         <motion.div className="cb-cab-rig" style={{ left }}>
           <motion.div className="claw-stem" style={{ height: cable }}><div className="cm-vine" /></motion.div>

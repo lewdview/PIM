@@ -1,4 +1,4 @@
-/** Flat blacklight inks for the bonus claw. Each try reprints the poster in the next set. */
+/** Flat blacklight inks for the bonus claw. The poster reprints as a pull plays out: swing, grip, carry. */
 export interface ClawInks {
   /** The two ring inks. Kept close in brightness so the pattern hums without strobing. */
   a: string;
@@ -10,7 +10,7 @@ export interface ClawInks {
 
 export const INK = '#160733';
 
-export const TRY_INKS: ClawInks[] = [
+export const PULL_INKS: ClawInks[] = [
   { a: '#5722c4', b: '#b8137c', petal: '#ff8a1f', heart: '#ffd91f' },
   { a: '#c0136f', b: '#e2491a', petal: '#b9e52f', heart: '#22c7b8' },
   { a: '#d92b1c', b: '#1a5fc4', petal: '#ffd91f', heart: '#ff6fb5' },
