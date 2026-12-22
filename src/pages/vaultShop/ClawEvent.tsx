@@ -199,6 +199,7 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
     fieldRef.current?.pulse(1.4);
     await wait(650);
     setFalling(null);
+    await wait(550);                                       // let the horn puff its petals
     setPrize({ pack: res.pack, cards: res.cards });
     setPhase('won');
     await wait(900);
