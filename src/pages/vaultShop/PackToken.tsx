@@ -1,4 +1,5 @@
 import type { PitPack } from './clawPits';
+import { SleeveArt } from './claw/ClawArt';
 
 const isBombshellPack = (p: PitPack) => p.category === 'bombshell' || p.category === 'bombshell_token';
 
@@ -50,24 +51,11 @@ export function PackToken({ pack, locked, hidePrice }: { pack: PitPack; locked?:
   );
 }
 
-/** Mystery accents for covered claw packs. Purely decorative: they say nothing about the prize. */
+/** Sleeve inks for covered claw packs. Purely decorative: they say nothing about the prize. */
 // eslint-disable-next-line react-refresh/only-export-components
-export const MYSTERY_ACCENTS = ['#ff1493', '#22d3ee', '#a855f7', '#facc15', '#34d399', '#fb7185', '#60a5fa', '#f97316'];
+export const MYSTERY_ACCENTS = ['#ff2e93', '#ff6a1a', '#ffd91f', '#22c7b8', '#8a4bff', '#f23a2a', '#b9e52f', '#3d86ff'];
 
-/** A covered cartridge: same shell as a real pack, but the contents are hidden. */
-export function MysteryPack({ accent }: { accent: string }) {
-  return (
-    <span className="claw-pack pk pk-mystery" style={{ ['--pack-accent' as string]: accent }}>
-      <span className="pk-holo" aria-hidden />
-      <span className="pk-pins pk-pins-top" aria-hidden />
-      <span className="pk-pins pk-pins-bot" aria-hidden />
-      <span className="pk-rail pk-rail-l" aria-hidden />
-      <span className="pk-rail pk-rail-r" aria-hidden />
-      <span className="pk-body">
-        <span className="pk-name">MYSTERY</span>
-        <HexCore accent={accent} glyph="?" />
-      </span>
-      <span className="pk-cap">??</span>
-    </span>
-  );
+/** A covered pack: a sealed, silk-screened record sleeve that hides what's inside. */
+export function MysteryPack(props: { accent: string; seed?: number; live?: boolean }) {
+  return <span className="sleeve"><SleeveArt {...props} /></span>;
 }

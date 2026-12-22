@@ -311,48 +311,24 @@
 .sc-claw-marquee {
   flex: 0 0 auto; text-align: center; padding: 1.8cqmin; border-radius: 2.4cqmin;
   font-family: 'Anton', sans-serif; font-size: max(18px, 6.4cqmin); letter-spacing: 0.08em; line-height: 1;
-  color: #120814; background: linear-gradient(180deg, #fef08a, #facc15); border: 3px solid #120814;
-  box-shadow: 0 0 30px rgba(250, 204, 21, 0.4);
+  color: #120814; background: #ffd91f; border: 3px solid #160733;
 }
 .sc-claw-marquee span { color: #c0126f; }
 .sc-claw-glass {
   position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 2.4cqmin;
-  background: linear-gradient(180deg, #2a0d2b, #12061a); border: 3px solid #120814;
-}
-.sc-claw-rays {
-  position: absolute; inset: -50%;
-  background: repeating-conic-gradient(from 0deg at 50% 60%, rgba(255,79,176,0.12) 0 10deg, transparent 10deg 20deg);
-  animation: sc-spin 30s linear infinite;
+  background: #160733; border: 3px solid #160733;
 }
 @keyframes sc-spin { to { rotate: 360deg; } }
-.sc-claw-rail { position: absolute; left: 0; right: 0; top: 4cqmin; height: 2cqmin; background: linear-gradient(180deg, #e5e7eb, #6b7280); border-bottom: 2px solid #120814; z-index: 2; }
-.sc-claw-tries { position: absolute; left: 2cqmin; top: 8cqmin; z-index: 3; display: flex; gap: 1cqmin; }
-.sc-claw-tries i {
-  width: max(18px, 5cqmin); height: max(18px, 5cqmin); border-radius: 50%; display: grid; place-items: center;
-  font-style: normal; font-family: 'Anton', sans-serif; font-size: max(10px, 2.8cqmin);
-  background: #fde047; color: #120814; border: 2px solid #120814;
-}
-.sc-claw-tries i.used { background: #3f3f46; color: #a1a1aa; }
-.sc-claw-tries i.now { background: #ff4fb0; color: #fff; box-shadow: 0 0 12px #ff4fb0; }
-.sc-claw-chute {
-  position: absolute; left: 2.5%; bottom: 0; width: 15%; height: 22%; z-index: 3;
-  display: grid; place-items: start center; padding-top: 1cqmin;
-  font-family: 'JetBrains Mono', monospace; font-size: max(8px, 2.4cqmin); font-weight: 700; color: #fff; letter-spacing: 0.1em;
-  background: repeating-linear-gradient(45deg, #facc15 0 8px, #120814 8px 16px); border: 3px solid #120814; border-bottom: 0;
-}
+.sc-claw-rail { position: absolute; left: 0; right: 0; top: 2cqmin; z-index: 2; }
+.sc-claw-chute { position: absolute; left: 1.5%; bottom: -3px; width: 20%; aspect-ratio: 200 / 230; z-index: 3; }
+.sc-claw-chute .horn { position: absolute; inset: 0; }
 .sc-claw-rig { position: absolute; top: 5cqmin; translate: -50% 0; z-index: 4; display: flex; flex-direction: column; align-items: center; }
-.sc-claw-cable { width: 3px; background: #d4d4d8; }
 .sc-claw-head { position: relative; margin-top: -2px; }
-.sc-claw-head .clawx-claw { width: max(64px, 19cqmin); height: auto; display: block; }
+.sc-claw-head .lily { width: max(64px, 19cqmin); height: auto; display: block; }
 .sc-claw-held { position: absolute; left: 50%; top: 58%; translate: -50% 0; width: max(34px, 10cqmin); aspect-ratio: 1 / 1.36; z-index: -1; }
-.sc-claw-held .claw-pack, .sc-claw-pile .claw-pack { width: 100%; height: 100%; }
+.sc-claw-held .sleeve, .sc-claw-pile .sleeve { width: 100%; height: 100%; }
 .sc-claw-pile { position: absolute; left: 20%; right: 3%; bottom: 2cqmin; display: flex; justify-content: space-around; align-items: flex-end; z-index: 1; }
 .sc-claw-pile span { width: 12%; aspect-ratio: 1 / 1.36; display: block; transition: opacity 0.15s; }
-.sc-claw-shout {
-  position: absolute; left: 50%; top: 42%; translate: -50% -50%; z-index: 6; margin: 0;
-  font-family: 'Anton', sans-serif; font-size: max(26px, 9cqmin); color: #fde047; letter-spacing: 0.04em;
-  -webkit-text-stroke: 2px #120814; text-shadow: 0 5px 0 #120814;
-}
 .sc-claw-won {
   position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqmin;
   background: radial-gradient(circle, rgba(250,204,21,0.25), rgba(10,4,14,0.85) 65%);
@@ -505,5 +481,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sc-claw-rays, .sc-forge-core span, .sc-rhythm-bg, .sc-card-foil, .sc-reel-start, .sc-screen-live i { animation: none !important; }
+  .sc-forge-core span, .sc-rhythm-bg, .sc-card-foil, .sc-reel-start, .sc-screen-live i { animation: none !important; }
 }
