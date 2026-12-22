@@ -332,12 +332,63 @@
   animation: fp-sweep 5.5s ease-in-out infinite;
 }
 
+/* Thickness. --fp-puff (0-8, from the card count) is the bulge per side in cqw.
+   The side sits behind the face between the flat crimps, starting under the tear
+   line, and slides toward the edge that tilting brings into view. */
+.fp-side {
+  --p: calc(var(--fp-puff) * 1cqw);
+  position: absolute;
+  top: 12.5%;
+  bottom: 5.5%;
+  left: calc(var(--p) * -1);
+  right: calc(var(--p) * -1);
+  border-radius: calc(var(--p) * 1.15) / 24%;
+  transform: translateX(calc(var(--p) * -0.45 * var(--fp-nx, 0)));
+  transition: transform 0.12s linear;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--fp-side, color-mix(in srgb, var(--fp-metal, var(--fp-accent)) 76%, #07050d));
+}
+.fp-side img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.22; }
+/* Lit where it leaves the face, shaded as it rolls away, with a thin rim at the outline */
+.fp-side::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(0,0,0,0.6) 0%, transparent 16%, transparent 82%, rgba(0,0,0,0.65) 100%),
+    linear-gradient(90deg,
+      color-mix(in srgb, var(--fp-accent) 70%, #07050d) 0,
+      rgba(0,0,0,0.42) calc(var(--p) * 0.2),
+      rgba(0,0,0,0.1) calc(var(--p) * 0.6),
+      rgba(255,255,255,0.22) calc(var(--p) * 1),
+      transparent calc(var(--p) * 2),
+      transparent calc(100% - var(--p) * 2),
+      rgba(255,255,255,0.16) calc(100% - var(--p) * 1),
+      rgba(0,0,0,0.15) calc(100% - var(--p) * 0.6),
+      rgba(0,0,0,0.5) calc(100% - var(--p) * 0.2),
+      color-mix(in srgb, var(--fp-accent) 60%, #07050d) 100%);
+}
+.fp-tilt[data-pack='light'] { --fp-side: linear-gradient(180deg, #a85a00, #e08e08 45%, #9a4f00); }
+.fp-tilt[data-pack='prophecy'] { --fp-side: linear-gradient(180deg, #1c1160, #3a279c 50%, #150c4c); }
+/* The face of a stuffed pack: lit belly, shadow where it dives into the crimps */
+.fp-stuffed {
+  inset: 0;
+  z-index: 10;
+  opacity: calc(var(--fp-puff) / 8);
+  background:
+    linear-gradient(180deg, transparent 11.5%, rgba(0,0,0,0.6) 12.5%, transparent 24%, transparent 78%, rgba(0,0,0,0.65) 93.5%, transparent 94.5%),
+    radial-gradient(75% 38% at 42% 40%, rgba(255,255,255,0.2), transparent 75%);
+}
+
 /* 4. Pillow shading: puffy middle, crushed edges */
 .fp-pillow {
   inset: 0;
   z-index: 10;
   background:
-    linear-gradient(90deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.08) 9%, transparent 22%, transparent 78%, rgba(0,0,0,0.08) 91%, rgba(0,0,0,0.6) 100%),
+    linear-gradient(90deg,
+      rgb(0 0 0 / calc(0.55 - var(--fp-puff, 0) * 0.075)) 0%, rgba(0,0,0,0.08) 9%, transparent 22%,
+      transparent 78%, rgba(0,0,0,0.08) 91%, rgb(0 0 0 / calc(0.6 - var(--fp-puff, 0) * 0.075)) 100%),
     radial-gradient(120% 55% at 50% 48%, rgba(255,255,255,0.12), transparent 70%);
 }
 .fp-crinkle {

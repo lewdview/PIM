@@ -7,8 +7,9 @@ export const FOIL_TEAR_EDGE = Array.from({ length: 15 }, (_, i) => {
   const y = FOIL_TEAR_Y + (i % 2 === 0 ? -0.9 : 0.9) + Math.sin(i * 1.7) * 0.6;
   return `${x.toFixed(1)}% ${y.toFixed(2)}%`;
 });
-export const FOIL_STRIP_CLIP = `polygon(0 0, 100% 0, ${[...FOIL_TEAR_EDGE].reverse().join(', ')})`;
-export const FOIL_BODY_CLIP = `polygon(${FOIL_TEAR_EDGE.join(', ')}, 100% 100%, 0 100%)`;
+// Both clips run past the pack's sides so thick packs keep their bulge
+export const FOIL_STRIP_CLIP = `polygon(-20% -5%, 120% -5%, 120% ${FOIL_TEAR_Y}%, ${[...FOIL_TEAR_EDGE].reverse().join(', ')}, -20% ${FOIL_TEAR_Y}%)`;
+export const FOIL_BODY_CLIP = `polygon(-20% ${FOIL_TEAR_Y}%, ${FOIL_TEAR_EDGE.join(', ')}, 120% ${FOIL_TEAR_Y}%, 120% 115%, -20% 115%)`;
 
 export const FOIL_CONFETTI = Array.from({ length: 22 }, (_, i) => ({
   x: 4 + ((i * 37) % 92),
