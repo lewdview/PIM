@@ -23,6 +23,7 @@ import {
 import { Ride, type RideMode } from './vrRide';
 import { SCENERY_VIEW, Scenery } from './vrScenery';
 import type { LevelLook } from './vrColors';
+import { distinctLanes } from './vrColors';
 import type { Body, SliceEvent, SliceJudge } from './vrSlice';
 import { SliceView } from './vrSliceView';
 import { RecordView, type WaveNote } from './vrRecord';
@@ -163,7 +164,8 @@ export class VRStage {
     this.mode = opts.mode;
     this.play = opts.play;
     const look = opts.look;
-    this.laneColors = look.lanes.map((c) => new THREE.Color(c));
+    // Lanes must read apart at a glance; too-alike cover colours are pushed apart.
+    this.laneColors = distinctLanes(look.lanes).map((c) => new THREE.Color(c));
     this.accent = new THREE.Color(look.accent);
     this.light = new THREE.Color(look.light);
     this.background = new THREE.Color(look.background);
