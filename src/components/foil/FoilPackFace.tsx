@@ -65,6 +65,7 @@ export default function FoilPackFace({
     tilt.style.transform = `perspective(800px) rotateX(${(-ny * MAX_TILT).toFixed(2)}deg) rotateY(${(nx * MAX_TILT).toFixed(2)}deg)`;
     face.style.setProperty('--fp-x', `${(50 + nx * 45).toFixed(1)}%`);
     face.style.setProperty('--fp-y', `${(50 + ny * 45).toFixed(1)}%`);
+    face.style.setProperty('--fp-ray', `${(nx * 16 + ny * 8).toFixed(1)}deg`);
   };
 
   const reset = () => {
@@ -75,6 +76,7 @@ export default function FoilPackFace({
     if (face) {
       face.style.removeProperty('--fp-x');
       face.style.removeProperty('--fp-y');
+      face.style.removeProperty('--fp-ray');
     }
   };
 
