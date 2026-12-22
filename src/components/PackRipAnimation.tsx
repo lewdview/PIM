@@ -206,14 +206,15 @@ export default function PackRipAnimation({ meta, onComplete }: Props) {
         }}
       />
 
-      {/* Pack container — 3:4 aspect 220×293 */}
+      {/* Pack container — foil scales with the screen (.fp-opener), cyber stays 220×293 */}
       <motion.div
         animate={phase === 'shaking'
           ? { x: [-10, 10, -10, 10, -6, 6, -3, 3, 0], rotate: [-2, 2, -2, 2, -1, 1, 0] }
           : { x: 0, rotate: 0 }
         }
         transition={shakeTransition}
-        style={{ position: 'relative', width: '220px', height: '293px', cursor: phase === 'idle' ? 'pointer' : 'default' }}
+        className={isCyber ? undefined : 'fp-opener'}
+        style={{ position: 'relative', flexShrink: 0, ...(isCyber ? { width: '220px', height: '293px' } : {}), cursor: phase === 'idle' ? 'pointer' : 'default' }}
         onClick={handleTap}
       >
         {/* Outer glow halo */}

@@ -25,6 +25,13 @@
   50% { opacity: 0.9; }
 }
 
+/* Size of a foil pack on the opening screens: 75% of a phone's width, capped by
+   the height left after the header and prompt, never below the original 220px. */
+.fp-opener {
+  width: max(220px, min(75vw, 340px, (100vh - 250px) * 0.733));
+  width: max(220px, min(75vw, 340px, (100dvh - 250px) * 0.733));
+  aspect-ratio: 11 / 15;
+}
 .fp-tilt {
   container-type: inline-size;
   position: absolute;
