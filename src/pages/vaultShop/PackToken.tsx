@@ -56,6 +56,6 @@ export function PackToken({ pack, locked, hidePrice }: { pack: PitPack; locked?:
 export const MYSTERY_ACCENTS = ['#ff2e93', '#ff6a1a', '#ffd91f', '#22c7b8', '#8a4bff', '#f23a2a', '#b9e52f', '#3d86ff'];
 
 /** A covered pack: a sealed, silk-screened record sleeve that hides what's inside. */
-export function MysteryPack({ accent }: { accent: string }) {
-  return <span className="sleeve"><SleeveArt accent={accent} /></span>;
+export function MysteryPack(props: { accent: string; seed?: number; live?: boolean }) {
+  return <span className="sleeve"><SleeveArt {...props} /></span>;
 }

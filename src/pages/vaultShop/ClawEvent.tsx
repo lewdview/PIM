@@ -8,6 +8,7 @@ import { PackToken, MysteryPack, MYSTERY_ACCENTS } from './PackToken';
 import type { PitPack } from './clawPits';
 import ClawField, { type ClawFieldHandle } from './claw/ClawField';
 import { HornBack, HornFront, LilyClaw, PosterText } from './claw/ClawArt';
+import { HornPuff, Vine, WinBloom, useWatchers } from './claw/ClawMotion';
 import { INK, JAM_INKS, PULL_INKS, WIN_INKS, inkVars } from './claw/clawInks';
 
 /**
@@ -48,7 +49,8 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 900, h: 600 });
   const [phase, setPhase] = useState<Phase>('intro');
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);               // it arrives as a bud and blooms
+  const [hit, setHit] = useState<{ id: string; cx: number } | null>(null);
   const [carried, setCarried] = useState<Slot | null>(null);
   const [falling, setFalling] = useState<Slot | null>(null);
   const [taken, setTaken] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
   const cable = useMotionValue(REST_CABLE);
   const sway = useMotionValue(0);
   const rigLeft = useTransform(x, v => v * size.w);
+  const railShift = useTransform(x, v => `${v * -size.w * 0.35}px 0`);   // the rail feeds along with the claw
 
   const phaseRef = useRef<Phase>('intro');
   phaseRef.current = phase;
@@ -122,8 +125,9 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
   // Intro: title card, then the claw starts swinging.
   useEffect(() => {
     audioManager.playSfx('open_case', 0.7);
-    const t = setTimeout(() => setPhase('swing'), 1200);
-    return () => clearTimeout(t);
+    const bloom = setTimeout(() => setOpen(true), 650);
+    const t = setTimeout(() => setPhase('swing'), 1500);
+    return () => { clearTimeout(bloom); clearTimeout(t); };
   }, []);
 
   // Auto-swing.
@@ -165,6 +169,7 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
     await animate(cable, depth, { duration: 0.75, ease: [0.5, 0, 0.75, 1.25] });
     setPhase('grip');
     setOpen(false);
+    setHit({ id: target.id, cx: target.cx });
     audioManager.playSfx('cas_slam_down', 0.6);
     fieldRef.current?.pulse(1.6);
     await wait(280);
@@ -230,6 +235,11 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
     return { x: stage.offsetLeft + x.get() * stage.clientWidth, y: stage.offsetTop + RAIL_Y + cable.get() + headH * 0.55 };
   }, [x, cable, headH]);
 
+  const clawAt = useCallback(() => ({ x: x.get() * size.w, y: RAIL_Y + cable.get() + headH * 0.6 }), [x, cable, size.w, headH]);
+  useWatchers(stageRef, clawAt, `${size.w}x${size.h}`);
+  const vineLength = useCallback(() => cable.get() + 20, [cable]);
+  const hornLean = useTransform(x, v => (v - chuteX) * -9);   // the horn turns toward the claw, like a flower to light
+
   const hornW = Math.round(packW * (phone ? 1.62 : 1.75));
   const hornH = Math.round(hornW * 1.15);
   const mouthY = size.h - hornH + hornW * 0.3;            // where the falling pack disappears
@@ -260,12 +270,13 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
         className="clawx-stage"
         onPointerDown={(e) => { if (phase === 'swing' && e.button === 0) stop(); }}
       >
-        <div className="clawx-rail claw-curl-rail" style={{ top: RAIL_Y - 14 }} aria-hidden />
+        <motion.div className="clawx-rail claw-curl-rail" style={{ top: RAIL_Y - 14, backgroundPosition: railShift }} aria-hidden />
 
-        <div className="clawx-horn clawx-horn-back" style={{ left: `${chuteX * 100}%`, width: hornW, height: hornH }}><HornBack /></div>
+        <motion.div className="clawx-horn clawx-horn-back" style={{ left: `${chuteX * 100}%`, width: hornW, height: hornH, skewX: hornLean }}><HornBack /></motion.div>
+        {phase === 'release' && <div className="clawx-puff" style={{ left: `${chuteX * 100}%`, top: mouthY, width: hornW * 1.9 }}><HornPuff /></div>}
         <motion.div
           className="clawx-horn clawx-horn-front"
-          style={{ left: `${chuteX * 100}%`, width: hornW, height: hornH }}
+          style={{ left: `${chuteX * 100}%`, width: hornW, height: hornH, skewX: hornLean }}
           animate={phase === 'release' ? { scaleX: [1, 1, 1.14, 0.94, 1.04, 1], scaleY: [1, 1, 0.9, 1.08, 0.98, 1] } : { scaleX: 1, scaleY: 1 }}
           transition={{ duration: 0.8, times: [0, 0.5, 0.62, 0.76, 0.9, 1] }}
         >
@@ -273,18 +284,24 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
         </motion.div>
 
         {/* The heap of sealed sleeves */}
-        {slots.map(({ id, cx, top, row, tilt, accent }) => {
+        {slots.map(({ id, cx, top, row, tilt, accent }, i) => {
           const hidden = carried?.id === id || falling?.id === id || taken === id;
+          // The grip lands like a stone in water: nearby sleeves hop, further ones a beat later.
+          const away = hit ? Math.abs(hit.cx - cx) : 1;
+          const hop = hit && hit.id !== id ? Math.max(0, 1 - away / 0.5) : 0;
+          const lean = cx < (hit?.cx ?? 0) ? -1 : 1;
           return (
             <motion.div
               key={id}
               className="clawx-pack"
               style={{ left: cx * size.w, top, width: packW, height: packH, zIndex: 2 + row, ['--depth' as string]: (rows - 1 - row) * 0.17 }}
               initial={false}
-              animate={{ rotate: tilt, opacity: hidden ? 0 : 1 }}
-              transition={{ duration: 0.08 }}
+              animate={hop
+                ? { y: [0, -packH * 0.24 * hop, 0, -packH * 0.06 * hop, 0], rotate: [tilt, tilt + lean * 9 * hop, tilt - lean * 3 * hop, tilt], opacity: hidden ? 0 : 1 }
+                : { y: 0, rotate: tilt, opacity: hidden ? 0 : 1 }}
+              transition={{ duration: 0.62, delay: hop ? away * 0.55 : 0, opacity: { duration: 0.08 } }}
             >
-              <MysteryPack accent={accent} />
+              <MysteryPack accent={accent} live={row >= rows - 2} seed={i * 0.83 % 7} />
             </motion.div>
           );
         })}
@@ -308,7 +325,7 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
 
         {/* Vine and lily */}
         <motion.div className="clawx-rig" style={{ left: rigLeft, top: RAIL_Y - 14 }} aria-hidden>
-          <motion.div className="clawx-vine" style={{ height: useTransform(cable, c => c + 22) }} />
+          <Vine x={rigLeft} height={vineLength} />
           <motion.div className="clawx-head" style={{ y: cable, rotate: sway, width: headW, marginLeft: -headW / 2 }}>
             {carried && (
               <div className="clawx-carried" style={{ width: packW, height: packH, top: headH - grip }}>
@@ -324,12 +341,9 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
             <motion.div
               key="intro"
               className="clawx-intro"
-              initial={{ scale: 0.5, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
               exit={{ scaleY: 0.05, opacity: 0, transition: { duration: 0.2 } }}
-              transition={{ type: 'spring', stiffness: 240, damping: 15 }}
             >
-              <PosterText phrase="onePull" label="One pull" />
+              <PosterText phrase="onePull" label="One pull" dance />
             </motion.div>
           )}
         </AnimatePresence>
@@ -347,21 +361,15 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
         {phase === 'won' && prize && (
           <motion.div key="won" className="clawx-win" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
             <div className="clawx-win-poster">
-              <motion.div
-                className="clawx-win-arch"
-                initial={{ scale: 0.4, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 200, damping: 13, delay: 0.15 }}
-              >
-                <PosterText phrase="youWon" label="You won" />
-              </motion.div>
+              <WinBloom open={unwrapped} />
+              <div className="clawx-win-arch"><PosterText phrase="youWon" label="You won" dance /></div>
               <motion.div
                 className="clawx-win-pack"
                 initial={{ scale: 0.15, y: 160, rotate: 16 }}
                 animate={{ scale: 1, y: 0, rotate: 0 }}
                 transition={{ type: 'spring', stiffness: 180, damping: 14 }}
               >
-                <motion.div className="clawx-win-face" initial={{ scale: 0.92 }} animate={{ scale: unwrapped ? 1 : 0.92 }} transition={{ type: 'spring', stiffness: 220, damping: 14 }}>
+                <motion.div className={`clawx-win-face${unwrapped ? ' is-floating' : ''}`} initial={{ scale: 0.92 }} animate={{ scale: unwrapped ? 1 : 0.92 }} transition={{ type: 'spring', stiffness: 220, damping: 14 }}>
                   <PackToken pack={prize.pack} hidePrice />
                 </motion.div>
                 {(['l', 'r'] as const).map(side => (
@@ -397,7 +405,7 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
         )}
         {phase === 'jammed' && (
           <motion.div key="jam" className="clawx-win clawx-jam" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <PosterText phrase="jammed" label="Jammed" />
+            <PosterText phrase="jammed" label="Jammed" dance />
             <p className="clawx-win-label" role="alert">{jamMsg}</p>
             <button type="button" className="claw-ink-btn" onClick={onClose}>Back to the machine</button>
           </motion.div>

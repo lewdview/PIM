@@ -15,6 +15,7 @@ import {
 import ClawEvent, { type ClawWinResult } from './ClawEvent';
 import ClawField from './claw/ClawField';
 import { LilyClaw, PosterText } from './claw/ClawArt';
+import { Vine, useWatchers } from './claw/ClawMotion';
 import { INK, PULL_INKS, inkVars } from './claw/clawInks';
 import { PackToken, MysteryPack, MYSTERY_ACCENTS } from './PackToken';
 import InvitePanel from './InvitePanel';
@@ -181,7 +182,7 @@ export default function BonusClawPage() {
           <span className="cm-chip cm-chip-pulls" aria-live="polite"><Ticket size={16} /> {pulls}</span>
         </div>
 
-        <h1 className="cm-title"><PosterText phrase="bonusClaw" label="Bonus claw" /></h1>
+        <h1 className="cm-title"><PosterText phrase="bonusClaw" label="Bonus claw" dance /></h1>
 
         <div className="cm-floor">
           <button type="button" className="cm-play" onClick={play} aria-label={`Play. ${playNote}`}>
@@ -270,10 +271,13 @@ function PosterScene({ paused, onPlay }: { paused: boolean; onPlay: () => void }
     return { x: lily.offsetLeft + lily.offsetWidth / 2 + shift.get(), y: lily.offsetTop + lily.offsetHeight * 0.6 };
   }, [shift]);
 
+  useWatchers(rootRef, center, 'page');
+  const vineLength = useCallback(() => (lilyRef.current?.offsetTop ?? 0) + 10, []);
+
   return (
     <div ref={rootRef} className="cm-scene" onClick={onPlay} role="presentation">
       <ClawField inks={PULL_INKS[0]} center={center} paused={paused} />
-      <motion.div className="cm-stem" style={{ x: shift }} aria-hidden><div className="cm-vine" /></motion.div>
+      <motion.div className="cm-stem" style={{ x: shift }} aria-hidden><Vine x={shift} height={vineLength} lagRef={lilyRef} /></motion.div>
       <motion.div ref={lilyRef} className="cm-lily" style={{ x: shift, rotate: tilt }} aria-hidden>
         <LilyClaw open={open} width={150} />
       </motion.div>
@@ -282,7 +286,7 @@ function PosterScene({ paused, onPlay }: { paused: boolean; onPlay: () => void }
           <div key={row} className={`cm-heap-row cm-heap-${row}`}>
             {Array.from({ length: 11 }, (_, i) => (
               <span key={i} style={{ rotate: `${LAUNCH_TILTS[(i + row * 3) % LAUNCH_TILTS.length]}deg`, translate: `0 ${(i * 7 + row * 5) % 4 * -5}px` }}>
-                <MysteryPack accent={MYSTERY_ACCENTS[(i * 3 + row * 5) % MYSTERY_ACCENTS.length]} />
+                <MysteryPack accent={MYSTERY_ACCENTS[(i * 3 + row * 5) % MYSTERY_ACCENTS.length]} live={row > 0} seed={(i * 1.7 + row * 2.3) % 7} />
               </span>
             ))}
           </div>

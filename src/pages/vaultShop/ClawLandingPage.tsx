@@ -9,6 +9,7 @@ import { CLAW_PULL_PRICE } from '../../services/vaultService';
 import { getPendingInvite } from '../../services/inviteService';
 import ClawField from './claw/ClawField';
 import { LilyClaw } from './claw/ClawArt';
+import { Vine, useWatchers } from './claw/ClawMotion';
 import { INK, PULL_INKS, inkVars } from './claw/clawInks';
 import { MysteryPack, MYSTERY_ACCENTS, PackToken } from './PackToken';
 import { clawPrizePacks, clawPrizeWeight } from './clawPits';
@@ -237,6 +238,7 @@ function PracticeCabinet({ onConvert, source }: { onConvert: () => void; source:
   const drop = useMotionValue(0);
   const left = useTransform(x, v => `${v * 100}%`);
   const cable = useTransform(drop, v => 22 + v);
+  const rigRef = useRef<HTMLDivElement>(null);
   const swing = useRef<ReturnType<typeof animate> | null>(null);
 
   const startSwing = useCallback((e?: React.MouseEvent) => {
@@ -273,6 +275,9 @@ function PracticeCabinet({ onConvert, source }: { onConvert: () => void; source:
     const w = glassRef.current?.clientWidth ?? 0;
     return { x: x.get() * w, y: cable.get() + 74 };
   }, [x, cable]);
+  const rigX = useTransform(x, v => v * (glassRef.current?.clientWidth ?? 0));
+  const vineLength = useCallback(() => cable.get() + 8, [cable]);
+  useWatchers(glassRef, center, 'practice');
 
   return (
     <div className="cb-cab" style={{ ...inkVars(PULL_INKS[0]), ['--ink' as string]: INK }}>
@@ -282,8 +287,8 @@ function PracticeCabinet({ onConvert, source }: { onConvert: () => void; source:
       <div ref={glassRef} className="cb-cab-glass" onClick={phase === 'swing' ? doDrop : undefined} role="presentation">
         <ClawField inks={PULL_INKS[0]} center={center} />
         <div className="cb-cab-rail claw-curl-rail" aria-hidden />
-        <motion.div className="cb-cab-rig" style={{ left }}>
-          <motion.div className="claw-stem" style={{ height: cable }}><div className="cm-vine" /></motion.div>
+        <motion.div ref={rigRef} className="cb-cab-rig" style={{ left }}>
+          <motion.div className="claw-stem" style={{ height: cable }}><Vine x={rigX} height={vineLength} lagRef={rigRef} /></motion.div>
           <div className="cb-cab-head">
             <LilyClaw open={open} />
             {grabbed !== null && lifting && <span className="cb-cab-held"><MysteryPack accent={MYSTERY_ACCENTS[grabbed]} /></span>}
@@ -292,7 +297,7 @@ function PracticeCabinet({ onConvert, source }: { onConvert: () => void; source:
         <div className="cb-cab-pile" aria-hidden>
           {Array.from({ length: 6 }, (_, i) => (
             <span key={i} style={{ rotate: `${TILTS[i]}deg`, opacity: grabbed === i && lifting ? 0 : 1 }}>
-              <MysteryPack accent={MYSTERY_ACCENTS[i]} />
+              <MysteryPack accent={MYSTERY_ACCENTS[i]} seed={i * 1.3} />
             </span>
           ))}
         </div>

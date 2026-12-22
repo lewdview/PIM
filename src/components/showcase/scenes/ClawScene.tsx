@@ -4,6 +4,7 @@ import type { SceneProps } from '../sceneKit';
 import '../../../styles/vaultShop.css';
 import { useSceneScript } from '../sceneKit';
 import ClawField from '../../../pages/vaultShop/claw/ClawField';
+import { Vine } from '../../../pages/vaultShop/claw/ClawMotion';
 import { INK, PULL_INKS, inkVars } from '../../../pages/vaultShop/claw/clawInks';
 import { HornBack, HornFront, LilyClaw } from '../../../pages/vaultShop/claw/ClawArt';
 import { MysteryPack, MYSTERY_ACCENTS, PackToken } from '../../../pages/vaultShop/PackToken';
@@ -24,6 +25,9 @@ export default function ClawScene({ active }: SceneProps) {
   const [gone, setGone] = useState<number | null>(null);
   const [won, setWon] = useState(false);
 
+  const rigRef = useRef<HTMLDivElement>(null);
+  const rigX = useTransform(x, v => v * (glassRef.current?.clientWidth ?? 0));
+  const vineLength = useCallback(() => cable.get() + 8, [cable]);
   const center = useCallback(() => ({ x: x.get() * (glassRef.current?.clientWidth ?? 0), y: cable.get() + 56 }), [x, cable]);
 
   useSceneScript(active, async wait => {
@@ -57,8 +61,8 @@ export default function ClawScene({ active }: SceneProps) {
         <ClawField inks={PULL_INKS[0]} center={center} paused={!active} />
         <div className="sc-claw-rail claw-curl-rail" aria-hidden />
         <div className="sc-claw-chute" aria-hidden><HornBack /><HornFront /></div>
-        <motion.div className="sc-claw-rig" style={{ left }}>
-          <motion.div className="claw-stem" style={{ height: cable }}><div className="cm-vine" /></motion.div>
+        <motion.div ref={rigRef} className="sc-claw-rig" style={{ left }}>
+          <motion.div className="claw-stem" style={{ height: cable }}><Vine x={rigX} height={vineLength} lagRef={rigRef} /></motion.div>
           <motion.div className="sc-claw-head">
             <LilyClaw open={open} />
             {carry !== null && <span className="sc-claw-held"><MysteryPack accent={MYSTERY_ACCENTS[carry]} /></span>}
@@ -67,7 +71,7 @@ export default function ClawScene({ active }: SceneProps) {
         <div className="sc-claw-pile" aria-hidden>
           {TILTS.map((tilt, i) => (
             <span key={i} style={{ rotate: `${tilt}deg`, opacity: gone === i || carry === i ? 0 : 1 }}>
-              <MysteryPack accent={MYSTERY_ACCENTS[i]} />
+              <MysteryPack accent={MYSTERY_ACCENTS[i]} seed={i * 1.3} live={active} />
             </span>
           ))}
         </div>
