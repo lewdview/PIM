@@ -17,6 +17,7 @@ import { ROLL_RATES } from '../utils/rarity';
 import { getEchoPoolStats, flushEchoPool, fetchLiveEchoPool, type EchoCard } from '../utils/echoSystem';
 import '../styles/AdminStyles.css';
 import { supabase } from '../services/supabaseClient';
+import { parseSongId } from '../lib/songId';
 import { fetchAllCards, createStripeCheckoutSession, redirectToStripeCheckout, type VaultCard } from '../services/vaultService';
 import { Users, BarChart3, RefreshCw, Filter, Calendar, Zap, Flame, ShieldCheck, Database, Trash2, Copy, Check, AlertTriangle, Sparkles, Layers, Megaphone, Radio, Send, Bell, Eye, EyeOff, CreditCard, DollarSign, ExternalLink } from 'lucide-react';
 import { GEN0_RESET_SQL, purgeClientGen0State, getClientGen0Health } from '../utils/gen0Reset';
@@ -487,6 +488,8 @@ export default function AdminPage() {
   const [catalog, setCatalog] = useState<VaultCard[]>([]);
   const [usersList, setUsersList] = useState<any[]>([]);
   const [telemetryLogs, setTelemetryLogs] = useState<any[]>([]);
+  /** Weekly contest songs by Audius track id, to name runs logged without a title. */
+  const [contestTracks, setContestTracks] = useState<Record<string, { title: string; artist: string }>>({});
   const [filteredEvents, setFilteredEvents] = useState<any[]>([]);
   const [summaryStats, setSummaryStats] = useState({
     totalUsers: 0,
@@ -699,6 +702,11 @@ export default function AdminPage() {
 
       if (eventsErr) throw eventsErr;
       setTelemetryLogs(events || []);
+
+      const { data: contests } = await supabase.from('audius_weekly_contests').select('tracks');
+      const named: Record<string, { title: string; artist: string }> = {};
+      for (const c of contests || []) for (const t of c.tracks || []) named[t.id] = { title: t.title, artist: t.artist };
+      setContestTracks(named);
     } catch (err) {
       console.error('Failed to load admin analytics:', err);
     } finally {
@@ -1013,9 +1021,20 @@ export default function AdminPage() {
     if (!payload) return '—';
     switch (type) {
       case 'game_end': {
-        const songDay = payload.songId?.replace('card-', '').replace('day-', '') || 'unknown';
-        const matched = catalog.find(c => String(c.day) === songDay || c.id === payload.songId);
-        const songTitle = matched ? matched.title : `Day ${songDay}`;
+        const song = parseSongId(payload.songId);
+        const logged = payload.songTitle?.replace(/ \(Deluxe\)$/, '');
+        let songTitle: string;
+        if (song.kind === 'day') {
+          songTitle = catalog.find(c => c.day === song.day)?.title || logged || `Day ${song.day}`;
+        } else if (song.kind === 'contest') {
+          const t = contestTracks[song.trackId];
+          songTitle = `${t?.title || logged || song.trackId}${t?.artist || payload.artist ? ` by ${t?.artist || payload.artist}` : ''} [Audius Weekly]`;
+        } else if (song.kind === 'beyond') {
+          songTitle = `${logged || song.slug.replace(/-/g, ' ')} [Beyond 365]`;
+        } else {
+          songTitle = logged || payload.songId || 'unknown';
+        }
+        if (song.deluxe) songTitle += ' (Deluxe)';
         return `Song: "${songTitle}" | Score: ${payload.score?.toLocaleString() || 0} (${payload.accuracy || 0}%) | Medal: ${payload.medal || 'None'}`;
       }
       case 'card_burn':

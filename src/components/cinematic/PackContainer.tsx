@@ -344,8 +344,8 @@ function FoilPackShell({ meta, phase, cut }: { meta: RevealPackMeta; phase: Phas
       label={meta.label || (isBombshell ? 'BOMBSHELL' : 'VAULT PACK')}
       coverUrl={coverUrl}
       fallbackCoverUrl={isBombshell ? '/data/packs/bs_cover.png' : undefined}
+      category={meta.category}
       fullArt={isBombshell}
-      price={meta.price}
       cardCount={meta.cardCount || 1}
       tagline={isBombshell ? 'Bombshell anime graffiti cards' : variant.tagline}
       active={!isTorn}
@@ -1644,13 +1644,15 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
         </div>
       )}
 
-      {/* ── PACK SHELL ──────────────────────────────────────────── */}
-      <AnimatePresence>
+      {/* ── PACK SHELL ────────────────────────────────────────────
+          popLayout: the fading pack leaves the flow, so the cards don't jump up when it unmounts */}
+      <AnimatePresence mode="popLayout">
         {showPack && (
           <motion.div
             key="pack-wrapper"
             ref={packRef}
             data-testid="pack-slash-target"
+            className={packDesignStyle === 'cyber_cartridge' ? undefined : 'fp-opener'}
             role="button"
             tabIndex={phase === 'idle' ? 0 : -1}
             aria-label="Slash across the pack to rip it open"
@@ -1682,7 +1684,9 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
             }
             exit={{ opacity: 0, scale: 0.8 }}
             style={{
-              position: 'relative', width: '220px', height: '300px',
+              position: 'relative', flexShrink: 0,
+              // The cyber cartridge is laid out in fixed pixels; foil packs scale (.fp-opener)
+              ...(packDesignStyle === 'cyber_cartridge' ? { width: '220px', height: '300px' } : {}),
               perspective: '800px', outline: 'none', zIndex: 20,
             }}
           >
@@ -2063,6 +2067,9 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
                   fontWeight: 800, letterSpacing: '0.3em', textTransform: 'uppercase',
                   color: isBombshell ? '#FF1493' : 'rgba(255,255,255,0.45)',
                   textShadow: isBombshell ? '0 0 10px #FF1493' : 'none',
+                  // The tier title lands in this strip, so the counter steps aside for it
+                  opacity: tierReveal?.profile.title && tierReveal.stage !== 'charge' ? 0 : 1,
+                  transition: 'opacity 0.15s ease',
                 }}
               >
                 CARD {flipIndex + 1} / {cards.length}

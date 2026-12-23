@@ -76,7 +76,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'codex', label: 'Card codex', to: '/vault/codex', icon: BookOpen, desc: 'Full catalog and set completion', keywords: ['registry', 'catalog', 'set', 'tracker'] },
       { id: 'forge', label: 'Fusion lab', to: '/vault/forge', icon: Flame, desc: 'Fuse duplicates into higher rarities', keywords: ['forge', 'fusion', 'upgrade', 'burn', 'catalyst'] },
       { id: 'next-vault', label: 'Vending machine', to: '/next-vault', icon: Sparkles, desc: 'Buy packs from the vending machine', keywords: ['vending', 'shop', 'packs', 'gacha', 'machine', 'nextgen'] },
-      { id: 'bonus-claw', label: 'Bonus claw', to: '/bonus-claw', icon: Gamepad2, desc: '99¢ claw pulls: three tries to win any pack', keywords: ['claw', 'crane', 'bonus', 'pull', 'prize', 'arcade'] },
+      { id: 'bonus-claw', label: 'Bonus claw', to: '/bonus-claw', icon: Gamepad2, desc: '99¢ claw pulls: every pull wins a pack', keywords: ['claw', 'crane', 'bonus', 'pull', 'prize', 'arcade'] },
       { id: 'hero', label: 'Hero exhibit', to: '/hero', icon: Image, desc: "Today's card, on display", keywords: ['museum', 'showcase', 'exhibit', 'art'] },
     ],
   },

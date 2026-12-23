@@ -1433,6 +1433,9 @@ export default function LandingPage() {
           <p className="text-[9px] font-mono text-white/40 uppercase max-w-lg mx-auto leading-relaxed">
             Your vault is yours. Cards you earn stay in your collection.
           </p>
+          <a href="/vault/legal" className="inline-block text-[10px] font-mono text-white/60 underline hover:text-white">
+            Terms, rights &amp; takedowns
+          </a>
         </div>
       </footer>
 

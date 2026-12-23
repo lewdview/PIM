@@ -78,12 +78,14 @@ const pt = ([x, y]: [number, number]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`;
 
 /** Clip for the strip above the cut. */
 export function stripClip(cut: SlashCut): string {
-  return `polygon(0% 0%, 100% 0%, ${[...cut.edge].reverse().map(pt).join(', ')})`;
+  const [l, r] = [cut.edge[0], cut.edge[cut.edge.length - 1]];
+  return `polygon(-20% -5%, 120% -5%, 120% ${r[1].toFixed(2)}%, ${[...cut.edge].reverse().map(pt).join(', ')}, -20% ${l[1].toFixed(2)}%)`;
 }
 
-/** Clip for the pack body below the cut. */
+/** Clip for the pack body below the cut. Runs wide so thick packs keep their sides. */
 export function bodyClip(cut: SlashCut): string {
-  return `polygon(${cut.edge.map(pt).join(', ')}, 100% 100%, 0% 100%)`;
+  const [l, r] = [cut.edge[0], cut.edge[cut.edge.length - 1]];
+  return `polygon(-20% ${l[1].toFixed(2)}%, ${cut.edge.map(pt).join(', ')}, 120% ${r[1].toFixed(2)}%, 120% 115%, -20% 115%)`;
 }
 
 /** SVG path (viewBox 0 0 100 100) of the seam over the part that has been cut. */

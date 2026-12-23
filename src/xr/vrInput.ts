@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import type { StrikeDir, SwipeDir } from './vrEngine';
 import { HandView, type HandJoints } from './vrHands';
 import { LANE_HALF, type VRStage } from './vrScene';
+import type { Body } from './vrSlice';
 
 export interface Strike {
   lane: number;
@@ -96,6 +97,10 @@ export class VRInput {
   private queued: Strike[] = [];
   private cleanup: (() => void)[] = [];
   private mallets: THREE.Object3D[] = [];
+  /** Every hand and controller this frame, for Slice. Same order as the strikers. */
+  readonly bodies: Body[] = [];
+  /** Slice: controllers are fists, not mallets, and lanes aren't struck. */
+  slicing = false;
   private bothSince = 0;
 
   /**
@@ -124,6 +129,11 @@ export class VRInput {
         stale: 0, lastSeen: 0, pinching: false, pinchedAt: 0, spent: false,
       };
       this.strikers.push(gripStriker, handStriker);
+      for (const s of [gripStriker, handStriker]) {
+        const n = s.hand ? HAND_POINTS.length : 1;
+        const vecs = () => Array.from({ length: n }, () => new THREE.Vector3());
+        this.bodies.push({ id: this.bodies.length, seen: false, isHand: !!s.hand, pos: new THREE.Vector3(), vel: new THREE.Vector3(), points: vecs(), prev: vecs() });
+      }
 
       const controller = renderer.xr.getController(i);
       stage.scene.add(controller);
@@ -230,9 +240,14 @@ export class VRInput {
     return g;
   }
 
+  /** Lanes held by a key or a finger on the screen. */
+  keysHeld(): boolean[] {
+    return [this.keyHeld[0] || this.pointerHeld[0], this.keyHeld[1] || this.pointerHeld[1], this.keyHeld[2] || this.pointerHeld[2]];
+  }
+
   /** Lanes currently held by any striker, key or finger (for holds). */
   held(): boolean[] {
-    const h = [this.keyHeld[0] || this.pointerHeld[0], this.keyHeld[1] || this.pointerHeld[1], this.keyHeld[2] || this.pointerHeld[2]];
+    const h = this.keysHeld();
     for (const s of this.strikers) if (s.connected && s.inHoldLane >= 0) h[s.inHoldLane] = true;
     return h;
   }
@@ -283,7 +298,47 @@ export class VRInput {
       }
     });
     this.pollPinch(nowMs);
+    if (this.slicing) {
+      this.pollBodies(dt);
+      for (const m of this.mallets) m.visible = false;
+      return out.filter((k) => k.source < 0);
+    }
     return out;
+  }
+
+  private pollBodies(dt: number) {
+    this.strikers.forEach((s, i) => {
+      const b = this.bodies[i];
+      const was = b.seen;
+      if (s.hand) {
+        const on = s.hand.points.filter((p) => p.on);
+        b.seen = s.connected && on.length > 0;
+        if (!b.seen) return;
+        b.pos.set(0, 0, 0);
+        b.vel.set(0, 0, 0);
+        for (const p of on) { b.pos.addScaledVector(p.pos, 1 / on.length); b.vel.addScaledVector(p.vel, 1 / on.length); }
+        s.hand.points.forEach((p, k) => {
+          b.prev[k].copy(b.points[k]);
+          b.points[k].copy(p.on ? p.pos : b.pos);
+          if (!was) b.prev[k].copy(b.points[k]);
+        });
+      } else {
+        b.seen = s.connected && s.space.visible;
+        if (!b.seen) return;
+        const p = this.stage.stage.worldToLocal(s.space.getWorldPosition(this.world));
+        b.prev[0].copy(was ? b.pos : p);
+        if (was && dt > 0) b.vel.lerp(this.local.copy(p).sub(b.pos).divideScalar(dt), 0.6);
+        else b.vel.set(0, 0, 0);
+        b.pos.copy(p);
+        b.points[0].copy(p);
+      }
+    });
+  }
+
+  /** Back to Ride: give connected controllers their mallets again. */
+  setSlicing(on: boolean) {
+    this.slicing = on;
+    this.strikers.forEach((s, i) => { if (!s.hand) this.mallets[i / 2].visible = !on && s.connected; });
   }
 
   /** True while bare hands are what the player is using. */

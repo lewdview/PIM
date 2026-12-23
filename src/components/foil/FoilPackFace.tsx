@@ -8,6 +8,7 @@ export interface FoilPackFaceProps {
   coverUrl?: string;
   /** Used when coverUrl fails to load. */
   fallbackCoverUrl?: string;
+  /** Omit once the pack is owned (the openers) and the price sticker goes away. */
   price?: string;
   cardCount: number;
   tagline?: string;
@@ -15,6 +16,8 @@ export interface FoilPackFaceProps {
   brand?: string;
   /** Small line printed above the bottom seal. */
   footer?: ReactNode;
+  /** Pack category; packs with their own foil finish are styled off it. */
+  category?: string;
   /** Bombshell packs: the art is the whole wrapper instead of a window. */
   fullArt?: boolean;
   /** Inactive packs (off-centre in the carousel) stop animating. */
@@ -28,6 +31,9 @@ export interface FoilPackFaceProps {
 
 const MAX_TILT = 14;
 
+/** How far a pack bulges past each side, in % of its width: flat single, 50-card brick. */
+const puffFor = (cardCount: number) => Math.min(8, 1.15 * Math.sqrt(Math.max(0, (cardCount || 1) - 1)));
+
 /**
  * The holo foil booster pack. Fills its positioned parent; give the parent the
  * pack's size (the shop uses 280×420, the openers 220×300).
@@ -40,8 +46,9 @@ export default function FoilPackFace({
   price,
   cardCount,
   tagline,
-  brand = 'PIM : th3v4ult · 365 DAYS OF LIGHT & DARK',
+  brand = 'PIM : th3v4ult',
   footer,
+  category,
   fullArt = false,
   active = true,
   interactive = false,
@@ -59,18 +66,24 @@ export default function FoilPackFace({
     const face = faceRef.current;
     if (!tilt || !face) return;
     tilt.style.transform = `perspective(800px) rotateX(${(-ny * MAX_TILT).toFixed(2)}deg) rotateY(${(nx * MAX_TILT).toFixed(2)}deg)`;
+    tilt.style.setProperty('--fp-nx', nx.toFixed(3));
     face.style.setProperty('--fp-x', `${(50 + nx * 45).toFixed(1)}%`);
     face.style.setProperty('--fp-y', `${(50 + ny * 45).toFixed(1)}%`);
+    face.style.setProperty('--fp-ray', `${(nx * 16 + ny * 8).toFixed(1)}deg`);
   };
 
   const reset = () => {
     setTracking(false);
     const tilt = tiltRef.current;
     const face = faceRef.current;
-    if (tilt) tilt.style.transform = '';
+    if (tilt) {
+      tilt.style.transform = '';
+      tilt.style.removeProperty('--fp-nx');
+    }
     if (face) {
       face.style.removeProperty('--fp-x');
       face.style.removeProperty('--fp-y');
+      face.style.removeProperty('--fp-ray');
     }
   };
 
@@ -105,12 +118,14 @@ export default function FoilPackFace({
 
   const titleClass = label.length > 18 ? 'fp-title is-xlong' : label.length > 12 ? 'fp-title is-long' : 'fp-title';
   const isFree = price === 'FREE';
+  const puff = puffFor(cardCount);
 
   return (
     <div
       ref={tiltRef}
-      className={`fp-tilt${tracking ? ' is-tracking' : ''}${active ? '' : ' is-dim'}${className ? ` ${className}` : ''}`}
-      style={{ '--fp-accent': accent, ...style } as CSSProperties}
+      className={`fp-tilt${tracking ? ' is-tracking' : ''}${active ? '' : ' is-dim'}${fullArt ? ' is-fullart' : ''}${className ? ` ${className}` : ''}`}
+      data-pack={category}
+      style={{ '--fp-accent': accent, '--fp-puff': puff.toFixed(2), ...style } as CSSProperties}
       onPointerMove={onPointerMove}
       onPointerDown={interactive && active
         ? (e) => {
@@ -120,6 +135,12 @@ export default function FoilPackFace({
         : undefined}
       onPointerLeave={interactive ? (e) => { if (e.pointerType !== 'touch') reset(); } : undefined}
     >
+      {puff > 0 && (
+        <div className="fp-side">
+          {/* Full-art wrappers carry their art around the edge */}
+          {fullArt && coverUrl && <img src={coverUrl} alt="" draggable={false} />}
+        </div>
+      )}
       <div ref={faceRef} className={`foilpack${active && !tracking ? ' is-idle' : ''}`}>
         <div className="fp-metal" />
         {coverUrl && !fullArt && <img className="fp-metal-art" src={coverUrl} alt="" draggable={false} />}
@@ -148,9 +169,10 @@ export default function FoilPackFace({
           </div>
         )}
 
-        <div className="fp-holo" style={{ opacity: fullArt ? 0.38 : undefined }} />
+        <div className="fp-holo" />
         {active && <div className="fp-glitter" />}
         <div className="fp-pillow" />
+        {puff > 0 && <div className="fp-stuffed" />}
         <div className="fp-crinkle" />
         {!fullArt && <div className="fp-window-glass" />}
         <div className="fp-glare" />

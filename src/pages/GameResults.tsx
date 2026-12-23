@@ -33,6 +33,8 @@ interface ResultData {
   laneTelemetry?: Record<number, LaneTelemetry>;
   coverUrl?: string;
   coverVariant?: string;
+  songTitle?: string;
+  artist?: string;
   /** 'campaign' when launched from a chapter; on-demand plays get the regular screen. */
   mode?: 'campaign' | 'on_demand';
   campaign?: { month: number; idx: number; level: number; firstClear: boolean };
@@ -202,6 +204,9 @@ export default function Results() {
     // Log game end telemetry event
     logAnalyticsEvent('game_end', {
       songId: songId,
+      songTitle: data.songTitle,
+      artist: data.artist,
+      cover: data.coverUrl,
       score: data.score,
       accuracy: data.total > 0 ? Number((((data.perfectPlus * 1.0 + data.perfects * 0.9 + data.goods * 0.5) / data.total) * 100).toFixed(2)) : 0,
       maxCombo: data.maxCombo,

@@ -11,7 +11,18 @@
  *
  * Data source: the 365LandD month packages
  *   ~/workspace/365LandD/public/month-packages/month-* /month-data.json
- * (override with MONTH_DATA_DIR). Only facts present in the data are used.
+ * (override with MONTH_DATA_DIR) for title/cover/tempo/mood, plus the
+ * HTML lyrical-analysis theme on days 1–59.
+ * Duration and the plain theme sentence come from the PIM catalog
+ *   public/data/songs/day-<NNN>.json  (`duration` seconds, `description`)
+ * (override with CATALOG_DIR), because month-data's `durationFormatted`
+ * (and its plain descriptions) go stale when a track is trimmed/swapped
+ * or re-described and only the catalog is updated — the share pages'
+ * descriptions already match the catalog, not current month-data.
+ * Month-data values are only a fallback if the catalog entry is missing
+ * or unusable (those days are reported). Cover stays month-sourced:
+ * some catalog coverArt URLs 404 (e.g. days 125, 198).
+ * Only facts present in the data are used.
  * Missing cover -> fallback to the site key art (day numbers are reported).
  * Missing title -> "Day <n>" is used as the title (and reported).
  *
@@ -29,6 +40,8 @@ const repoRoot = resolve(scriptDir, '..');
 const dataDir =
   process.env.MONTH_DATA_DIR ||
   resolve(repoRoot, '..', '365LandD', 'public', 'month-packages');
+const catalogDir =
+  process.env.CATALOG_DIR || join(repoRoot, 'public', 'data', 'songs');
 const outDir = join(repoRoot, 'public', 'share');
 
 function esc(s) {
@@ -58,6 +71,24 @@ for (const entry of readdirSync(dataDir).sort()) {
 
 const fallbackImageDays = [];
 const missingTitleDays = [];
+const missingCatalogDurationDays = [];
+
+/** Catalog entry for day n, or null if missing/unreadable. */
+function catalogSong(n) {
+  const file = join(catalogDir, `day-${String(n).padStart(3, '0')}.json`);
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Catalog `duration` (seconds) formatted m:ss, or null if unusable. */
+function catalogDurationFormatted(song) {
+  const seconds = Math.round(Number(song?.duration));
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
 
 /**
  * Extract a clean theme sentence from the raw description field.
@@ -83,11 +114,22 @@ function themeSentence(raw) {
 
 function buildDescription(n, r, title) {
   let head = `Day ${n}/365 of 365 Days of Light and Dark`;
-  const theme = themeSentence(r.description);
+  const song = catalogSong(n);
+  // Days 1–59: month-data carries the HTML lyrical analysis (rich theme);
+  // the catalog only has a generic sentence there. All other days: the
+  // catalog description is the theme (month-data's plain text drifted).
+  const rawTheme =
+    r.description && r.description.includes('<')
+      ? r.description
+      : song?.description || r.description;
+  const theme = themeSentence(rawTheme);
   if (theme) head += ` — ${theme.endsWith('.') || theme.endsWith('…') ? theme : theme + '.'}`;
   const stats = [];
   if (r.tempo) stats.push(`${r.tempo} BPM`);
-  if (r.durationFormatted) stats.push(r.durationFormatted);
+  const duration = catalogDurationFormatted(song);
+  if (!duration) missingCatalogDurationDays.push(n);
+  const durationFormatted = duration || r.durationFormatted;
+  if (durationFormatted) stats.push(durationFormatted);
   if (r.mood) stats.push(r.mood === 'dark' ? 'Dark' : r.mood === 'light' ? 'Light' : r.mood);
   let desc = head;
   if (stats.length) desc += ` ${stats.join(' · ')}.`;
@@ -151,3 +193,4 @@ for (let n = 1; n <= 365; n++) {
 console.log(`Wrote ${written} share pages to ${outDir}`);
 console.log(`Fallback image days (${fallbackImageDays.length}): ${fallbackImageDays.join(', ') || 'none'}`);
 console.log(`Missing-title days (${missingTitleDays.length}): ${missingTitleDays.join(', ') || 'none'}`);
+console.log(`Missing-catalog-duration days (${missingCatalogDurationDays.length}): ${missingCatalogDurationDays.join(', ') || 'none'}`);

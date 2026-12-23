@@ -36,7 +36,7 @@ export class Scenery {
   private lastS = Infinity;
   private c = new THREE.Color();
 
-  constructor(ride: Ride, o: { beat: number; seed: string; lanes: THREE.Color[]; accent: THREE.Color; slabTex: THREE.Texture; matcap: THREE.Texture }) {
+  constructor(ride: Ride, o: { beat: number; seed: string; lanes: THREE.Color[]; accent: THREE.Color; slabTex: THREE.Texture; matcap: THREE.Texture; headroom?: number }) {
     this.build(ride, o);
     for (const k of Object.keys(this.pieces) as Kind[]) this.pieces[k].sort((a, b) => a.s - b.s);
     const light = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
@@ -57,8 +57,9 @@ export class Scenery {
     };
   }
 
-  private build(ride: Ride, o: { beat: number; seed: string; lanes: THREE.Color[]; accent: THREE.Color }) {
+  private build(ride: Ride, o: { beat: number; seed: string; lanes: THREE.Color[]; accent: THREE.Color; headroom?: number }) {
     const rnd = seeded(o.seed);
+    const up = o.headroom ?? 0; // lifts whatever passes overhead
     const P = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), L = new THREE.Matrix4();
     const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scl = new THREE.Vector3(), eul = new THREE.Euler();
     const add = (k: Kind, s: number, m: THREE.Matrix4, c: THREE.Color, gain = 1) => this.pieces[k].push({ s, m: m.clone(), c: c.clone().multiplyScalar(gain) });
@@ -118,8 +119,8 @@ export class Scenery {
 
         switch (sec.kind) {
           case 'runway':
-            for (const x of [-CLEAR, CLEAR]) beam(s, point(s, x, -0.3), point(s, x, bar ? 1.9 : 0.35), 0.04, bar ? o.accent : main, bar ? 0.9 : 0.6);
-            if (bar) beam(s, point(s, -CLEAR, 1.9), point(s, CLEAR, 1.9), 0.04, o.accent, 0.9);
+            for (const x of [-CLEAR, CLEAR]) beam(s, point(s, x, -0.3), point(s, x, bar ? 1.9 + up : 0.35), 0.04, bar ? o.accent : main, bar ? 0.9 : 0.6);
+            if (bar) beam(s, point(s, -CLEAR, 1.9 + up), point(s, CLEAR, 1.9 + up), 0.04, o.accent, 0.9);
             break;
 
           case 'bends':
@@ -173,7 +174,7 @@ export class Scenery {
               standing('slab', sj, off, h, w, w, c, 0.9);
               standing('slab', sj, off, h, w, w, c, 0.55, -ride.groundY + 2 - h);
             }
-            for (const x of [-CLEAR, CLEAR]) for (const y of [-0.5, 1.7]) beam(s, point(s, x, y), point(Math.min(s1, s + step * 0.6), x, y), 0.035, bar ? o.accent : main, 0.8);
+            for (const x of [-CLEAR, CLEAR]) for (const y of [-0.5, 1.7 + up]) beam(s, point(s, x, y), point(Math.min(s1, s + step * 0.6), x, y), 0.035, bar ? o.accent : main, 0.8);
             break;
 
           case 'void':

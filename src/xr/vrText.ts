@@ -73,6 +73,11 @@ export interface HudState {
   progress: number;
   accent: string;
   status?: string;
+  /** Signal Lost: strikes so far, the heal gauge (0 to 1) and rewinds left. */
+  strikes?: number;
+  maxStrikes?: number;
+  heal?: number;
+  rewindsLeft?: number;
 }
 
 export function drawHud(p: CanvasPanel, s: HudState) {
@@ -83,7 +88,7 @@ export function drawHud(p: CanvasPanel, s: HudState) {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.font = `600 ${Math.round(H * 0.075)}px ${MONO_FONT}`;
-  ctx.fillText(s.title.toUpperCase().slice(0, 28), W * 0.07, H * 0.16);
+  ctx.fillText(s.title.toUpperCase().slice(0, s.maxStrikes ? 20 : 28), W * 0.07, H * 0.16);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = `${Math.round(H * 0.24)}px ${HUD_FONT}`;
@@ -106,6 +111,32 @@ export function drawHud(p: CanvasPanel, s: HudState) {
   roundRect(ctx, bx, by, Math.max(bh, bw * Math.min(1, Math.max(0, s.progress))), bh, bh / 2);
   ctx.fillStyle = s.accent;
   ctx.fill();
+
+  // Strikes: one pip each, red once taken. Heal gauge under them, rewinds left beside.
+  if (s.maxStrikes) {
+    const r = H * 0.038, gap = r * 2.9, right = W * 0.93;
+    for (let i = 0; i < s.maxStrikes; i++) {
+      const cx = right - r - (s.maxStrikes - 1 - i) * gap;
+      ctx.beginPath();
+      ctx.arc(cx, H * 0.12, r, 0, Math.PI * 2);
+      ctx.fillStyle = i < (s.strikes ?? 0) ? '#ff3355' : 'rgba(255,255,255,0.14)';
+      ctx.fill();
+    }
+    const hw = gap * (s.maxStrikes - 1) + r * 2, hx = right - hw, hy = H * 0.19, hh = H * 0.03;
+    roundRect(ctx, hx, hy, hw, hh, hh / 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    if ((s.heal ?? 0) > 0.01) {
+      roundRect(ctx, hx, hy, Math.max(hh, hw * Math.min(1, s.heal ?? 0)), hh, hh / 2);
+      ctx.fillStyle = '#39ff14';
+      ctx.fill();
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = `600 ${Math.round(H * 0.06)}px ${MONO_FONT}`;
+    ctx.fillText(`⟲${s.rewindsLeft ?? 0}`, hx - W * 0.02, H * 0.21);
+    ctx.textAlign = 'left';
+  }
 
   if (s.status) {
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
@@ -208,6 +239,7 @@ export function drawLyricLine(
 // ── Results card ───────────────────────────────────────────────────────────
 
 export interface ResultsState {
+  colors: Record<Judgment, string>;
   title: string;
   score: number;
   accuracy: number;
@@ -249,10 +281,10 @@ export function drawResults(p: CanvasPanel, r: ResultsState) {
   ctx.fillText(`${r.score.toLocaleString('en-US')}  ·  ${r.maxCombo}× MAX`, W / 2, H * 0.54);
 
   const cols: [string, number, string][] = [
-    ['PERFECT+', r.perfectPlus, '#fff6a8'],
-    ['PERFECT', r.perfects, '#7cf9ff'],
-    ['GOOD', r.goods, '#a6ff8c'],
-    ['MISS', r.misses, '#ff6b81'],
+    ['PERFECT+', r.perfectPlus, r.colors['PERFECT+']],
+    ['PERFECT', r.perfects, r.colors.PERFECT],
+    ['GOOD', r.goods, r.colors.GOOD],
+    ['MISS', r.misses, r.colors.MISS],
   ];
   cols.forEach(([label, n, c], i) => {
     const x = W * (0.16 + i * 0.227);
@@ -277,21 +309,18 @@ export function drawResults(p: CanvasPanel, r: ResultsState) {
 
 // ── Judgment call-outs and swipe chevrons (prerendered once) ───────────────
 
-export const JUDGMENT_COLORS: Record<Judgment, string> = {
-  'PERFECT+': '#fff6a8',
-  PERFECT: '#7cf9ff',
-  GOOD: '#a6ff8c',
-  MISS: '#ff6b81',
-};
+/** Judgment colours for a level, from its cover: lightest for the best, fading to a dim one for a miss. */
+export function judgmentColors(c: { light: string; accent: string; lanes: string[] }): Record<Judgment, string> {
+  return { 'PERFECT+': c.light, PERFECT: c.accent, GOOD: c.lanes[1], MISS: 'rgba(255,255,255,0.5)' };
+}
 
-export function makeJudgmentTexture(j: Judgment): THREE.CanvasTexture {
+export function makeJudgmentTexture(j: Judgment, color: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 128;
   const ctx = c.getContext('2d')!;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `96px ${HUD_FONT}`;
-  const color = JUDGMENT_COLORS[j];
   ctx.shadowColor = color;
   ctx.shadowBlur = 22;
   ctx.lineWidth = 8;

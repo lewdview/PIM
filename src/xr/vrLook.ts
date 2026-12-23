@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import * as THREE from 'three';
+import { PAINTING } from './vrColors';
 
 // ── Baked textures ─────────────────────────────────────────────────────────
 
@@ -109,13 +110,18 @@ export function makeBeamTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Face of a roadside block: dark, with lit edges and a few rows of windows. */
-export function makeSlabTexture(): THREE.CanvasTexture {
-  return bake(128, 128, (ctx) => {
+/** Face of a roadside block: the cover's painting, in shadow, with lit edges. */
+export function makeSlabTexture(sleeve: HTMLCanvasElement | null): THREE.CanvasTexture {
+  return bake(256, 256, (ctx) => {
     ctx.fillStyle = '#0b0b0f';
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    for (let y = 18; y < 112; y += 14) for (let x = 16; x < 112; x += 12) if ((x * 7 + y * 13) % 5 < 2) ctx.fillRect(x, y, 6, 4);
+    ctx.fillRect(0, 0, 256, 256);
+    if (sleeve) {
+      const s = sleeve.width, side = PAINTING.h * s;
+      ctx.globalAlpha = 0.38; // kept well under the notes, which carry the same art
+      ctx.drawImage(sleeve, (0.5 * s) - side / 2, PAINTING.y * s, side, side, 0, 0, 256, 256);
+      ctx.globalAlpha = 1;
+    }
+    ctx.scale(2, 2);
     ctx.shadowColor = '#fff';
     ctx.shadowBlur = 10;
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
@@ -140,6 +146,37 @@ export function makeDeckTexture(): THREE.CanvasTexture {
     ctx.strokeStyle = 'rgba(255,255,255,0.16)';
     ctx.lineWidth = 2;
     for (let y = 46; y < 220; y += 22) { ctx.beginPath(); ctx.moveTo(44, y); ctx.lineTo(212, y); ctx.stroke(); }
+  });
+}
+
+/** Frame round a sector of air: bright corners, thin sides, nearly empty inside. */
+export function makeGateTexture(): THREE.CanvasTexture {
+  return bake(160, 368, (ctx) => {
+    ctx.beginPath();
+    ctx.roundRect(12, 12, 136, 344, 20);
+    const g = ctx.createLinearGradient(0, 0, 0, 368);
+    g.addColorStop(0, 'rgba(255,255,255,0.14)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.02)');
+    g.addColorStop(1, 'rgba(255,255,255,0.14)');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.shadowColor = '#fff';
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const x = 80 + sx * 68, y = 184 + sy * 172;
+      ctx.beginPath();
+      ctx.moveTo(x, y - sy * 52);
+      ctx.lineTo(x, y - sy * 20);
+      ctx.quadraticCurveTo(x, y, x - sx * 20, y);
+      ctx.lineTo(x - sx * 34, y);
+      ctx.stroke();
+    }
   });
 }
 

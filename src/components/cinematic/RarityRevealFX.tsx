@@ -491,7 +491,8 @@ function TitleSlam({ p }: { p: RevealProfile }) {
         animate={{ opacity: 1 }}
         style={{
           position: 'absolute', left: 0, right: 0,
-          bottom: big ? 'calc(11vh + 14px)' : 'calc(env(safe-area-inset-bottom, 0px) + 6.5rem)',
+          // Never lower than the top of the FLIP ALL button (PackContainer's flipping HUD)
+          bottom: `max(${big ? '11vh + 14px' : '0px'}, calc(var(--fc-safe-area-bottom, 0px) + env(safe-area-inset-bottom, 0px) + 6.75rem))`,
           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
           ...(p.rays === 2 ? { animation: 'cine-prism 2.4s linear infinite' } : {}),
         }}

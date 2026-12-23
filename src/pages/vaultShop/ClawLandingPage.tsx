@@ -6,7 +6,11 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { audioManager } from '../../game/audio';
 import { logAnalyticsEvent } from '../../services/telemetryService';
 import { CLAW_PULL_PRICE } from '../../services/vaultService';
-import { CartoonClaw } from './ClawEvent';
+import { getPendingInvite } from '../../services/inviteService';
+import ClawField from './claw/ClawField';
+import { LilyClaw } from './claw/ClawArt';
+import { Vine, useWatchers } from './claw/ClawMotion';
+import { INK, PULL_INKS, inkVars } from './claw/clawInks';
 import { MysteryPack, MYSTERY_ACCENTS, PackToken } from './PackToken';
 import { clawPrizePacks, clawPrizeWeight } from './clawPits';
 import MainBrandLogo from '../../components/MainBrandLogo';
@@ -28,13 +32,17 @@ import '../../styles/clawLanding.css';
 const PENDING_FUNNEL_KEY = 'pim_claw_funnel_pending';
 const CENTS = CLAW_PULL_PRICE.replace('$0.', '') + '¢';
 const TILTS = [-12, 7, -4, 10, -8, 3, -10, 6];
-const TICKER = ['Three drops per pull', 'Every pack in the vault', 'Odds published', 'Win it, open it', '365 songs', 'One new song a day'];
+const TICKER = ['Every pull wins a pack', 'Every pack in the vault', 'Odds published', 'Win it, open it', '365 songs', 'One new song a day'];
 
 export default function ClawLandingPage() {
   const [, setLocation] = useLocation();
   const user = useAuthStore(s => s.user);
   const code = useMemo(() => new URLSearchParams(window.location.search).get('code')?.trim() || '', []);
   const source = useMemo(() => new URLSearchParams(window.location.search).get('src') || 'direct', []);
+
+  // Came through a friend's link: the free pull needs an email, so guests sign in first.
+  const [invited] = useState(() => !!getPendingInvite());
+  const needsSignIn = !user || (invited && !!user.is_anonymous);
 
   const packs = useMemo(() => clawPrizePacks('dark'), []);
   const odds = useMemo(() => {
@@ -61,24 +69,24 @@ export default function ClawLandingPage() {
   const start = useCallback((via: string) => {
     audioManager.playSfx('tap_nav', 0.3);
     logAnalyticsEvent('claw_funnel_cta', { via, source, signedIn: !!user });
-    if (user) { goToMachine(via); return; }
+    if (!needsSignIn) { goToMachine(via); return; }
     try { sessionStorage.setItem(PENDING_FUNNEL_KEY, via); } catch { /* storage blocked */ }
     useAuthStore.getState().setShowAuthModal(true);
-  }, [user, source, goToMachine]);
+  }, [user, needsSignIn, source, goToMachine]);
 
   // Signed in from the CTA's auth modal: carry on to the machine.
   useEffect(() => {
-    if (!user) return;
+    if (needsSignIn) return;
     let via: string | null = null;
     try { via = sessionStorage.getItem(PENDING_FUNNEL_KEY); } catch { /* storage blocked */ }
     if (!via) return;
     try { sessionStorage.removeItem(PENDING_FUNNEL_KEY); } catch { /* storage blocked */ }
     logAnalyticsEvent('claw_funnel_signed_in', { via, source });
     goToMachine(via);
-  }, [user, source, goToMachine]);
+  }, [needsSignIn, source, goToMachine]);
 
   const onChapterView = useCallback((id: string) => logAnalyticsEvent('claw_funnel_tour_view', { chapter: id, source }), [source]);
-  const ctaLabel = code ? 'Use my code' : `Pull for ${CENTS}`;
+  const ctaLabel = invited && needsSignIn ? 'Claim my free pull' : code ? 'Use my code' : `Pull for ${CENTS}`;
 
   return (
     <div className="cb">
@@ -99,17 +107,20 @@ export default function ClawLandingPage() {
         <CoverWall />
         <div className="cb-hero-grid">
           <div className="cb-hero-copy">
-            <p className="cb-eyebrow"><span>Bonus claw</span><i />{CENTS} a pull<i />three drops</p>
+            <p className="cb-eyebrow"><span>Bonus claw</span><i />{CENTS} a pull<i />one drop, one pack</p>
             <h1 className="cb-h1">
-              <span className="cb-h1-line">Three drops.</span>
+              <span className="cb-h1-line">One drop.</span>
               <span className="cb-h1-line">Any pack</span>
               <em className="cb-h1-voice">in the vault.</em>
             </h1>
             <p className="cb-lede">
-              Claw Bot’s machine is stacked with covered card packs, from 2-card singles to
-              50-card Bombshell bundles. One pull, three drops. Win one and it opens straight
+              Claw Bot’s machine is stacked with covered card packs, from single cards to
+              50-card Bombshell bundles. One pull, one drop, one pack. It opens straight
               into your collection.
             </p>
+            {invited && needsSignIn && (
+              <p className="cb-code" role="status"><Ticket size={16} /> A friend sent you a free pull. Sign in with your email to claim it.</p>
+            )}
             {code && (
               <p className="cb-code" role="status"><Ticket size={16} /> Code <b>{code}</b> is loaded. It’ll be filled in for you.</p>
             )}
@@ -121,7 +132,7 @@ export default function ClawLandingPage() {
             </div>
             <dl className="cb-facts">
               <div><dt>{CENTS}</dt><dd>per pull</dd></div>
-              <div><dt>3</dt><dd>drops each</dd></div>
+              <div><dt>1</dt><dd>pack a pull</dd></div>
               <div><dt>{packs.length}</dt><dd>packs inside</dd></div>
             </dl>
           </div>
@@ -151,7 +162,7 @@ export default function ClawLandingPage() {
           <li>
             <b>02</b>
             <h3>Drop the claw</h3>
-            <p>It swings on its own. Tap to drop. You get three drops, and the pull is only used on the third.</p>
+            <p>It swings on its own. Tap to drop. Whatever it grabs is yours.</p>
           </li>
           <li>
             <b>03</b>
@@ -194,7 +205,7 @@ export default function ClawLandingPage() {
         <p className="cb-eyebrow"><span>Claw Bot is warmed up</span></p>
         <h2 className="cb-final-h">Your <em>pull.</em></h2>
         <button type="button" className="cb-btn cb-btn-lg" onClick={() => start('footer')}>{ctaLabel} <ArrowRight size={22} /></button>
-        <p className="cb-fine">Three drops per pull. Odds above. <a href="/vault/legal">Terms &amp; privacy</a></p>
+        <p className="cb-fine">Every pull wins one pack. Odds above. <a href="/vault/legal">Terms &amp; privacy</a></p>
       </section>
     </div>
   );
@@ -227,6 +238,7 @@ function PracticeCabinet({ onConvert, source }: { onConvert: () => void; source:
   const drop = useMotionValue(0);
   const left = useTransform(x, v => `${v * 100}%`);
   const cable = useTransform(drop, v => 22 + v);
+  const rigRef = useRef<HTMLDivElement>(null);
   const swing = useRef<ReturnType<typeof animate> | null>(null);
 
   const startSwing = useCallback((e?: React.MouseEvent) => {
@@ -259,27 +271,33 @@ function PracticeCabinet({ onConvert, source }: { onConvert: () => void; source:
     logAnalyticsEvent('claw_funnel_practice_grab', { source });
   }, [phase, x, drop, source]);
 
+  const center = useCallback(() => {
+    const w = glassRef.current?.clientWidth ?? 0;
+    return { x: x.get() * w, y: cable.get() + 74 };
+  }, [x, cable]);
+  const rigX = useTransform(x, v => v * (glassRef.current?.clientWidth ?? 0));
+  const vineLength = useCallback(() => cable.get() + 8, [cable]);
+  useWatchers(glassRef, center, 'practice');
+
   return (
-    <div className="cb-cab">
+    <div className="cb-cab" style={{ ...inkVars(PULL_INKS[0]), ['--ink' as string]: INK }}>
       <div className="cb-cab-marquee">
-        <span className="cb-cab-bulbs" aria-hidden />
         <b>CLAW</b><i>BOT</i>
       </div>
       <div ref={glassRef} className="cb-cab-glass" onClick={phase === 'swing' ? doDrop : undefined} role="presentation">
-        <div className="cb-cab-rays" aria-hidden />
-        <div className="cb-cab-rail" aria-hidden />
-        <motion.div className="cb-cab-rig" style={{ left }}>
-          <motion.div className="cb-cab-cable" style={{ height: cable }} />
+        <ClawField inks={PULL_INKS[0]} center={center} />
+        <div className="cb-cab-rail claw-curl-rail" aria-hidden />
+        <motion.div ref={rigRef} className="cb-cab-rig" style={{ left }}>
+          <motion.div className="claw-stem" style={{ height: cable }}><Vine x={rigX} height={vineLength} lagRef={rigRef} /></motion.div>
           <div className="cb-cab-head">
-            <CartoonClaw open={open} />
-            <span className="cb-cab-eyes" aria-hidden><i /><i /></span>
+            <LilyClaw open={open} />
             {grabbed !== null && lifting && <span className="cb-cab-held"><MysteryPack accent={MYSTERY_ACCENTS[grabbed]} /></span>}
           </div>
         </motion.div>
         <div className="cb-cab-pile" aria-hidden>
           {Array.from({ length: 6 }, (_, i) => (
             <span key={i} style={{ rotate: `${TILTS[i]}deg`, opacity: grabbed === i && lifting ? 0 : 1 }}>
-              <MysteryPack accent={MYSTERY_ACCENTS[i]} />
+              <MysteryPack accent={MYSTERY_ACCENTS[i]} seed={i * 1.3} />
             </span>
           ))}
         </div>
