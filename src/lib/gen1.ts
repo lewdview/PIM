@@ -4,12 +4,15 @@
  *   card id     'genone-<day>'        (Gen 0 is 'card-<day>', Bombshells 'bombshell-<day>')
  *   print run   'genone-<day>-<rarity>', its own count, never shared with Gen 0
  *   artwork     gen1_covers/<art>/day-001.jpg, listed in src/data/gen1_covers.json once it is live
+ *   number      gen1/wk1/day1: its place in the Gen 1 year, not the song's day in the 365
  *
  * The id spells the number out because a lot of code reads the day as the first number in an id.
- * Day 1 of Gen 1 is the day after day 365. Gen 0 cards stay as they are and stay in packs.
+ * Songs come out in story order (src/data/gen1_episodes.json), starting Friday, Jan 1, 2027. Gen 0 cards stay as they are and stay in packs.
  * Keep the id and key rules in step with supabase/functions/vault-engine/gameLogic.ts.
  */
 import gen1Covers from '../data/gen1_covers.json';
+import episodes from '../data/gen1_episodes.json';
+import { GEN1_SCHEDULE } from '../data/gen1Schedule';
 import { getDayIndex, getFeaturedDay } from '../utils/dayCalc';
 import { STORAGE_BASE } from '../services/supabaseClient';
 
@@ -22,7 +25,7 @@ export function isGen1Live(index = getDayIndex()): boolean {
   return index > LAST_GEN0_DAY;
 }
 
-/** Newest Gen 1 day that is out: 0 before launch, then 1 to 365. */
+/** How many Gen 1 days are out: 0 before launch, then 1 to 365. */
 export function getGen1Day(index = getDayIndex()): number {
   return Math.min(LAST_GEN0_DAY, Math.max(0, index - LAST_GEN0_DAY));
 }
@@ -48,6 +51,39 @@ export function dailyCardId(index = getDayIndex()): string {
   return `${isGen1Live(index) ? 'genone' : 'card'}-${getFeaturedDay(index)}`;
 }
 
+// ── Numbers ─────────────────────────────────────────────────────────────
+// Each day of the Gen 1 year has one number. On a Friday with a new song the number is the new
+// song's, and the song from the 365 that shares the day takes a "b", like the other side of a single.
+
+export interface Gen1Number { week: number; day: number; side: '' | 'b' }
+
+/** Where a song from the 365 sits in the Gen 1 year. */
+export function gen1Number(songDay: number): Gen1Number | null {
+  const at = GEN1_SCHEDULE.indexOf(songDay);
+  if (at < 0) return null;
+  const week = Math.floor(at / 7) + 1;
+  return { week, day: at + 1, side: at % 7 === 0 && gen1NewSong(week) ? 'b' : '' };
+}
+
+/** A week's new song, once it has been announced. */
+function gen1NewSong(week: number): { title: string; slug: string } | null {
+  return (episodes as { week: number; newSong?: { title: string; slug: string } }[]).find((e) => e.week === week)?.newSong ?? null;
+}
+
+/** The number of a weekly new song, from its Audius slug. It comes out on the Friday. */
+export function gen1WeeklyNumber(slug: string): Gen1Number | null {
+  const week = episodes.findIndex((e) => 'newSong' in e && e.newSong?.slug === slug) + 1;
+  return week > 0 ? { week, day: (week - 1) * 7 + 1, side: '' } : null;
+}
+
+/** "gen1/wk1/day1" */
+export const gen1Code = (n: Gen1Number) => `gen1/wk${n.week}/day${n.day}${n.side}`;
+
+/** "th3scr1b3's beyond 365 days of light and dark : timezone kisses : gen1/wk1/day1" */
+export function gen1Label(title: string, n: Gen1Number): string {
+  return `th3scr1b3's beyond 365 days of light and dark : ${title.toLowerCase()} : ${gen1Code(n)}`;
+}
+
 /** Id to use in song links and scores: those belong to the song, whichever set the card is from. */
 export function songRouteId(cardId: string): string {
   return isGen1CardId(cardId) ? cardId.replace(/^genone-/, 'card-') : cardId;
@@ -59,8 +95,11 @@ export function songRouteId(cardId: string): string {
  *   painted  the painted cover, easter eggs  rare
  *   lb       letterbox vinyl scene, most eggs  legendary, mythic
  * A day that has no artwork for a tier uses the one before it.
+ *
+ *   story    a cover made for that day of the story. Once live it takes over at every rarity.
+ *            Its file goes by the Gen 1 number: gen1_covers/story/day-004.jpg, or day-001b.jpg.
  */
-export type Gen1Art = 'poster' | 'painted' | 'lb';
+export type Gen1Art = 'poster' | 'painted' | 'lb' | 'story';
 
 const ART_BY_RARITY: Record<string, Gen1Art[]> = {
   common: ['poster'],
@@ -74,6 +113,7 @@ type CoverMap = Record<string, Gen1Art[]>;
 
 /** Which of the live artworks a card of this rarity shows, or null if none is live yet. */
 export function pickGen1Art(live: readonly Gen1Art[] | undefined, rarity?: string): Gen1Art | null {
+  if (live?.includes('story')) return 'story';
   const wanted = ART_BY_RARITY[String(rarity || 'common').toLowerCase()] || ART_BY_RARITY.common;
   return wanted.find((art) => live?.includes(art)) ?? null;
 }
@@ -81,7 +121,9 @@ export function pickGen1Art(live: readonly Gen1Art[] | undefined, rarity?: strin
 /** Gen 1 artwork for a card, or null while that day isn't live in src/data/gen1_covers.json. */
 export function getGen1CoverUrl(day: number, rarity?: string, covers = gen1Covers as CoverMap): string | null {
   const art = pickGen1Art(covers[String(day)], rarity);
-  return art ? `${STORAGE_BASE}gen1_covers/${art}/day-${String(day).padStart(3, '0')}.jpg` : null;
+  if (!art) return null;
+  const n = art === 'story' ? gen1Number(day) : null;
+  return `${STORAGE_BASE}gen1_covers/${art}/day-${String(n?.day ?? day).padStart(3, '0')}${n?.side ?? ''}.jpg`;
 }
 
 export function isGen1CoverUrl(url: string | null | undefined): boolean {

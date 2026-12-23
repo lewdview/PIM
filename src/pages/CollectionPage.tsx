@@ -17,7 +17,7 @@ import { useLoadingToast } from '../store/useLoadingToast';
 import { RARITIES, RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
 import { getCoverUrlForRarity } from '../utils/rarityArtwork';
 import { isBombshellCard } from '../utils/bombshellCards';
-import { isGen1Card, isGen1Live } from '../lib/gen1';
+import { gen1Number, isGen1Card, isGen1Live } from '../lib/gen1';
 import { primeGameCover } from '../utils/gameCover';
 
 type SortBy = 'day' | 'rarity' | 'recent';
@@ -715,6 +715,7 @@ export default function CollectionPage() {
           {pagedGroups.map((group, i) => {
             const count = group.length;
             const mainCard = group[0];
+            const gen1No = isGen1Card(mainCard) ? gen1Number(mainCard.card.day) : null;
             
             const rarity = mainCard.card.rarity;
             const isDailyClaim = mainCard.source === 'daily_claim';
@@ -768,7 +769,7 @@ export default function CollectionPage() {
                       </span>
                     ) : (<>
                     <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                      {isGen1Card(mainCard) ? 'GEN 1 · ' : ''}DAY {mainCard.card.day}
+                      {gen1No ? `GEN 1 · WK ${gen1No.week} · DAY ${gen1No.day}${gen1No.side.toUpperCase()}` : `DAY ${mainCard.card.day}`}
                     </span>
                     <span className="text-[8px] font-mono opacity-30">
                       ED. {mainCard.edition || '?'}/{getCardSupplyCap(mainCard.card)}

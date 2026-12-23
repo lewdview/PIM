@@ -10,7 +10,7 @@ import { useVaultStore, getGen0ShardsForDay, getBombshellShardsForDay, getGen1Sh
 import { PRESTIGE_POINTS, RARITY_CONFIG, getMintableCap, getSupplyCap, getCardSupplyCap, type Rarity } from '../../utils/rarity';
 import { getArtTypeForDay, OUTFIT_STYLES } from '../../utils/artTypes';
 import { isBombshellCard } from '../../utils/bombshellCards';
-import { isGen1Card } from '../../lib/gen1';
+import { gen1Code, gen1Number, isGen1Card } from '../../lib/gen1';
 import { getDayFromDate } from '../../utils/dayCalc';
 import RarityBadge from '../RarityBadge';
 import type { TrackDetailData } from './useTrackDetail';
@@ -72,6 +72,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
   const supplyCap = getCardSupplyCap(card.card);
   const bombshell = isBombshellCard(card);
   const gen1 = isGen1Card(card);
+  const gen1No = gen1 ? gen1Number(day) : null;
   const shards = gen1 ? getGen1ShardsForDay(fragments, day) : bombshell ? getBombshellShardsForDay(fragments, day) : getGen0ShardsForDay(fragments, day);
   const artworkName = card.coverArtwork || card.card.coverArtwork || '';
   // Stored proofs are 'proof_of_first' or 'proof_of_listen' (the type still says heard_first)
@@ -152,6 +153,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
           <Row label="Mintable limit">{getMintableCap(rarity) > 0 ? 'Coming soon' : 'Not mintable'}</Row>
           <Row label="Blockchain">{card.blockchainStatus === 'minted' ? 'Minted' : card.blockchainStatus === 'pending' ? 'Minting…' : 'Off-chain'}</Row>
           <Row label="Card set" accent="#FF1493">{gen1 ? 'Gen-1' : bombshell ? '🔥 Bombshell Series' : 'Gen-0 Archive'}</Row>
+          {gen1No && <Row label="Gen 1 number">{gen1Code(gen1No)}</Row>}
           <Row label="Claimed">{new Date(card.claimedAt).toLocaleDateString()}</Row>
           <Row label="Source">{card.source.replace('pack_', '').replace(/_/g, ' ')}</Row>
           <Row label="Decrypt shards" accent="#39FF14">{shards} / 10</Row>

@@ -1,5 +1,5 @@
 import { getCurrentDay, getDailyClaimIndex, getDayIndex, getFeaturedDay } from '../utils/dayCalc';
-import { cardSetOf, dailyCardId, getGen1CoverUrl, isGen1Card, isGen1CardId, type CardSet } from '../lib/gen1';
+import { cardSetOf, dailyCardId, gen1Label, gen1Number, getGen1CoverUrl, isGen1Card, isGen1CardId, type CardSet } from '../lib/gen1';
 import {
   type Rarity, type ProofType, type UltraReward, type PackCategory, type PackSize,
 } from '../utils/rarity';
@@ -229,6 +229,7 @@ export function generateCardMetadata(owned: OwnedCard) {
 
   const isBombshell = isBombshellCard(owned);
   const isGen1 = isGen1Card(owned);
+  const gen1 = isGen1 ? gen1Number(card.day) : null;
   const activeArtwork = owned.coverArtwork || card.coverArtwork || null;
   // card.coverUrl follows the player's preferred cover for the day; the metadata
   // image must be the art this copy was pulled with, matching Cover Variant.
@@ -236,13 +237,14 @@ export function generateCardMetadata(owned: OwnedCard) {
   const image = ownArtwork ? getBombshellCoverUrl(card.day, ownArtwork) : card.coverUrl;
 
   return {
-    name: `th3scr1b3's 365 Days of Light and Dark - PIM : th3v4ult - Day ${String(card.day).padStart(3, '0')} : ${card.title}${isGen1 ? ' [GEN 1]' : isBombshell ? ' [BOMBSHELL]' : ''}`,
+    name: gen1 ? gen1Label(card.title, gen1) : `th3scr1b3's 365 Days of Light and Dark - PIM : th3v4ult - Day ${String(card.day).padStart(3, '0')} : ${card.title}${isBombshell ? ' [BOMBSHELL]' : ''}`,
     description: card.description || `TH3V4ULT ${isGen1 ? 'Gen 1' : isBombshell ? 'Bombshell Collection' : 'Gen 0 Archive'} - Day ${card.day} of 365.`,
     image,
     animation_url: card.audioUrl,
     external_url: `https://vault.th3scr1b3.art/card/${owned.id}`,
     attributes: [
       { trait_type: 'Day', value: card.day, display_type: 'number' },
+      ...(gen1 ? [{ trait_type: 'Gen 1 Week', value: gen1.week, display_type: 'number' }, { trait_type: 'Gen 1 Day', value: `${gen1.day}${gen1.side}` }] : []),
       { trait_type: 'Rarity', value: card.rarity },
       { trait_type: 'Mood', value: card.mood },
       { trait_type: 'Card Set', value: isGen1 ? 'Gen-1' : isBombshell ? 'Bombshell' : 'Gen-0' },

@@ -10,7 +10,7 @@ import { formatDate } from '../utils/dayCalc';
 import { Gift, Flame, ShieldCheck } from 'lucide-react';
 import OneOfOneOutline from './OneOfOneOutline';
 import { getAudiusCard, parseAudiusCardId } from '../lib/audiusCardRegistry';
-import { isGen1Card } from '../lib/gen1';
+import { gen1Number, isGen1Card } from '../lib/gen1';
 import HoloSheen, { type HoloVariant } from './HoloSheen';
 import { useHoloTilt } from '../hooks/useHoloTilt';
 import MythicCardEffects, { MythicGodRays, MythicPrismFoil, MythicEmberParticles, MythicCrownBadge } from './MythicCardEffects';
@@ -554,9 +554,11 @@ export default memo(function Card({
   const isBombshell     = !audiusId && Boolean(card.cardSet === 'bombshell' || (card.id && card.id.includes('bombshell')) || (coverUrl && (coverUrl.includes('girl-covers') || coverUrl.includes('rare_covers'))));
 
   const audiusSeal: 'standard' | 'deluxe' | undefined = audiusId ? (audiusId.deluxe ? 'deluxe' : 'standard') : undefined;
-  const dayLabel = audiusId ? 'AUDIUS' : undefined;
-  const dayText = audiusId ? (audiusId.deluxe ? 'AUDIUS DELUXE' : 'AUDIUS') : `DAY ${day}`;
-  const dateText = audiusId ? (audiusInfo?.weekStart ? `WK ${audiusInfo.weekStart}` : 'WEEKLY') : day > 0 ? formatDate(day) : '';
+  // A Gen 1 card wears its number in the Gen 1 year, not the song's day in the 365.
+  const gen1 = !audiusId && isGen1Card(card) ? gen1Number(day) : null;
+  const dayLabel = audiusId ? 'AUDIUS' : gen1 ? `#${String(gen1.day).padStart(3, '0')}${gen1.side.toUpperCase()}` : undefined;
+  const dayText = audiusId ? (audiusId.deluxe ? 'AUDIUS DELUXE' : 'AUDIUS') : gen1 ? `DAY ${gen1.day}${gen1.side.toUpperCase()}` : `DAY ${day}`;
+  const dateText = audiusId ? (audiusInfo?.weekStart ? `WK ${audiusInfo.weekStart}` : 'WEEKLY') : gen1 ? `GEN 1 · WK ${gen1.week}` : day > 0 ? formatDate(day) : '';
 
   const mintPct = supply > 0 ? (Math.min(claimed, supply) / supply) * 100 : 0;
 

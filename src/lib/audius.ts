@@ -8,6 +8,7 @@
  */
 import audiusMap from '@/data/audius_map.json';
 import beyondCovers from '@/data/beyond365_covers.json';
+import { gen1Label, gen1WeeklyNumber } from '@/lib/gen1';
 import type { GlobalTrack } from '@/store/useGlobalPlayer';
 import type { GameSong } from '@/game/api';
 
@@ -231,6 +232,7 @@ export async function getAudiusGameSong(id: string): Promise<GameSong | null> {
   const tracks = await fetchAudiusTracks();
   const live = tracks.find((t) => t.permalink.toLowerCase() === entry.permalink.toLowerCase());
   if (!live) return null;
+  const number = gen1WeeklyNumber(audiusSongId(entry.permalink).slice(SONG_PREFIX.length));
   return {
     id: audiusSongId(entry.permalink),
     day: 0,
@@ -242,7 +244,7 @@ export async function getAudiusGameSong(id: string): Promise<GameSong | null> {
     mood: 'dark',
     valence: 0.5,
     moodTags: [],
-    description: 'Beyond 365, streamed from Audius',
+    description: number ? gen1Label(live.title, number) : 'Beyond 365, streamed from Audius',
     audioUrl: streamUrl(live.id),
     coverArt: getBeyondCover(live.permalink) ?? live.artwork,
     notes: [],

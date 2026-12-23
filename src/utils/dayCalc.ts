@@ -1,4 +1,6 @@
 // Day calculation logic — Day 1 = January 1, 2026
+import { GEN1_SCHEDULE } from '../data/gen1Schedule.ts';
+
 const EPOCH = new Date('2026-01-01T00:00:00');
 
 const MONTHS = [
@@ -28,9 +30,9 @@ export function getDayIndex(now = Date.now()): number {
   return now < GEN1_LAUNCH ? Math.min(365, index) : Math.max(366, index);
 }
 
-/** The day whose song and card are featured. After day 365 the calendar starts over at day 1. */
+/** The day whose song and card are featured. After day 365 the songs follow the Gen 1 story. */
 export function getFeaturedDay(index = getDayIndex()): number {
-  return ((Math.max(1, index) - 1) % 365) + 1;
+  return index <= 365 ? Math.max(1, index) : GEN1_SCHEDULE[(index - 366) % 365];
 }
 
 /**

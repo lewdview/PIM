@@ -12,6 +12,8 @@
  *
  * Picks come from <src>/_gen1_picks/gen1_picks.csv (posters), gen1_picks_painted.csv and gen1_picks_lb.csv.
  * Rows with `hold` in the status column are skipped.
+ * Story covers go by the Gen 1 number instead of the song's day: put story/day-004.jpg (or day-001b.jpg for a
+ * Friday song from the 365) in the --out folder by hand, then upload and map.
  * Upload needs the same env vars as bombshell_covers.mjs: R2_ACCOUNT_ID (or R2_ENDPOINT),
  * R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET.
  */
@@ -23,7 +25,14 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAP = path.join(ROOT, 'src/data/gen1_covers.json');
 const BASE = (process.env.STORAGE_BASE_URL || 'https://files.th3scr1b3.art/').replace(/\/?$/, '/');
 const ARTS = { poster: 'gen1_picks.csv', painted: 'gen1_picks_painted.csv', lb: 'gen1_picks_lb.csv' };
-const FILE_RE = /^day-(\d{3})\.jpg$/;
+const FILE_RE = /^day-(\d{3})b?\.jpg$/;
+const LIVE_ARTS = [...Object.keys(ARTS), 'story'];
+const WEEKS = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/gen1_episodes.json'), 'utf8'));
+/** Story file for a song's day, by its place in the Gen 1 year. Same rule as gen1Number in src/lib/gen1.ts. */
+const storyFileFor = (day) => {
+  const at = WEEKS.flatMap((w) => [w.friday, ...w.weekend, ...w.story]).indexOf(day);
+  return `day-${String(at + 1).padStart(3, '0')}${at % 7 === 0 && WEEKS[at / 7].newSong ? 'b' : ''}.jpg`;
+};
 const fileFor = (day) => `day-${String(day).padStart(3, '0')}.jpg`;
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -74,7 +83,7 @@ async function prepare() {
 
 async function upload() {
   const out = need('out');
-  const files = Object.keys(ARTS).flatMap((art) => (fs.existsSync(path.join(out, art))
+  const files = LIVE_ARTS.flatMap((art) => (fs.existsSync(path.join(out, art))
     ? fs.readdirSync(path.join(out, art)).filter((f) => FILE_RE.test(f)).sort().map((f) => `${art}/${f}`) : []));
   if (!flag('yes')) { console.log(`Dry run: would upload ${files.length} covers to gen1_covers/. Add --yes to do it.`); return; }
   const { R2_ACCOUNT_ID, R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET } = process.env;
@@ -101,8 +110,8 @@ async function map() {
   for (let i = 0; i < days.length; i += 20) {
     await Promise.all(days.slice(i, i + 20).map(async (d) => {
       const arts = [];
-      for (const art of Object.keys(ARTS)) {
-        const res = await fetch(`${BASE}gen1_covers/${art}/${fileFor(d)}`, { method: 'HEAD' });
+      for (const art of LIVE_ARTS) {
+        const res = await fetch(`${BASE}gen1_covers/${art}/${art === 'story' ? storyFileFor(d) : fileFor(d)}`, { method: 'HEAD' });
         if (res.ok && /^image\//.test(res.headers.get('content-type') || '')) arts.push(art);
         else if (!res.ok && res.status !== 404) throw new Error(`Day ${d}: ${res.status} from storage. Nothing written.`);
       }
@@ -110,7 +119,7 @@ async function map() {
     }));
   }
   const missing = days.filter((d) => !live[d]);
-  for (const art of Object.keys(ARTS)) console.log(`${art}: ${Object.values(live).filter((a) => a.includes(art)).length} live`);
+  for (const art of LIVE_ARTS) console.log(`${art}: ${Object.values(live).filter((a) => a.includes(art)).length} live`);
   console.log(`${365 - missing.length} of 365 days have art.${missing.length && missing.length < 60 ? ` Missing: day ${missing.join(', ')}.` : ''}`);
   if (flag('write')) { fs.writeFileSync(MAP, `${JSON.stringify(live, null, 2)}\n`); console.log('Updated src/data/gen1_covers.json'); }
 }

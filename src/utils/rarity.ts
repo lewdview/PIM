@@ -81,7 +81,7 @@ export const PRESTIGE_POINTS: Record<Rarity, number> = { common: 10, uncommon: 2
  * Matches backend vault-engine logic.
  */
 import { getCurrentDay } from './dayCalc';
-import { getGen1Day, isGen1Card } from '../lib/gen1';
+import { gen1Number, getGen1Day, isGen1Card } from '../lib/gen1';
 
 export function getSupplyCap(rarity: Rarity, cardDay?: number, today = getCurrentDay()): number {
   if (rarity === 'mythic') return 1;
@@ -123,7 +123,8 @@ export function getSupplyCap(rarity: Rarity, cardDay?: number, today = getCurren
 /** Print run of a card, counted from when its own set released that day. */
 export function getCardSupplyCap(card: { id?: string; day?: number; rarity?: string } | null | undefined): number {
   const rarity = (card?.rarity || 'common') as Rarity;
-  return isGen1Card(card) ? getSupplyCap(rarity, card?.day, getGen1Day()) : getSupplyCap(rarity, card?.day);
+  const gen1 = isGen1Card(card) ? gen1Number(card?.day ?? 0) : null;
+  return gen1 ? getSupplyCap(rarity, gen1.day, getGen1Day()) : getSupplyCap(rarity, card?.day);
 }
 
 export function getMintableCap(rarity: Rarity): number {
