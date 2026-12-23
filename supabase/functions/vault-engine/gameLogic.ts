@@ -1,4 +1,5 @@
 import packData from "./packs.json" with { type: "json" };
+import { GEN1_SCHEDULE } from "./gen1Schedule.ts";
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'mythic';
 export type ProofType = 'proof_of_first' | 'heard_first' | null;
@@ -270,9 +271,9 @@ export function getCurrentDay(now = new Date()): number {
   return Math.min(LAST_DAY, getDayIndex(now));
 }
 
-/** Which day's card a day index hands out: after 365 the calendar starts over at day 1. */
+/** Which day's card a day index hands out: after 365 the songs follow the Gen 1 story. */
 export function calendarDay(index: number): number {
-  return ((index - 1) % LAST_DAY) + 1;
+  return index <= LAST_DAY ? index : GEN1_SCHEDULE[(index - LAST_DAY - 1) % LAST_DAY];
 }
 
 /**
@@ -282,6 +283,8 @@ export function calendarDay(index: number): number {
  */
 export function dailyClaimIndex(requested: unknown, index: number): number {
   const asked = Number(requested);
+  // Gen 1 opens for everyone at the same moment, so nobody claims its first card a day early.
+  if (asked > LAST_DAY && index <= LAST_DAY) throw new Error('Gen 1 is not out yet');
   if (Number.isInteger(asked) && asked >= 1 && Math.abs(asked - index) <= 1) return asked;
   if (index > LAST_DAY && asked === LAST_DAY) return index;
   throw new Error(`Day ${requested} is too far from server day ${index}`);
@@ -313,9 +316,43 @@ export function isReleased(day: number, today: number): boolean {
 
 const NO_ECHO_PACKS = ['free', 'prophecy', 'bombshell', 'bombshell_token'];
 
-/** Day of a `card-12`, `day-12` or `bombshell-12` id; NaN for anything else. */
+/** How many Gen 1 days are out: 0 until the Gen 0 year ends, then 1, 2, 3 ... up to 365. */
+export function getGen1Day(index = getDayIndex()): number {
+  return Math.min(LAST_DAY, Math.max(0, index - LAST_DAY));
+}
+
+/**
+ * Gen 1 cards are `genone-12`. They share song days with Gen 0 but are a separate card set.
+ * Spelled out because a lot of code reads the day as the first number in an id.
+ */
+export function isGen1Card(cardId: unknown): boolean {
+  return /^genone-\d{1,3}$/.test(String(cardId ?? ''));
+}
+
+/** The free card a day index hands out: Gen 0 for the first year, then the same songs in Gen 1, in story order. */
+export function dailyCardId(claimIndex: number): string {
+  return `${claimIndex > LAST_DAY ? 'genone' : 'card'}-${calendarDay(claimIndex)}`;
+}
+
+/** Where a card's print run is counted. Gen 0 and Bombshells share `12-rare`; Gen 1 has its own `genone-12-rare`. */
+export function supplyKey(cardId: unknown, rarity: string, fallbackDay = NaN): string {
+  if (isGen1Card(cardId)) return `${cardId}-${rarity}`;
+  return `${cardDay(cardId) || fallbackDay}-${rarity}`;
+}
+
+/**
+ * The newest day out, as seen from this card, so that `newest - day` is the card's age in its own set.
+ * Gen 1 songs come out in story order, so a Gen 1 card counts from its place in the schedule.
+ */
+export function newestDayFor(cardId: unknown, today: number, gen1Day = getGen1Day()): number {
+  if (!isGen1Card(cardId)) return today;
+  const day = cardDay(cardId);
+  return day + gen1Day - (GEN1_SCHEDULE.indexOf(day) + 1);
+}
+
+/** Day of a `card-12`, `day-12`, `bombshell-12` or `genone-12` id; NaN for anything else. */
 export function cardDay(cardId: unknown): number {
-  const match = /^(?:card|day|bombshell)-(\d{1,3})$/.exec(String(cardId ?? ''));
+  const match = /^(?:card|day|bombshell|genone)-(\d{1,3})$/.exec(String(cardId ?? ''));
   return match ? Number(match[1]) : NaN;
 }
 
@@ -327,7 +364,7 @@ export function cardDay(cardId: unknown): number {
 export function echoFitsPack(packType: string, echo: any, today: number): boolean {
   if (NO_ECHO_PACKS.includes(packType)) return false;
   const day = Number(echo?.source_day) || cardDay(echo?.card_id);
-  if (!isReleased(day, today)) return false;
+  if (!isReleased(day, newestDayFor(echo?.source_card_id || echo?.card_id, today))) return false;
   if (packType === 'special_picks') {
     return ['rare', 'legendary', 'mythic'].includes(String(echo?.echo_rarity || echo?.rarity || 'common'));
   }

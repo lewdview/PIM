@@ -1,4 +1,5 @@
-import { getCurrentDay, getDailyClaimIndex, getDayIndex } from '../utils/dayCalc';
+import { getCurrentDay, getDailyClaimIndex, getDayIndex, getFeaturedDay } from '../utils/dayCalc';
+import { cardSetOf, dailyCardId, gen1Label, gen1Number, getGen1CoverUrl, isGen1Card, isGen1CardId, type CardSet } from '../lib/gen1';
 import {
   type Rarity, type ProofType, type UltraReward, type PackCategory, type PackSize,
 } from '../utils/rarity';
@@ -38,7 +39,7 @@ export interface VaultCard {
   description: string;
   claimedCount: number;
   maxSupply: number;
-  cardSet?: 'gen-0' | 'bombshell';
+  cardSet?: CardSet;
   coverArtwork?: string;
 }
 
@@ -143,6 +144,17 @@ export function findCardWithFallback(
   const targetRarity = ((rarity as Rarity) || (found ? found.rarity : 'common')) as Rarity;
   const baseCard = found || pool[0] || getSafeFallbackCard(cardId, targetRarity);
 
+  // Same song as the Gen 0 card, its own art. Until a cover is live the Gen 0 one stands in.
+  if (isGen1CardId(cardId)) {
+    return {
+      ...baseCard,
+      id: cardId,
+      rarity: targetRarity,
+      cardSet: 'gen-1',
+      coverUrl: getGen1CoverUrl(baseCard.day, targetRarity) || getCoverUrlForRarity(baseCard.coverUrl, targetRarity),
+    };
+  }
+
   const isBombshellEffective = isBombshell || 
     cardId.startsWith('bombshell-') || 
     Boolean(coverArtwork && (coverArtwork.startsWith('lb day') || coverArtwork.startsWith('day '))) ||
@@ -185,7 +197,7 @@ export interface OwnedCard {
   card: VaultCard;
   source: string;
   claimedAt: string;
-  cardSet?: 'gen-0' | 'bombshell';
+  cardSet?: CardSet;
   coverArtwork?: string;
   /** Special proof type if this pull was a proof */
   proof?: ProofType;
@@ -216,6 +228,8 @@ export function generateCardMetadata(owned: OwnedCard) {
   const timelineStatus = currentWorldDay >= card.day ? "resolved" : "pending";
 
   const isBombshell = isBombshellCard(owned);
+  const isGen1 = isGen1Card(owned);
+  const gen1 = isGen1 ? gen1Number(card.day) : null;
   const activeArtwork = owned.coverArtwork || card.coverArtwork || null;
   // card.coverUrl follows the player's preferred cover for the day; the metadata
   // image must be the art this copy was pulled with, matching Cover Variant.
@@ -223,16 +237,17 @@ export function generateCardMetadata(owned: OwnedCard) {
   const image = ownArtwork ? getBombshellCoverUrl(card.day, ownArtwork) : card.coverUrl;
 
   return {
-    name: `th3scr1b3's 365 Days of Light and Dark - PIM : th3v4ult - Day ${String(card.day).padStart(3, '0')} : ${card.title}${isBombshell ? ' [BOMBSHELL]' : ''}`,
-    description: card.description || `TH3V4ULT ${isBombshell ? 'Bombshell Collection' : 'Gen 0 Archive'} - Day ${card.day} of 365.`,
+    name: gen1 ? gen1Label(card.title, gen1) : `th3scr1b3's 365 Days of Light and Dark - PIM : th3v4ult - Day ${String(card.day).padStart(3, '0')} : ${card.title}${isBombshell ? ' [BOMBSHELL]' : ''}`,
+    description: card.description || `TH3V4ULT ${isGen1 ? 'Gen 1' : isBombshell ? 'Bombshell Collection' : 'Gen 0 Archive'} - Day ${card.day} of 365.`,
     image,
     animation_url: card.audioUrl,
     external_url: `https://vault.th3scr1b3.art/card/${owned.id}`,
     attributes: [
       { trait_type: 'Day', value: card.day, display_type: 'number' },
+      ...(gen1 ? [{ trait_type: 'Gen 1 Week', value: gen1.week, display_type: 'number' }, { trait_type: 'Gen 1 Day', value: `${gen1.day}${gen1.side}` }] : []),
       { trait_type: 'Rarity', value: card.rarity },
       { trait_type: 'Mood', value: card.mood },
-      { trait_type: 'Card Set', value: isBombshell ? 'Bombshell' : 'Gen-0' },
+      { trait_type: 'Card Set', value: isGen1 ? 'Gen-1' : isBombshell ? 'Bombshell' : 'Gen-0' },
       ...(activeArtwork ? [{ trait_type: 'Cover Variant', value: activeArtwork }] : []),
       { trait_type: 'Energy', value: Math.round(card.energy * 100), display_type: "boost_percentage" },
       { trait_type: 'Valence', value: Math.round(card.valence * 100), display_type: "boost_percentage" },
@@ -382,6 +397,14 @@ export async function getCardByDay(day: number): Promise<VaultCard | null> {
   return all.find(c => c.day === day) || null;
 }
 
+/** The day's card as a drop. Today's is a Gen 1 card once Gen 1 is live. */
+export async function getDropCard(day: number): Promise<VaultCard | null> {
+  const card = await getCardByDay(day);
+  const id = dailyCardId();
+  if (!card || day !== getFeaturedDay() || !isGen1CardId(id)) return card;
+  return findCardWithFallback([card], id, card.rarity);
+}
+
 /** Get only past cards (up to today) */
 export async function getPastCards(): Promise<VaultCard[]> {
   const all = await fetchAllCards();
@@ -494,6 +517,13 @@ export async function claimDailyCard(day: number): Promise<OwnedCard | null> {
   }
 }
 
+/** localStorage flag for a guest's claimed drop. Gen 1 repeats the days, so it gets its own flags. */
+export function guestClaimKey(day: number): string {
+  const index = getDailyClaimIndex(day);
+  const isGen1 = index !== null && isGen1CardId(dailyCardId(index));
+  return `guest_daily_claimed_${isGen1 ? 'genone_' : ''}day_${day}`;
+}
+
 // ===== SILENT GUEST DAILY CARD CLAIM (For Hero Funnel & Unauthenticated Users) =====
 export async function silentClaimGuestDailyCard(day: number): Promise<OwnedCard | null> {
   try {
@@ -507,11 +537,15 @@ export async function silentClaimGuestDailyCard(day: number): Promise<OwnedCard 
 
 
 
-    const claimKey = `guest_daily_claimed_day_${day}`;
+    // Only today's card can be a Gen 1 card; an older day is always its Gen 0 card.
+    const claimIndex = getDailyClaimIndex(day);
+    const dropId = claimIndex === null ? `day_${day}` : dailyCardId(claimIndex);
+    const isGen1Drop = isGen1CardId(dropId);
+    const claimKey = guestClaimKey(day);
     const localCollection: OwnedCard[] = JSON.parse(localStorage.getItem('guest_vault_collection') || '[]');
     
     // Check if card for this day was already claimed or exists in guest collection
-    const existing = localCollection.find(c => c && (c.cardId === `day_${day}` || (c.card && c.card.day === day) || c.id.includes(`day_${day}`)));
+    const existing = localCollection.find(c => c && isGen1Card(c) === isGen1Drop && (c.cardId === `day_${day}` || (c.card && c.card.day === day) || c.id.includes(`day_${day}`)));
     if (existing || localStorage.getItem(claimKey) === 'true') {
       console.log(`[Silent Claim] Day ${day} card already owned in temp wallet (${guestAddress}). Skipping duplicate mint.`);
       return existing || null;
@@ -523,7 +557,7 @@ export async function silentClaimGuestDailyCard(day: number): Promise<OwnedCard 
     let maxSupply = 100;
     try {
       const { data: result, error: rpcErr } = await supabase.functions.invoke('vault-engine', {
-        body: { action: 'claimGuestDailyDrop', payload: { day: getDailyClaimIndex(day) ?? day, guestAddress } }
+        body: { action: 'claimGuestDailyDrop', payload: { day: claimIndex ?? day, guestAddress } }
       });
       if (!rpcErr && result?.success && result.card) {
         rolledRarity = result.card.rarity || 'common';
@@ -536,10 +570,10 @@ export async function silentClaimGuestDailyCard(day: number): Promise<OwnedCard 
 
     // 3. Fetch card pool metadata for Day level
     const pool = await fetchAllCards();
-    const parent = findCardWithFallback(pool, `day_${day}`, rolledRarity);
+    const parent = findCardWithFallback(pool, dropId, rolledRarity);
 
     const guestCard: OwnedCard = {
-      id: `guest_card_day_${day}_${Date.now()}`,
+      id: `guest_card_${isGen1Drop ? 'genone_' : ''}day_${day}_${Date.now()}`,
       cardId: parent.id,
       card: { ...parent, rarity: rolledRarity },
       source: 'daily_claim',
@@ -638,9 +672,9 @@ export async function purchasePack(category: PackCategory, size: PackSize = 'sin
       return {
         id: c.id || crypto.randomUUID(),
         cardId: parent.id,
-        card: { ...parent, rarity: c.rarity, cardSet: isBombshell ? 'bombshell' : 'gen-0' },
+        card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
         source: c.source || `pack_${category}`,
-        cardSet: isBombshell ? 'bombshell' : 'gen-0',
+        cardSet: cardSetOf(c, isBombshell),
         coverArtwork: parent.coverArtwork,
         claimedAt: c.claimed_at || new Date().toISOString(),
         edition: c.edition,
@@ -671,9 +705,9 @@ async function mapEdgeCards(rawCards: any[]): Promise<OwnedCard[]> {
     return {
       id: c.id || crypto.randomUUID(),
       cardId: parent.id,
-      card: { ...parent, rarity: c.rarity, cardSet: isBombshell ? 'bombshell' : 'gen-0' },
+      card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
       source: c.source,
-      cardSet: isBombshell ? 'bombshell' : 'gen-0',
+      cardSet: cardSetOf(c, isBombshell),
       coverArtwork: parent.coverArtwork,
       claimedAt: c.claimed_at,
       edition: c.edition,
@@ -1071,9 +1105,9 @@ export async function buyTokenPack(packType: 'vault_token' | 'bombshell_token' =
       return {
         id: c.id || crypto.randomUUID(),
         cardId: parent.id,
-        card: { ...parent, rarity: c.rarity, cardSet: isBombshell ? 'bombshell' : 'gen-0' },
+        card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
         source: c.source || packType,
-        cardSet: isBombshell ? 'bombshell' : 'gen-0',
+        cardSet: cardSetOf(c, isBombshell),
         coverArtwork: parent.coverArtwork,
         claimedAt: c.claimed_at || new Date().toISOString(),
         edition: c.edition || 1,
@@ -1306,8 +1340,8 @@ export async function redeemBonusCode(code: string): Promise<{ success: boolean;
           const mappedCard: OwnedCard = {
             id: c.id || crypto.randomUUID(),
             cardId: parent.id,
-            card: { ...parent, rarity: c.rarity, cardSet: isBombshell ? 'bombshell' : 'gen-0' },
-            cardSet: isBombshell ? 'bombshell' : 'gen-0',
+            card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+            cardSet: cardSetOf(c, isBombshell),
             coverArtwork: parent.coverArtwork,
             source: c.source || 'promo_code',
             claimedAt: c.claimed_at || new Date().toISOString(),
@@ -1331,8 +1365,8 @@ export async function redeemBonusCode(code: string): Promise<{ success: boolean;
             return {
               id: c.id || crypto.randomUUID(),
               cardId: parent.id,
-              card: { ...parent, rarity: c.rarity, cardSet: isBombshell ? 'bombshell' : 'gen-0' },
-              cardSet: isBombshell ? 'bombshell' : 'gen-0',
+              card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+              cardSet: cardSetOf(c, isBombshell),
               coverArtwork: parent.coverArtwork,
               source: c.source || 'promo_code',
               claimedAt: c.claimed_at || new Date().toISOString(),
@@ -1435,11 +1469,14 @@ export interface DailyLimits {
 }
 
 export async function getClaimedCountForDay(day: number): Promise<number> {
+  // Today's drop is a Gen 1 card once Gen 1 is live, so count that one.
+  const dropId = day === getFeaturedDay() ? dailyCardId() : `card-${day}`;
+  const gen1 = isGen1CardId(dropId);
   try {
     const { data } = await supabase
       .from('global_supply')
       .select('supply')
-      .like('card_id_rarity', `${day}-%`);
+      .like('card_id_rarity', gen1 ? `${dropId}-%` : `${day}-%`);
 
     if (data && data.length > 0) {
       const total = data.reduce((sum: number, row: any) => sum + (row.supply || 0), 0);
@@ -1450,7 +1487,7 @@ export async function getClaimedCountForDay(day: number): Promise<number> {
     const { count } = await supabase
       .from('vault_collections')
       .select('*', { count: 'exact', head: true })
-      .or(`card_id.eq.card-${day},card_id.eq.${day}`);
+      .or(gen1 ? `card_id.eq.${dropId}` : `card_id.eq.card-${day},card_id.eq.${day}`);
 
     if (count !== null && count > 0) return count;
   } catch (e) {
@@ -1459,13 +1496,14 @@ export async function getClaimedCountForDay(day: number): Promise<number> {
   return 0;
 }
 
-/** Fetch the claimed/minted count for a specific card day + rarity tier. */
-export async function getClaimedCountForRarity(day: number, rarity: string): Promise<number> {
+/** Fetch the claimed/minted count for a specific card + rarity tier. Gen 1 cards have their own count. */
+export async function getClaimedCountForRarity(day: number, rarity: string, cardId?: string): Promise<number> {
+  const gen1 = isGen1CardId(cardId);
   try {
     const { data } = await supabase
       .from('global_supply')
       .select('supply')
-      .eq('card_id_rarity', `${day}-${rarity}`)
+      .eq('card_id_rarity', gen1 ? `${cardId}-${rarity}` : `${day}-${rarity}`)
       .maybeSingle();
     if (data?.supply && data.supply > 0) return data.supply;
 
@@ -1473,7 +1511,7 @@ export async function getClaimedCountForRarity(day: number, rarity: string): Pro
     const { count } = await supabase
       .from('vault_collections')
       .select('*', { count: 'exact', head: true })
-      .or(`card_id.eq.card-${day},card_id.eq.${day}`)
+      .or(gen1 ? `card_id.eq.${cardId}` : `card_id.eq.card-${day},card_id.eq.${day}`)
       .eq('rarity', rarity);
     return count || 0;
   } catch (e) {

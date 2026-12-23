@@ -16,9 +16,10 @@
     "bot:dev": "npm run dev --prefix discord-bot",
     "bot:build": "npm run build --prefix discord-bot",
     "bot:start": "npm run start --prefix discord-bot",
+    "gen1:schedule": "node scripts/gen1_schedule.mjs",
     "covers:bombshell": "node scripts/bombshell_covers.mjs",
     "test:e2e": "playwright test",
-    "test:rewards": "node --experimental-strip-types --test supabase/tests/fulfillment.test.ts supabase/tests/engine.test.mjs supabase/tests/song_activity.test.ts",
+    "test:rewards": "node --experimental-strip-types --test supabase/tests/fulfillment.test.ts supabase/tests/engine.test.mjs supabase/tests/day_calendar.test.mjs supabase/tests/song_activity.test.ts supabase/tests/gen1_label.test.mjs",
     "test:rewards:sql": "python supabase/tests/reward_payment_reconciliation.py"
   },
   "dependencies": {
