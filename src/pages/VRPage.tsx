@@ -278,7 +278,7 @@ function VRGame({ songId }: { songId: string }) {
     const level = s.difficultyLevel || 5;
     if (st.play === 'slice') {
       const engine = (st.engine = new VREngine(fitToTwoHands(s.notes), level, s.timingProfile, 'slice'));
-      st.judge = new SliceJudge(engine, noteHeights(engine.notes, s.bpm, getStageStarts(s), s.id), (l) => stage.laneX(l));
+      st.judge = new SliceJudge(engine, noteHeights(engine.notes, s.bpm, getStageStarts(s), s.id), (l) => stage.laneX(l), { bpm: s.bpm, stageStarts: getStageStarts(s), seed: s.id });
     } else {
       st.engine = new VREngine(s.notes, level, s.timingProfile);
       st.judge = undefined;

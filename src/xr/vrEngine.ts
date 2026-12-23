@@ -436,6 +436,14 @@ export class VREngine {
     return t > end + maxErr ? this.endTail(ns, 'MISS', from, t, t - end) : null;
   }
 
+  /** Extra points (held beats, followed holds), with the combo's multiplier. Returns what was added. */
+  bonus(base: number): number {
+    const mult = 1 + Math.min(10, Math.floor(this.stats.combo / 10)) * 0.1;
+    const pts = Math.round(base * mult);
+    this.stats.score += pts;
+    return pts;
+  }
+
   get finished(): boolean {
     return this.windowStart >= this.notes.length;
   }

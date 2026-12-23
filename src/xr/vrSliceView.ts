@@ -3,8 +3,8 @@
 //  Notes are tablets cut from the song's cover: the left lane carries the
 //  left of the painting, the middle the middle, the right the right, and
 //  high notes the top of it. A cut splits the tablet along the line the
-//  hand really took. Holds are microphones with their line trailing
-//  behind. Everything is instanced: about a dozen draws, however dense.
+//  hand really took. Holds come in as a circle to hit; once hit, the mic
+//  is in the hand and its line runs ahead, showing where it will go. Everything is instanced: about a dozen draws, however dense.
 // ═══════════════════════════════════════════════════════════════
 
 import * as THREE from 'three';
@@ -98,6 +98,7 @@ export class SliceView {
   private notes: Tablets;
   private halves: Tablets;
   private mics: THREE.InstancedMesh;
+  private circles: THREE.InstancedMesh;
   private beams: THREE.InstancedMesh;
   private glows: THREE.InstancedMesh;
   private shadows: THREE.InstancedMesh;
@@ -220,6 +221,7 @@ export class SliceView {
       map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false, ...extra,
     });
     this.mics = this.instanced(micGeometry(), makeMicMaterial(stage.light), MAX, this.ahead);
+    this.circles = this.instanced(new THREE.CircleGeometry(0.2, 48), makeCircleMaterial(stage.light), MAX, this.ahead);
     this.beams = this.instanced(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateX(Math.PI / 2), add(null), MAX_BEAMS, this.ahead);
     this.glows = this.instanced(new THREE.PlaneGeometry(1, 1), add(glow, { opacity: 0.55 }), MAX, this.ahead);
     this.shadows = this.instanced(new THREE.PlaneGeometry(0.5, 0.7).rotateX(-Math.PI / 2), add(glow, { opacity: 0.5 }), MAX, this.ahead);
@@ -306,7 +308,15 @@ export class SliceView {
       if ((n.time + (n.holdDuration ?? 0)) * speed - rider < -3) this.first++;
       else break;
     }
-    let nMic = 0, nBeam = 0, nGlow = 0, nChev = 0;
+    let nMic = 0, nBeam = 0, nGlow = 0, nChev = 0, nCircle = 0;
+    const circle = (x: number, y: number, dist: number, scale: number, col: THREE.Color) => {
+      if (nCircle >= MAX) return;
+      S.spot(x, y, dist, d.position, d.quaternion);
+      d.scale.setScalar(scale);
+      d.updateMatrix();
+      this.circles.setMatrixAt(nCircle, d.matrix);
+      this.circles.setColorAt(nCircle++, col);
+    };
     const want = [0, 0, 0];
 
     const chevron = (x: number, y: number, dist: number, dir: SwipeDir, power: number, lane: number) => {
@@ -334,25 +344,35 @@ export class SliceView {
       if (isHold(n) && !ns.holdDone && !ns.missed) {
         // The mic's line: from the mic (or the hand that has it) back to where it ends.
         const soon = clamp01(1 - (n.time - t) / 0.9);
-        if (!dead) want[lane] = Math.max(want[lane], ns.holdActive ? 1 : soon * 0.7);
+        const moving = !!judge.path(ns);
+        const nowAt = judge.where(ns, Math.max(n.time, t));
+        const nowLane = Math.round((nowAt.x - S.laneX(0)) / (S.laneX(1) - S.laneX(0)));
+        if (!dead) want[nowLane] = Math.max(want[nowLane], ns.holdActive ? 1 : soon * 0.7);
         const to = slideTarget(n);
         if (to !== undefined && !dead) want[to] = Math.max(want[to], ns.holdActive ? 1 : soon * 0.45);
         const from = ns.holdActive ? 0 : Math.max(0, dist);
         const end = Math.min(VIEW, (n.time + dur) * speed - rider);
         const at = (z: number, out: THREE.Vector3) => {
-          const k = clamp01(((z + rider) / speed - n.time) / dur);
-          const x = S.laneX(0) + holdLaneAt(n, k) * (S.laneX(1) - S.laneX(0));
+          const time = (z + rider) / speed;
+          const k = clamp01((time - n.time) / dur);
+          // A moving hold's line is its route: where it crosses you is where your hand goes.
+          const w = moving ? judge.where(ns, time) : { x: S.laneX(0) + holdLaneAt(n, k) * (S.laneX(1) - S.laneX(0)), y };
           // While it's held the line carries a voice.
           const wave = ns.holdActive ? Math.sin(z * 5 + t * 22) * 0.035 * clamp01(z / 0.5) * (0.6 + 0.4 * Math.sin(t * 9 + z)) : 0;
-          S.spot(x, y + wave, z, out, d.quaternion);
+          S.spot(w.x, w.y + wave, z, out, d.quaternion);
         };
-        if (ns.holdActive && hand?.seen) S.spot(hand.pos.x, hand.pos.y, -hand.pos.z, this.p, d.quaternion);
+        if (ns.holdActive && hand?.seen && !moving) S.spot(hand.pos.x, hand.pos.y, -hand.pos.z, this.p, d.quaternion);
         else at(from, this.p);
-        const stepLen = ns.holdActive ? 0.28 : 0.8;
+        // Held and moving: a ring where the hand should be right now.
+        if (ns.holdActive && moving && !dead) {
+          const onBeat = 1 + 0.25 * Math.max(0, Math.sin(t * 14));
+          circle(nowAt.x, nowAt.y, 0, 0.6 * onBeat, this.c.copy(color).multiplyScalar(1.3));
+        }
+        const stepLen = moving ? 0.2 : ns.holdActive ? 0.28 : 0.8;
         this.c.copy(color).multiplyScalar(dead ? 0.12 : ns.holdActive ? 1 : 0.6);
         for (let z = from; z < end - 0.01 && nBeam < MAX_BEAMS; z += stepLen) {
           at(Math.min(end, z + stepLen), this.q);
-          this.beams.setMatrixAt(nBeam, this.span(this.p, this.q, d.quaternion, ns.holdActive ? 0.022 : 0.017));
+          this.beams.setMatrixAt(nBeam, this.span(this.p, this.q, d.quaternion, moving ? 0.03 : ns.holdActive ? 0.022 : 0.017));
           this.beams.setColorAt(nBeam++, this.c.clone().multiplyScalar(fade(z)));
           this.p.copy(this.q);
         }
@@ -360,7 +380,8 @@ export class SliceView {
         const tail = (n.time + dur) * speed - rider;
         if (rel && tail > -0.5 && tail < VIEW && !dead) {
           const beat = 0.6 + 0.4 * Math.sin(t * 12);
-          for (let k = 0; k < 3; k++) chevron(S.laneX(lane) + (rel === 'left' ? -1 : rel === 'right' ? 1 : 0) * k * 0.17, y + (rel === 'up' ? 1 : 0) * k * 0.17, Math.max(0, tail), rel, (1 - k * 0.25) * beat, lane);
+          const fin = judge.where(ns, n.time + dur);
+          for (let k = 0; k < 3; k++) chevron(fin.x + (rel === 'left' ? -1 : rel === 'right' ? 1 : 0) * k * 0.17, fin.y + (rel === 'up' ? 1 : 0) * k * 0.17, Math.max(0, tail), rel, (1 - k * 0.25) * beat, lane);
         }
       }
 
@@ -392,6 +413,12 @@ export class SliceView {
       }
 
       const mic = isHold(n) && slideTarget(n) === undefined;
+      if (mic && !inHand && !ns.holdActive) {
+        // Coming in: a circle to hit.
+        d.updateMatrix();
+        circle(S.laneX(lane), y, dist, size * 1.15, this.c.copy(color).multiplyScalar(dead ? 0.25 : 1.1));
+        continue;
+      }
       if (mic) {
         if (nMic < MAX) {
           d.quaternion.multiply(this.quat.setFromAxisAngle(Z, inHand ? 0 : Math.sin(t * 2 + i) * 0.12 - 0.12));
@@ -409,6 +436,7 @@ export class SliceView {
     }
     this.notes.commit();
     this.commit(this.mics, nMic);
+    this.commit(this.circles, nCircle);
     this.commit(this.beams, nBeam);
     this.commit(this.glows, nGlow);
     this.commit(this.shadows, nGlow);
@@ -599,5 +627,41 @@ function makeArrowTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/** A hold's circle: a neon ring in the lane colour round a dark disc, with a bright centre to aim at. */
+function makeCircleMaterial(light: THREE.Color): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uLight: { value: light } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vCol;
+      void main() {
+        vUv = position.xy / 0.2;
+        vCol = vec3(1.0);
+        #ifdef USE_INSTANCING_COLOR
+          vCol = instanceColor;
+        #endif
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uLight;
+      varying vec2 vUv;
+      varying vec3 vCol;
+      void main() {
+        float r = length(vUv);
+        float ring = smoothstep(0.7, 0.78, r) * (1.0 - smoothstep(0.93, 1.0, r));
+        float edge = smoothstep(0.62, 0.7, r) * (1.0 - smoothstep(0.7, 0.74, r));
+        float dot = 1.0 - smoothstep(0.16, 0.22, r);
+        vec3 col = vCol * 0.22;
+        col = mix(col, vec3(0.01), edge);
+        col = mix(col, mix(vCol, uLight, 0.25) * 1.5, ring);
+        col = mix(col, mix(vCol, uLight, 0.6) * 1.6, dot);
+        if (r > 1.0) discard;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
 }
 
