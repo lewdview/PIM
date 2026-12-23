@@ -73,6 +73,11 @@ export interface HudState {
   progress: number;
   accent: string;
   status?: string;
+  /** Signal Lost: strikes so far, the heal gauge (0 to 1) and rewinds left. */
+  strikes?: number;
+  maxStrikes?: number;
+  heal?: number;
+  rewindsLeft?: number;
 }
 
 export function drawHud(p: CanvasPanel, s: HudState) {
@@ -83,7 +88,7 @@ export function drawHud(p: CanvasPanel, s: HudState) {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.font = `600 ${Math.round(H * 0.075)}px ${MONO_FONT}`;
-  ctx.fillText(s.title.toUpperCase().slice(0, 28), W * 0.07, H * 0.16);
+  ctx.fillText(s.title.toUpperCase().slice(0, s.maxStrikes ? 20 : 28), W * 0.07, H * 0.16);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = `${Math.round(H * 0.24)}px ${HUD_FONT}`;
@@ -106,6 +111,32 @@ export function drawHud(p: CanvasPanel, s: HudState) {
   roundRect(ctx, bx, by, Math.max(bh, bw * Math.min(1, Math.max(0, s.progress))), bh, bh / 2);
   ctx.fillStyle = s.accent;
   ctx.fill();
+
+  // Strikes: one pip each, red once taken. Heal gauge under them, rewinds left beside.
+  if (s.maxStrikes) {
+    const r = H * 0.038, gap = r * 2.9, right = W * 0.93;
+    for (let i = 0; i < s.maxStrikes; i++) {
+      const cx = right - r - (s.maxStrikes - 1 - i) * gap;
+      ctx.beginPath();
+      ctx.arc(cx, H * 0.12, r, 0, Math.PI * 2);
+      ctx.fillStyle = i < (s.strikes ?? 0) ? '#ff3355' : 'rgba(255,255,255,0.14)';
+      ctx.fill();
+    }
+    const hw = gap * (s.maxStrikes - 1) + r * 2, hx = right - hw, hy = H * 0.19, hh = H * 0.03;
+    roundRect(ctx, hx, hy, hw, hh, hh / 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    if ((s.heal ?? 0) > 0.01) {
+      roundRect(ctx, hx, hy, Math.max(hh, hw * Math.min(1, s.heal ?? 0)), hh, hh / 2);
+      ctx.fillStyle = '#39ff14';
+      ctx.fill();
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = `600 ${Math.round(H * 0.06)}px ${MONO_FONT}`;
+    ctx.fillText(`⟲${s.rewindsLeft ?? 0}`, hx - W * 0.02, H * 0.21);
+    ctx.textAlign = 'left';
+  }
 
   if (s.status) {
     ctx.fillStyle = 'rgba(255,255,255,0.6)';

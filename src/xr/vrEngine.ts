@@ -123,7 +123,8 @@ export class VREngine {
   readonly stats: VRStats;
   readonly lastNoteEnd: number;
   /** Index of the first note that may still need judging (sliding window). */
-  private windowStart = 0;
+  /** First note still in play; everything before it is settled. */
+  windowStart = 0;
   private followThroughUntil = -Infinity;
 
   /** Seconds past due before a note counts as missed, and how long a hold survives with no hand on it. */
@@ -434,6 +435,57 @@ export class VREngine {
     else if (ns.assist && Math.abs(t - end) <= maxErr) return this.release(ns, t);
     else if (t - ns.lastHeldAt > Math.max(HOLD_GRACE, this.holdGrace)) return this.endTail(ns, 'MISS', from, t, t - end);
     return t > end + maxErr ? this.endTail(ns, 'MISS', from, t, t - end) : null;
+  }
+
+  /**
+   * Rewind (Signal Lost): the song goes back from `from` to `to`. Notes
+   * missed in between come back to be played again; hits stay hits. A
+   * hold that was in the middle of being held ends where it was, with no
+   * penalty. Returns how many notes came back.
+   */
+  rewind(to: number, from: number): number {
+    let back = 0;
+    for (const ns of this.notes) {
+      if (ns.holdActive || ns.pulling) {
+        ns.holdActive = false;
+        ns.pulling = false;
+        if (!ns.holdBroken && !ns.holdDone && ns.hit) {
+          ns.holdDone = true;
+          if (hasTail(ns.note)) this.stats.total--; // its tail goes unjudged, not missed
+        }
+      }
+      if (ns.note.time < to || ns.note.time > from + 0.5 || !ns.missed || ns.isMine) continue;
+      ns.missed = false;
+      ns.judgment = undefined;
+      ns.hitAt = undefined;
+      if (hasTail(ns.note)) this.stats.total++;
+      this.stats.misses = Math.max(0, this.stats.misses - 1);
+      this.stats.judged = Math.max(0, this.stats.judged - 1);
+      back++;
+    }
+    this.windowStart = 0;
+    this.followThroughUntil = 0;
+    return back;
+  }
+
+  /** Count more judgments in the chart (Slice's moving holds each add one for following them). */
+  addScored(n: number) {
+    this.stats.total += n;
+  }
+
+  /** Judge following a moving hold: all the way is PERFECT+, losing it is a MISS. */
+  follow(ok: boolean) {
+    this.apply(ok ? 'PERFECT+' : 'MISS');
+  }
+
+  /** A mine was cut: no judgment, but the combo goes and it costs points. */
+  hitMine(ns: VRNoteState, t: number): JudgeEvent {
+    ns.hit = true;
+    ns.hitAt = t;
+    ns.judgment = 'MISS';
+    this.stats.combo = 0;
+    this.stats.score = Math.max(0, this.stats.score - 300);
+    return { ns, judgment: 'MISS', lane: ns.note.lane, error: t - ns.note.time };
   }
 
   /** Extra points (held beats, followed holds), with the combo's multiplier. Returns what was added. */

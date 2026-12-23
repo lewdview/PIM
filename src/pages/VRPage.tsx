@@ -23,6 +23,7 @@ import { resolveGameCover } from '../utils/gameCover';
 import { readCover, type LevelLook } from '../xr/vrColors';
 import { SliceJudge, fitToTwoHands, noteHeights } from '../xr/vrSlice';
 import { VREngine } from '../xr/vrEngine';
+import { Signal, REWIND_ANIM, STRIKES } from '../xr/vrRewind';
 import { VRStage, type PlayMode } from '../xr/vrScene';
 import { LAUNCH, RIDE_MODES, type RideMode } from '../xr/vrRide';
 import { selectSongArchetype } from './GamePlay/archetypes';
@@ -61,6 +62,9 @@ function currentLine(lines: TimedLine[], t: number): { line: TimedLine | null; i
 function VRSongPicker() {
   const [songs, setSongs] = useState<GameSong[] | null>(null);
   const [q, setQ] = useState('');
+  // Deluxe charts are open in VR for everyone: VR pays no rewards yet, so nothing to unlock.
+  const [deluxe, setDeluxe] = useState(() => localStorage.getItem('pim_vr_chart') === 'deluxe');
+  useEffect(() => localStorage.setItem('pim_vr_chart', deluxe ? 'deluxe' : 'standard'), [deluxe]);
   const [xrOk, setXrOk] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -93,14 +97,26 @@ function VRSongPicker() {
           placeholder="Search songs or day number"
           className="mt-6 w-full bg-white/5 border border-white/15 rounded-lg px-4 py-3 outline-none focus:border-cyan-300/70"
         />
+        <div className="mt-3 flex gap-2 font-mono text-xs tracking-widest">
+          {(['standard', 'deluxe'] as const).map((k) => (
+            <button
+              key={k}
+              onClick={() => setDeluxe(k === 'deluxe')}
+              className={`px-3 py-2 rounded border ${(k === 'deluxe') === deluxe ? 'border-cyan-300/70 bg-cyan-300/10 text-cyan-200' : 'border-white/15 text-white/55 hover:text-white'}`}
+            >
+              {k === 'deluxe' ? 'DELUXE CHARTS' : 'STANDARD CHARTS'}
+            </button>
+          ))}
+          {deluxe && <span className="self-center text-white/45">Denser charts, with mines: don't cut the red spikes.</span>}
+        </div>
         <div className="mt-4 grid gap-2">
           {!songs && <p className="text-white/50 font-mono text-sm">Loading catalog…</p>}
           {shown.map((s) => (
-            <Link key={s.id} href={`/vr/${s.id}`} className="flex items-center gap-3 p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/5 hover:border-cyan-300/40 transition-colors">
+            <Link key={s.id} href={`/vr/${s.id}${deluxe && !s.id.endsWith('_deluxe') ? '_deluxe' : ''}`} className="flex items-center gap-3 p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/5 hover:border-cyan-300/40 transition-colors">
               {s.coverArt ? <img src={s.coverArt} alt="" loading="lazy" className="w-12 h-12 rounded object-cover" /> : <div className="w-12 h-12 rounded bg-white/10" />}
               <div className="min-w-0 flex-1">
                 <div className="font-bold truncate">{s.title}</div>
-                <div className="font-mono text-xs text-white/45">DAY {s.day} · {s.bpm} BPM · LV {s.difficultyLevel}</div>
+                <div className="font-mono text-xs text-white/45">DAY {s.day} · {s.bpm} BPM · LV {s.difficultyLevel}{deluxe ? ' · DELUXE' : ''}</div>
               </div>
               <span className="font-mono text-xs text-cyan-300/80 pr-2">PLAY ›</span>
             </Link>
@@ -153,7 +169,10 @@ function VRGame({ songId }: { songId: string }) {
     lyricKey: string;
     accent: string;
     lyricColors: { sung: string; current: string; upcoming: string };
-  }>({ play: 'slice', lines: [], phase: 'loading', placePending: false, lastFrame: 0, xrFrames: 0, xrSeconds: 0, errSum: 0, errCount: 0, resultsAt: 0, hudKey: '', lyricKey: '', accent: '#7cf9ff', lyricColors: { sung: '#ffffff', current: '#7cf9ff', upcoming: 'rgba(255,255,255,0.45)' } });
+    /** Strikes, the heal gauge and rewinds. */
+    signal: Signal;
+    lost: boolean;
+  }>({ signal: new Signal(), lost: false, play: 'slice', lines: [], phase: 'loading', placePending: false, lastFrame: 0, xrFrames: 0, xrSeconds: 0, errSum: 0, errCount: 0, resultsAt: 0, hudKey: '', lyricKey: '', accent: '#7cf9ff', lyricColors: { sung: '#ffffff', current: '#7cf9ff', upcoming: 'rgba(255,255,255,0.45)' } });
 
   const setPhaseBoth = useCallback((p: Phase) => {
     g.current.phase = p;
@@ -325,6 +344,8 @@ function VRGame({ songId }: { songId: string }) {
     st.stage.lyrics.mesh.visible = true;
     st.hudKey = st.lyricKey = '';
     st.xrFrames = st.xrSeconds = st.errSum = st.errCount = 0;
+    st.signal.reset();
+    st.lost = false;
     setSummary(null);
     await st.clock.start(LEAD_IN);
     setPhaseBoth('playing');
@@ -335,9 +356,11 @@ function VRGame({ songId }: { songId: string }) {
     const e = st.engine, stage = st.stage, s = st.song;
     if (!e || !stage || !s || st.phase !== 'playing') return;
     const score = e.stats.score;
-    const prev = Number(localStorage.getItem(bestKey(st.play, s.id)) || 0);
-    const isNewBest = score > prev;
-    if (isNewBest) localStorage.setItem(bestKey(st.play, s.id), String(score));
+    const prev = Number(localStorage.getItem(bestKey(st.play, songId)) || 0);
+    // A run that lost the signal doesn't set a best.
+    const isNewBest = !st.lost && score > prev;
+    if (isNewBest) localStorage.setItem(bestKey(st.play, songId), String(score));
+    if (st.lost) st.clock?.hush(); // the music cuts out; the world keeps drifting behind the results
     const best = Math.max(prev, score);
     const inXr = !!st.renderer?.xr.isPresenting;
     st.resultsAt = performance.now();
@@ -346,7 +369,7 @@ function VRGame({ songId }: { songId: string }) {
     const moved = st.judge && inXr ? `  ·  HANDS MOVED ${Math.round(st.judge.travelled)} M` : '';
     const menu = st.input?.usingHands ? 'PINCH: PLAY AGAIN  ·  PINCH BOTH, HOLD: EXIT' : 'TRIGGER: PLAY AGAIN  ·  GRIP: EXIT VR';
     drawResults(stage.results, {
-      title: s.title,
+      title: st.lost ? `${s.title} · SIGNAL LOST` : s.title,
       score,
       accuracy: e.finalAccuracy,
       maxCombo: e.stats.maxCombo,
@@ -364,7 +387,7 @@ function VRGame({ songId }: { songId: string }) {
     stage.lyrics.mesh.visible = false;
     setSummary({ score, accuracy: e.finalAccuracy, maxCombo: e.stats.maxCombo, best, isNewBest });
     setPhaseBoth('results');
-  }, [setPhaseBoth]);
+  }, [setPhaseBoth, songId]);
 
   const enterVR = useCallback(async () => {
     const st = g.current;
@@ -444,9 +467,32 @@ function VRGame({ songId }: { songId: string }) {
 
     if (r.xr.isPresenting && st.placePending && placeInFrontOfHead()) st.placePending = false;
 
-    const playing = st.phase === 'playing';
-    const t = playing || st.phase === 'results' ? clock.now() : -LEAD_IN;
     const nowMs = performance.now();
+    const signal = st.signal;
+    // Signal lost: the world runs backwards, then the song picks up from there.
+    let rewinding = false;
+    const back = st.phase === 'playing' ? signal.rewindTime(nowMs / 1000) : null;
+    if (back === null && signal.rewinding && st.phase === 'playing') {
+      const to = signal.finishRewind();
+      void clock.seek(to);
+    } else if (back !== null) rewinding = true;
+    const playing = st.phase === 'playing' && !rewinding;
+    const t = rewinding ? back! : st.phase === 'playing' || st.phase === 'results' ? clock.now() : -LEAD_IN;
+    const onSignal = (ev: ReturnType<Signal['miss']>) => {
+      if (ev === 'rewind' && signal.rewinding) {
+        const { to, from } = signal.rewinding;
+        engine.rewind(to, from);
+        st.judge?.rewind();
+        stage.reset();
+        clock.hush();
+        clock.rewindSound(REWIND_ANIM);
+        for (const b of input.bodies) input.buzz(b.id, 0.8, 300);
+      } else if (ev === 'lost') {
+        st.lost = true;
+        finishRun();
+      } else if (ev === 'strike') for (const b of input.bodies) input.buzz(b.id, 0.6, 80);
+    };
+    const strike = (time: number) => onSignal(signal.miss(time, nowMs / 1000));
 
     // Strikes
     const strikes = input.poll(dt, nowMs);
@@ -464,14 +510,17 @@ function VRGame({ songId }: { songId: string }) {
           const strength = ev.judgment === 'PERFECT+' ? 1 : ev.judgment === 'PERFECT' ? 0.8 : 0.5;
           clock.tick(s.lane, strength);
           if (s.source >= 0) input.buzz(s.source, 0.35 + strength * 0.5, 35);
-        } else if (s.source >= 0) input.buzz(s.source, 0.15, 20);
+        } else {
+          if (s.source >= 0) input.buzz(s.source, 0.15, 20);
+          strike(t);
+        }
       }
     }
     const judge = st.judge;
     if (playing && judge) {
       for (const e of judge.update(t, dt, input.bodies)) {
         stage.onSlice(e, judge, t);
-        if (e.ev.judgment === 'MISS') { input.buzz(e.body, 0.15, 20); continue; }
+        if (e.ev.judgment === 'MISS') { input.buzz(e.body, e.kind === 'mine' ? 0.9 : 0.15, e.kind === 'mine' ? 150 : 20); strike(t); continue; }
         if (e.kind === 'cut' && e.ev.error !== 0) { st.errSum += e.ev.error; st.errCount++; }
         const strength = e.ev.judgment === 'PERFECT+' ? 1 : e.ev.judgment === 'PERFECT' ? 0.8 : 0.5;
         clock.tick(e.ev.lane, strength);
@@ -481,11 +530,23 @@ function VRGame({ songId }: { songId: string }) {
     const held = judge ? input.keysHeld() : input.held();
     if (playing) {
       const res = engine.tick(t, (l, ns) => held[l] || !!judge?.held(l, ns));
-      for (const ns of res.missed) stage.onMiss(ns, t, judge && judge.height(ns) + 0.2);
+      for (const ns of res.missed) {
+        stage.onMiss(ns, t, judge && judge.height(ns) + 0.2);
+        strike(t);
+      }
       for (const ev of res.tails) {
         if (judge) stage.onSlice({ kind: ev.judgment === 'MISS' ? 'miss' : 'throw', ev, body: -1, x: stage.laneX(ev.lane), y: judge.height(ev.ns), dx: 0, dy: 1 }, judge, t);
         else stage.onJudge(ev, t);
         if (ev.judgment !== 'MISS') clock.tick(ev.lane, 1);
+        else strike(t);
+      }
+      // Holding heals: a full gauge takes back a strike.
+      let holding = false;
+      for (let i = engine.windowStart; i < engine.notes.length && engine.notes[i].note.time <= t; i++) if (engine.notes[i].holdActive) { holding = true; break; }
+      if (signal.tick(dt, holding) === 'healed') {
+        clock.healSound();
+        stage.flashLane(0, 0.6); stage.flashLane(1, 0.6); stage.flashLane(2, 0.6);
+        for (const b of input.bodies) input.buzz(b.id, 0.5, 120);
       }
     }
 
@@ -495,11 +556,14 @@ function VRGame({ songId }: { songId: string }) {
     // HUD (redraw only when something on it changed)
     const s = st.song!;
     const progress = clock.duration > 0 ? Math.max(0, t) / clock.duration : 0;
-    const status = playing ? (t < 0 ? 'GET READY' : '') : st.phase === 'ready' ? (r.xr.isPresenting ? '' : 'PREVIEW') : '';
-    const hudKey = `${engine.stats.score}|${engine.stats.combo}|${engine.accuracy.toFixed(1)}|${Math.round(progress * 200)}|${status}`;
+    const status = rewinding ? 'SIGNAL LOST · REWINDING' : playing ? (t < 0 ? 'GET READY' : '') : st.phase === 'ready' ? (r.xr.isPresenting ? '' : 'PREVIEW') : '';
+    const hudKey = `${engine.stats.score}|${engine.stats.combo}|${engine.accuracy.toFixed(1)}|${Math.round(progress * 200)}|${status}|${signal.strikes}|${Math.round(signal.heal * 50)}|${signal.rewindsLeft}`;
     if (hudKey !== st.hudKey) {
       st.hudKey = hudKey;
-      drawHud(stage.hud, { title: s.title, score: engine.stats.score, combo: engine.stats.combo, accuracy: engine.accuracy, progress, accent: st.accent, status });
+      drawHud(stage.hud, {
+        title: songId.endsWith('_deluxe') ? `${s.title} · DELUXE` : s.title, score: engine.stats.score, combo: engine.stats.combo, accuracy: engine.accuracy, progress, accent: st.accent, status,
+        strikes: signal.strikes, maxStrikes: STRIKES, heal: signal.heal, rewindsLeft: signal.rewindsLeft,
+      });
     }
 
     // Poetic Lines (countdown before the downbeat)

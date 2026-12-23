@@ -216,11 +216,13 @@ const PULL_SECONDS = 0.55;
 const THROW_SPEED = 0.9;
 const FOLLOW_REACH = 0.3; // how far across from a moving hold a hand can be and still have it
 const FOLLOW_RISE = 0.17; // and up or down: under a level's step, so a move up or down has to be followed
+const MINE_SPEED = 1.4; // m/s: a swing, not a hand on its way somewhere
+const MINE_REACH = 0.13;
 const BEAT_POINTS = 150; // every beat a hold is kept
 const FOLLOW_BONUS = 500; // followed a moving hold all the way
 const LOST_SECONDS = 0.25;
 
-export type SliceKind = 'cut' | 'catch' | 'pull' | 'throw' | 'miss';
+export type SliceKind = 'cut' | 'catch' | 'pull' | 'throw' | 'miss' | 'mine';
 export interface SliceEvent {
   kind: SliceKind;
   ev: JudgeEvent;
@@ -267,7 +269,7 @@ export class SliceJudge {
   private engine: VREngine;
   private laneX: (lane: number) => number;
   private paths: Map<VRNoteState, HoldPath>;
-  private step: number;
+  private beat: number;
   private now = 0;
   private payFrom = 0;
   /** Moving holds in play, whoever has them now. */
@@ -282,8 +284,21 @@ export class SliceJudge {
     this.laneX = laneX;
     engine.notes.forEach((ns, i) => this.yOf.set(ns, heights[i]));
     this.paths = song ? holdPaths(engine.notes, heights, song.bpm, song.stageStarts, song.seed) : new Map();
-    const beat = 60 / Math.max(40, song?.bpm || 120);
-    this.step = beat >= 0.4 ? beat : beat * 2;
+    // Points come every beat of the song, even where moves come every other beat.
+    this.beat = 60 / Math.max(40, song?.bpm || 120);
+    // Following a moving hold is judged too, so it counts toward accuracy.
+    engine.addScored(this.paths.size);
+  }
+
+  /** After a rewind: hands let go of everything and start fresh. */
+  rewind() {
+    for (const m of this.mem.values()) {
+      m.holding = null;
+      m.pull = null;
+      m.early = null;
+    }
+    this.carried.clear();
+    this.payFrom = 0;
   }
 
   /** The route a hold takes, if it moves. */
@@ -355,7 +370,7 @@ export class SliceJudge {
       if (ns.holdActive) {
         const on = moving ? this.onPath(ns, t) : true; // the engine already ends a static hold that's let go
         if (!on && t - ns.lastHeldAt > 0.2) k.slipped = true;
-        const beats = Math.floor((Math.min(t, end) - ns.note.time) / this.step);
+        const beats = Math.floor((Math.min(t, end) - ns.note.time) / this.beat);
         if (on && beats > k.beats) {
           this.holdPoints += engine.bonus(BEAT_POINTS * (beats - k.beats));
           k.beats = beats;
@@ -363,7 +378,11 @@ export class SliceJudge {
         continue;
       }
       k.done = true;
-      if (moving && !k.slipped && !ns.holdBroken && t >= end - 0.15) this.holdPoints += engine.bonus(FOLLOW_BONUS);
+      if (moving) {
+        const followed = !k.slipped && !ns.holdBroken && t >= end - 0.15;
+        engine.follow(followed);
+        if (followed) this.holdPoints += engine.bonus(FOLLOW_BONUS);
+      }
     }
   }
 
@@ -484,6 +503,18 @@ export class SliceJudge {
     }
 
     this.payHolds(t);
+
+    // Mines: a swing through one costs the combo and points.
+    for (let i = engine.windowStart; i < engine.notes.length; i++) {
+      const ns = engine.notes[i];
+      if (ns.note.time - t > 0.1) break;
+      if (!ns.isMine || ns.hit || ns.missed || t - ns.note.time > 0.1) continue;
+      const nx = this.laneX(ns.note.lane), ny = this.height(ns);
+      // Only a real swing sets one off, right through it: a hand drifting between notes doesn't.
+      const b = bodies.find((b) => b.seen && !claimed.has(b.id) && Math.hypot(b.vel.x, b.vel.y, b.vel.z) > MINE_SPEED
+        && b.pos.z > -0.6 && b.pos.z < 0.42 && b.points.some((p, k) => segmentGap(b.prev[k] ?? p, p, nx, ny) < MINE_REACH));
+      if (b) out.push({ kind: 'mine', ev: engine.hitMine(ns, t), body: b.id, x: nx, y: ny, dx: 0, dy: 1 });
+    }
 
     // A swing that went through a note ahead of the beat and has now left it: early, by that much.
     for (const b of bodies) {

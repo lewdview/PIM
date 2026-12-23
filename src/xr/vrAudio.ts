@@ -107,6 +107,77 @@ export class SongClock {
     return this.ctx.currentTime - this.startAt - latency - this.offsetSec;
   }
 
+  /** Jump the song to `songTime` and keep playing from there. */
+  async seek(songTime: number): Promise<void> {
+    if (!this.buffer) return;
+    if (this.ctx.state !== 'running') await this.ctx.resume();
+    this.stopSource();
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.buffer;
+    src.connect(this.music);
+    // Buffer position p is heard at startAt + p (plus latency, which now() takes off), as from start().
+    this.startAt = this.ctx.currentTime - songTime;
+    const from = Math.max(0, songTime);
+    src.start(this.ctx.currentTime + Math.max(0, -songTime), from);
+    src.onended = () => {
+      if (this.source === src) {
+        this.playing = false;
+        this.onEnded?.();
+      }
+    };
+    this.source = src;
+    this.playing = true;
+  }
+
+  /** Stop the music where it is (the rewind runs with the music off). */
+  hush(): void {
+    this.stopSource();
+    this.playing = true; // the clock keeps counting from startAt until seek()
+  }
+
+  /** A tape spinning backwards: a falling whine over hiss. */
+  rewindSound(seconds: number): void {
+    const t0 = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(900, t0);
+    osc.frequency.exponentialRampToValueAtTime(140, t0 + seconds);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.09, t0 + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + seconds);
+    const noise = this.ctx.createBufferSource();
+    const buf = this.ctx.createBuffer(1, Math.ceil(this.ctx.sampleRate * seconds), this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+    noise.buffer = buf;
+    const ng = this.ctx.createGain();
+    ng.gain.value = 0.05;
+    osc.connect(g).connect(this.sfx);
+    noise.connect(ng).connect(this.sfx);
+    osc.start(t0);
+    osc.stop(t0 + seconds);
+    noise.start(t0);
+  }
+
+  /** A rising chime: a strike healed. */
+  healSound(): void {
+    const t0 = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = f;
+      const at = t0 + i * 0.07;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.16, at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+      osc.connect(g).connect(this.sfx);
+      osc.start(at);
+      osc.stop(at + 0.4);
+    });
+  }
+
   pause(): void {
     if (this.ctx.state === 'running') void this.ctx.suspend();
   }

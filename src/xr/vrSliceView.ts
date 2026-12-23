@@ -99,6 +99,9 @@ export class SliceView {
   private halves: Tablets;
   private mics: THREE.InstancedMesh;
   private circles: THREE.InstancedMesh;
+  private mines: THREE.InstancedMesh;
+  private q2 = new THREE.Quaternion();
+  private e = new THREE.Euler();
   private beams: THREE.InstancedMesh;
   private glows: THREE.InstancedMesh;
   private shadows: THREE.InstancedMesh;
@@ -222,6 +225,7 @@ export class SliceView {
     });
     this.mics = this.instanced(micGeometry(), makeMicMaterial(stage.light), MAX, this.ahead);
     this.circles = this.instanced(new THREE.CircleGeometry(0.2, 48), makeCircleMaterial(stage.light), MAX, this.ahead);
+    this.mines = this.instanced(mineGeometry(), new THREE.MeshMatcapMaterial({ matcap, color: 0xff2440, flatShading: true, toneMapped: false }), 64, this.ahead);
     this.beams = this.instanced(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateX(Math.PI / 2), add(null), MAX_BEAMS, this.ahead);
     this.glows = this.instanced(new THREE.PlaneGeometry(1, 1), add(glow, { opacity: 0.55 }), MAX, this.ahead);
     this.shadows = this.instanced(new THREE.PlaneGeometry(0.5, 0.7).rotateX(-Math.PI / 2), add(glow, { opacity: 0.5 }), MAX, this.ahead);
@@ -308,7 +312,7 @@ export class SliceView {
       if ((n.time + (n.holdDuration ?? 0)) * speed - rider < -3) this.first++;
       else break;
     }
-    let nMic = 0, nBeam = 0, nGlow = 0, nChev = 0, nCircle = 0;
+    let nMic = 0, nBeam = 0, nGlow = 0, nChev = 0, nCircle = 0, nMine = 0;
     const circle = (x: number, y: number, dist: number, scale: number, col: THREE.Color) => {
       if (nCircle >= MAX) return;
       S.spot(x, y, dist, d.position, d.quaternion);
@@ -340,6 +344,17 @@ export class SliceView {
       const dur = n.holdDuration ?? 0;
       const holder = judge.holder(ns);
       const hand = holder === null ? null : bodies[holder];
+
+      if (ns.isMine) {
+        // Deluxe mines: a red spiked ball. Don't cut it.
+        if (ns.hit || nMine >= 64 || dist < -0.6) continue;
+        S.spot(S.laneX(lane), y, dist, d.position, d.quaternion);
+        d.quaternion.multiply(this.q2.setFromEuler(this.e.set(t * 1.7 + i, t * 2.3, 0)));
+        d.scale.setScalar(1 + 0.12 * Math.max(0, Math.sin(t * 12)));
+        d.updateMatrix();
+        this.mines.setMatrixAt(nMine++, d.matrix);
+        continue;
+      }
 
       if (isHold(n) && !ns.holdDone && !ns.missed) {
         // The mic's line: from the mic (or the hand that has it) back to where it ends.
@@ -437,6 +452,7 @@ export class SliceView {
     this.notes.commit();
     this.commit(this.mics, nMic);
     this.commit(this.circles, nCircle);
+    this.commit(this.mines, nMine);
     this.commit(this.beams, nBeam);
     this.commit(this.glows, nGlow);
     this.commit(this.shadows, nGlow);
@@ -663,5 +679,24 @@ function makeCircleMaterial(light: THREE.Color): THREE.ShaderMaterial {
     side: THREE.DoubleSide,
     toneMapped: false,
   });
+}
+
+/** A spiked ball: an icosahedron with its twelve points pulled out. */
+function mineGeometry(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(0.12, 1);
+  const tips = new THREE.IcosahedronGeometry(1, 0).getAttribute('position');
+  const dirs: THREE.Vector3[] = [];
+  for (let i = 0; i < tips.count; i++) {
+    const v = new THREE.Vector3().fromBufferAttribute(tips, i).normalize();
+    if (!dirs.some((d) => d.dot(v) > 0.999)) dirs.push(v);
+  }
+  const pos = g.getAttribute('position'), v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    if (dirs.some((d) => d.dot(v.clone().normalize()) > 0.999)) v.multiplyScalar(1.75);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
