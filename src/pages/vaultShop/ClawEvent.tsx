@@ -55,7 +55,7 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
   const [falling, setFalling] = useState<Slot | null>(null);
   const [taken, setTaken] = useState<string | null>(null);
   const [unwrapped, setUnwrapped] = useState(false);
-  const [prize, setPrize] = useState<{ pack: PitPack; cards: OwnedCard[] } | null>(null);
+  const [prize, setPrize] = useState<{ pack: PitPack; cards: OwnedCard[]; sleeve: string } | null>(null);
   const [jamMsg, setJamMsg] = useState('');
 
   const fieldRef = useRef<ClawFieldHandle>(null);
@@ -200,7 +200,7 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
     await wait(650);
     setFalling(null);
     await wait(550);                                       // let the horn puff its petals
-    setPrize({ pack: res.pack, cards: res.cards });
+    setPrize({ pack: res.pack, cards: res.cards, sleeve: target.accent });   // open the sleeve it grabbed
     setPhase('won');
     await wait(900);
     setUnwrapped(true);
@@ -383,13 +383,13 @@ export default function ClawEvent({ onWin, onOpen, onClose }: ClawEventProps) {
                     transition={{ duration: 0.75, ease: [0.5, 0, 0.2, 1] }}
                     aria-hidden
                   >
-                    <MysteryPack accent="#ff2e93" />
+                    <MysteryPack accent={prize.sleeve} />
                   </motion.div>
                 ))}
               </motion.div>
             </div>
             <p className="clawx-win-label" aria-live="polite">
-              {unwrapped ? <><b>{prize.pack.label}</b>{prize.pack.cardCount} card{prize.pack.cardCount === 1 ? '' : 's'}</> : <b>What’s behind the door?</b>}
+              {unwrapped ? <><b>{prize.pack.label}</b>{prize.pack.cardCount} card{prize.pack.cardCount === 1 ? '' : 's'}</> : <b>What’s inside?</b>}
             </p>
             <motion.button
               type="button"
