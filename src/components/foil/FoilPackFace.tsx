@@ -31,6 +31,9 @@ export interface FoilPackFaceProps {
 
 const MAX_TILT = 14;
 
+/** How far a pack bulges past each side, in % of its width: flat single, 50-card brick. */
+const puffFor = (cardCount: number) => Math.min(8, 1.15 * Math.sqrt(Math.max(0, (cardCount || 1) - 1)));
+
 /**
  * The holo foil booster pack. Fills its positioned parent; give the parent the
  * pack's size (the shop uses 280×420, the openers 220×300).
@@ -63,6 +66,7 @@ export default function FoilPackFace({
     const face = faceRef.current;
     if (!tilt || !face) return;
     tilt.style.transform = `perspective(800px) rotateX(${(-ny * MAX_TILT).toFixed(2)}deg) rotateY(${(nx * MAX_TILT).toFixed(2)}deg)`;
+    tilt.style.setProperty('--fp-nx', nx.toFixed(3));
     face.style.setProperty('--fp-x', `${(50 + nx * 45).toFixed(1)}%`);
     face.style.setProperty('--fp-y', `${(50 + ny * 45).toFixed(1)}%`);
     face.style.setProperty('--fp-ray', `${(nx * 16 + ny * 8).toFixed(1)}deg`);
@@ -72,7 +76,10 @@ export default function FoilPackFace({
     setTracking(false);
     const tilt = tiltRef.current;
     const face = faceRef.current;
-    if (tilt) tilt.style.transform = '';
+    if (tilt) {
+      tilt.style.transform = '';
+      tilt.style.removeProperty('--fp-nx');
+    }
     if (face) {
       face.style.removeProperty('--fp-x');
       face.style.removeProperty('--fp-y');
@@ -111,13 +118,14 @@ export default function FoilPackFace({
 
   const titleClass = label.length > 18 ? 'fp-title is-xlong' : label.length > 12 ? 'fp-title is-long' : 'fp-title';
   const isFree = price === 'FREE';
+  const puff = puffFor(cardCount);
 
   return (
     <div
       ref={tiltRef}
       className={`fp-tilt${tracking ? ' is-tracking' : ''}${active ? '' : ' is-dim'}${fullArt ? ' is-fullart' : ''}${className ? ` ${className}` : ''}`}
       data-pack={category}
-      style={{ '--fp-accent': accent, ...style } as CSSProperties}
+      style={{ '--fp-accent': accent, '--fp-puff': puff.toFixed(2), ...style } as CSSProperties}
       onPointerMove={onPointerMove}
       onPointerDown={interactive && active
         ? (e) => {
@@ -127,6 +135,12 @@ export default function FoilPackFace({
         : undefined}
       onPointerLeave={interactive ? (e) => { if (e.pointerType !== 'touch') reset(); } : undefined}
     >
+      {puff > 0 && (
+        <div className="fp-side">
+          {/* Full-art wrappers carry their art around the edge */}
+          {fullArt && coverUrl && <img src={coverUrl} alt="" draggable={false} />}
+        </div>
+      )}
       <div ref={faceRef} className={`foilpack${active && !tracking ? ' is-idle' : ''}`}>
         <div className="fp-metal" />
         {coverUrl && !fullArt && <img className="fp-metal-art" src={coverUrl} alt="" draggable={false} />}
@@ -158,6 +172,7 @@ export default function FoilPackFace({
         <div className="fp-holo" />
         {active && <div className="fp-glitter" />}
         <div className="fp-pillow" />
+        {puff > 0 && <div className="fp-stuffed" />}
         <div className="fp-crinkle" />
         {!fullArt && <div className="fp-window-glass" />}
         <div className="fp-glare" />
