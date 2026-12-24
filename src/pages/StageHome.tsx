@@ -7,11 +7,14 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
-import { Flame, Gift, Headphones, Package, Play, Zap } from 'lucide-react';
+import { Crown, Flame, Gamepad2, Gift, Headphones, Package, Play, Ticket, Zap } from 'lucide-react';
 import { useVaultStore } from '../store/useVaultStore';
 import { getCurrentDay, getFeaturedDay, formatDate, getTimeUntilNextDay } from '../utils/dayCalc';
 import staticSongCatalog from '../data/song_catalog.json';
 import { NAV_SECTIONS } from '../components/nav/navConfig';
+import { useClawHomeLink } from '../components/home/ClawHomeCta';
+import { CLAW_PULL_PRICE } from '../services/vaultService';
+import { PACK_SHOP_PATH } from '../utils/homeRoute';
 import { useDailyRewards, sparksForStreakDay } from '../hooks/useDailyRewards';
 import '../styles/stageShell.css';
 import '../styles/stageHome.css';
@@ -73,6 +76,7 @@ export default function StageHome() {
   const todayId = today ? songId(today) : `day-${featuredDay}`;
   const t = getTimeUntilNextDay();
   const nextIn = `${t.hours}h ${String(t.minutes).padStart(2, '0')}m`;
+  const claw = useClawHomeLink();
   const daily = useDailyRewards(today?.day ?? featuredDay);
 
   const uniqueDays = useMemo(() => new Set(collection.map((c) => c.card?.day).filter(Boolean)).size, [collection]);
@@ -86,6 +90,19 @@ export default function StageHome() {
   }, [currentDay, featuredDay, highScores, medals]);
 
   const modes = NAV_SECTIONS[0].items.filter((i) => ['arcade', 'campaign', 'timeline', 'awards'].includes(i.id));
+
+  const prizes = [
+    { to: PACK_SHOP_PATH, icon: Package, label: 'Pack shop', desc: 'Rip packs for new cards' },
+    { to: '/audius', icon: Crown, label: 'Weekly top 5', desc: 'Clear a song, earn its card' },
+    {
+      to: claw.to,
+      icon: Gamepad2,
+      label: 'Bonus claw',
+      desc: claw.hasPulls ? `${claw.credits} pull${claw.credits === 1 ? '' : 's'} ready` : `${CLAW_PULL_PRICE} a pull, every pull wins`,
+      onClick: claw.track,
+    },
+    { to: '/vault/claim', icon: Ticket, label: 'Redeem a code', desc: 'Skins, cards and bonus sparks' },
+  ];
 
   // Spark streak: the dry run reports the streak today's check-in would make (or
   // the banked one once collected). Show the 7-day stretch that contains today.
@@ -245,6 +262,20 @@ export default function StageHome() {
               </Link>
             );
           })}
+        </div>
+      </section>
+
+      <section className="sh-section">
+        <div className="sh-label">
+          <h2>Packs and prizes</h2>
+        </div>
+        <div className="sh-modes">
+          {prizes.map(({ to, icon: Icon, label, desc, onClick }) => (
+            <Link key={label} to={to} className="sh-mode" onClick={onClick}>
+              <span className="sh-mode-icon"><Icon size={20} /></span>
+              <span><b>{label}</b><small>{desc}</small></span>
+            </Link>
+          ))}
         </div>
       </section>
 

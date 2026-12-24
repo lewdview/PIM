@@ -30,6 +30,7 @@ import { farcasterService } from './services/farcasterService';
 import { claimPendingInvite } from './services/inviteService';
 import { transmission } from './store/useTransmissionStore';
 import ArcadeSplashScreen from './components/ArcadeSplashScreen';
+import { rootDestination } from './utils/homeRoute';
 import { isLaunchPath } from './utils/launchRoutes';
 
 // Helper to auto-retry and cache-bust lazy route chunk imports on version deployment updates
@@ -71,7 +72,6 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 }
 
 // ── Lazy-loaded Route Components (Chunk-split for instant initial load) ─────
-const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
 const VaultShopPage = lazyWithRetry(() => import('./pages/vaultShop/VaultShopPage'));
 const BonusClawPage = lazyWithRetry(() => import('./pages/vaultShop/BonusClawPage'));
 const ClawLandingPage = lazyWithRetry(() => import('./pages/vaultShop/ClawLandingPage'));
@@ -183,10 +183,10 @@ export default function App() {
   const showArcadeSplash = useAuthStore((s) => s.showArcadeSplash);
   const setShowArcadeSplash = useAuthStore((s) => s.setShowArcadeSplash);
 
-  // Start Game lands on /home. Deep links keep their own destination. The route changes before
+  // Start Game on / lands on /home. Deep links keep their own destination. The route changes before
   // the splash drops so the tutorial gate remembers /home, not /, for first-time players.
   const handleStartArcade = useCallback(() => {
-    if (location === '/') setLocation(`/home${window.location.search}`, { replace: true });
+    if (location === '/') setLocation(rootDestination(), { replace: true });
     setShowArcadeSplash(false);
   }, [location, setLocation, setShowArcadeSplash]);
 
@@ -398,7 +398,7 @@ export default function App() {
             >
               <Switch>
                 {/* 1. Primary Public Landing & PIM Rhythm Routes */}
-                <Route path="/" component={LandingPage} />
+                <Route path="/">{() => <Redirect to={rootDestination()} replace />}</Route>
                 <Route path="/next-vault" component={VaultShopPage} />
                 <Route path="/bonus-claw" component={BonusClawPage} />
                 <Route path="/claw" component={ClawLandingPage} />

@@ -32,6 +32,34 @@ test('Start Game opens /home and the pill comes back', async ({ page }) => {
   await expect(page.locator(PILL)).toBeVisible();
 });
 
+test('/ opens /home on return visits and keeps sign-in parameters', async ({ page }) => {
+  await open(page, '/?skip_splash=true&invite=abc#keep=1');
+  await expect(page).toHaveURL(/\/home\?skip_splash=true&invite=abc#keep=1$/);
+  await page.goBack();
+  await expect(page).toHaveURL('about:blank');
+});
+
+test('a cancelled checkout returns to the pack shop', async ({ page }) => {
+  await open(page, '/?skip_splash=true&canceled=true');
+  await expect(page).toHaveURL(/\/vault#packs$/);
+  await expect(page.locator('#packs')).toBeInViewport();
+});
+
+test('/home links to packs, Top 5, the claw and codes', async ({ page }) => {
+  for (const [name, url] of [
+    ['Pack shop', /\/vault#packs$/],
+    ['Weekly top 5', /\/audius$/],
+    ['Bonus claw', /\/claw\?src=home$/],
+    ['Redeem a code', /\/vault\/claim$/],
+  ] as const) {
+    await page.goto('about:blank');
+    await open(page, '/home?skip_splash=true');
+    await page.locator('.sh-mode', { hasText: name }).click();
+    await expect(page).toHaveURL(url);
+    if (name === 'Pack shop') await expect(page.locator('#packs')).toBeInViewport();
+  }
+});
+
 test('Start Game keeps a deep link', async ({ page }) => {
   await open(page, '/songs');
   await start(page);
@@ -72,7 +100,7 @@ test('the pill steps aside for the phone Play menu', async ({ page, isMobile }) 
 
 for (const style of ['HOLO FOIL', 'CYBER MATRIX']) {
   test(`pack quantity buttons stay inside their pack (${style})`, async ({ page }) => {
-    await open(page, '/?skip_splash=true');
+    await open(page, '/vault?skip_splash=true');
     await page.getByRole('button', { name: style }).click();
     const rows = page.locator('div:has(> span:text-is("QTY:"))');
     await expect(rows.first()).toBeAttached();

@@ -36,8 +36,8 @@ function PixelClaw() {
   );
 }
 
-export default function ClawHomeCta() {
-  const [, navigate] = useLocation();
+/** Where a home-page claw link should go for this player, and the funnel event to log. */
+export function useClawHomeLink() {
   const user = useAuthStore((s) => s.user);
   const [credits, setCredits] = useState(0);
 
@@ -55,9 +55,21 @@ export default function ClawHomeCta() {
 
   const hasPulls = credits > 0;
 
+  return {
+    credits,
+    hasPulls,
+    to: hasPulls ? '/bonus-claw' : '/claw?src=home',
+    track: () => logAnalyticsEvent('claw_funnel_home_cta', { signedIn: !!user, credits }),
+  };
+}
+
+export default function ClawHomeCta() {
+  const [, navigate] = useLocation();
+  const { credits, hasPulls, to, track } = useClawHomeLink();
+
   const go = () => {
-    logAnalyticsEvent('claw_funnel_home_cta', { signedIn: !!user, credits });
-    navigate(hasPulls ? '/bonus-claw' : '/claw?src=home');
+    track();
+    navigate(to);
   };
 
   return (

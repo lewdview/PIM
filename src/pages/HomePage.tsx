@@ -327,12 +327,19 @@ export default function HomePage() {
 
       if (sessionId && category && size) {
         // Clear params to prevent re-trigger on refresh
-        window.history.replaceState({}, '', '/');
+        window.history.replaceState({}, '', '/vault');
         handlePurchasePack(category, size, sessionId);
       }
     }
     load();
   }, [featured, setDailyCard, setHasClaimed, setCollection, loadVaultData]);
+
+  // /vault#packs (home page, cancelled checkouts) opens at the pack shop.
+  useEffect(() => {
+    if (window.location.hash !== '#packs') return;
+    const t = setTimeout(() => document.getElementById('packs')?.scrollIntoView({ block: 'start' }), 300);
+    return () => clearTimeout(t);
+  }, []);
 
   const handleClaim = useCallback(async () => {
     if (hasClaimed) return;
@@ -648,7 +655,7 @@ export default function HomePage() {
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
       {/* ===== PACK SHOP ===== */}
-      <section className="py-6">
+      <section id="packs" className="py-6 scroll-mt-20">
         <div className="px-4 md:px-8 mb-4">
           <SectionLabel label="Pack Shop" accent="var(--color-neon-cyan)" />
           <h2 className="text-[40px] brutalist-xl" style={{ '--neon-accent': 'var(--color-neon-cyan)' } as any}>

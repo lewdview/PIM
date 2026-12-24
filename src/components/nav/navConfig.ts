@@ -68,7 +68,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: Layers,
     home: '/vault',
     items: [
-      { id: 'vault', label: 'Vault HQ', to: '/vault', icon: Home, desc: "Claim today's card and see vault stats", keywords: ['home', 'daily', 'card', 'claim', 'dashboard'] },
+      { id: 'vault', label: 'Vault HQ', to: '/vault', icon: Home, desc: "Pack shop, today's card and vault stats", keywords: ['home', 'packs', 'pack shop', 'buy', 'daily', 'card', 'claim', 'dashboard'] },
       { id: 'collection', label: 'Collection', to: '/vault/collection', icon: Layers, desc: 'Your cards, foils and proofs', keywords: ['binder', 'inventory', 'cards', 'proofs'] },
       { id: 'reveal', label: 'Open packs', to: '/vault/reveal', icon: Package, desc: 'Rip earned booster packs', keywords: ['reveal', 'unbox', 'rip', 'pack', 'foil'] },
       { id: 'finds', label: 'Vault finds', to: '/vault/finds', icon: Gem, desc: 'Hidden finds, odds and the pull simulator', keywords: ['odds', 'simulator', 'finds', 'pulls'] },
