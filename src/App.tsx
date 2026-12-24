@@ -183,9 +183,12 @@ export default function App() {
   const showArcadeSplash = useAuthStore((s) => s.showArcadeSplash);
   const setShowArcadeSplash = useAuthStore((s) => s.setShowArcadeSplash);
 
+  // Start Game lands on /home. Deep links keep their own destination. The route changes before
+  // the splash drops so the tutorial gate remembers /home, not /, for first-time players.
   const handleStartArcade = useCallback(() => {
+    if (location === '/') setLocation(`/home${window.location.search}`, { replace: true });
     setShowArcadeSplash(false);
-  }, [setShowArcadeSplash]);
+  }, [location, setLocation, setShowArcadeSplash]);
 
   useEffect(() => {
     const handleSignOutReset = () => {

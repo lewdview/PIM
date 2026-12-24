@@ -10,12 +10,14 @@ import MainBrandLogo from './MainBrandLogo';
 import FeatureReel from './showcase/FeatureReel';
 import { audioManager } from '../game/audio';
 
-const ROTATING_PROMPTS = [
-  'PRESS START',
-  'PRESS ANY KEY',
-  'LEFT MOUSE CLICK',
-  'TOUCH THE SCREEN TO START',
-];
+const DESKTOP_PROMPTS = ['PRESS START', 'PRESS ANY KEY', 'LEFT MOUSE CLICK'];
+const TOUCH_PROMPTS = ['TAP TO START'];
+
+// Phones and tablets: touch is the main input and there is no mouse to hover with.
+const isTouchDevice = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 const IDLE_ATTRACT_TIMEOUT_MS = 8000;
 
@@ -24,6 +26,8 @@ interface ArcadeSplashScreenProps {
 }
 
 export default function ArcadeSplashScreen({ onStart }: ArcadeSplashScreenProps) {
+  const [isTouch] = useState(isTouchDevice);
+  const prompts = isTouch ? TOUCH_PROMPTS : DESKTOP_PROMPTS;
   const [textIndex, setTextIndex] = useState(0);
   const [isDismissing, setIsDismissing] = useState(false);
   const [isAttractMode, setIsAttractMode] = useState(false);
@@ -79,10 +83,10 @@ export default function ArcadeSplashScreen({ onStart }: ArcadeSplashScreenProps)
   // Cycle rotating arcade text
   useEffect(() => {
     const interval = setInterval(() => {
-      setTextIndex((prev) => (prev + 1) % ROTATING_PROMPTS.length);
+      setTextIndex((prev) => (prev + 1) % prompts.length);
     }, 2600);
     return () => clearInterval(interval);
-  }, []);
+  }, [prompts]);
 
   // Universal engage handler
   const handleEngage = useCallback(async () => {
@@ -197,7 +201,7 @@ export default function ArcadeSplashScreen({ onStart }: ArcadeSplashScreenProps)
       exit={{ opacity: 0 }}
       transition={{ duration: isDismissing ? 0.45 : 1.2, ease: [0.16, 1, 0.3, 1] }}
       onClick={handleEngage}
-      className="fixed inset-0 z-[99999] bg-[#050402] flex flex-col items-center justify-between select-none overflow-hidden cursor-pointer"
+      className="pim-splash fixed inset-0 z-[99999] bg-[#050402] flex flex-col items-center justify-between select-none overflow-hidden cursor-pointer"
       style={{
         paddingTop: 'calc(var(--fc-safe-area-top, 0px) + env(safe-area-inset-top, 0px) + 1.2rem)',
         paddingBottom: 'calc(var(--fc-safe-area-bottom, 0px) + env(safe-area-inset-bottom, 0px) + 1.5rem)',
@@ -376,13 +380,13 @@ export default function ArcadeSplashScreen({ onStart }: ArcadeSplashScreenProps)
                 transition={{ duration: 0.3 }}
                 className="font-mono text-sm sm:text-base md:text-xl font-black tracking-[0.35em] uppercase text-[#39FF14] arcade-slow-blink select-none text-center px-4"
               >
-                {ROTATING_PROMPTS[textIndex]}
+                {prompts[textIndex]}
               </motion.div>
             </AnimatePresence>
           </div>
 
           <div className="font-mono text-[8px] sm:text-[9px] tracking-[0.35em] text-white/30 uppercase mt-2">
-            // CLICK ANYWHERE TO INITIALIZE AUDIO & SYSTEM //
+            // {isTouch ? 'TAP' : 'CLICK'} ANYWHERE TO INITIALIZE AUDIO & SYSTEM //
           </div>
 
           <div className="mt-5 flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[9px] font-mono text-white/40">
@@ -392,7 +396,7 @@ export default function ArcadeSplashScreen({ onStart }: ArcadeSplashScreenProps)
         </motion.div>
       ) : (
         /* ATTRACT MODE: LIVE GAMEPLAY REEL, ONE DEMO PER FEATURE */
-        <FeatureReel key="attract-reel" startLabel={ROTATING_PROMPTS[textIndex]} />
+        <FeatureReel key="attract-reel" startLabel={prompts[textIndex]} />
       )}
 
       {/* Footer HUD: Coin & System Info */}

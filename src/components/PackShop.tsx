@@ -401,7 +401,7 @@ export function ClassicFoilPackBag({
       {/* Multi-Tier Quantity Selector (e.g. 1x, 5x, 15x) */}
       {showRipTab && cfg.tiers.length > 1 && (
         <div 
-          className="flex items-center justify-center gap-1.5 w-full mt-2.5 px-1 z-30 transition-opacity duration-300"
+          className="flex flex-wrap items-center justify-center gap-1.5 w-full mt-2.5 px-1 z-30 transition-opacity duration-300"
           style={{ 
             opacity: isActive ? 1 : 0.4, 
             pointerEvents: isActive ? 'auto' : 'none' 

@@ -511,6 +511,12 @@ body.pim-chrome-hold th3-ecosystem-bar {
   pointer-events: none !important;
   visibility: hidden;
 }
+/* The 365 pill floats above everything, so it also steps aside while the title screen or the
+   phone menu sheet is up; otherwise it covers their bottom-left content. */
+body:has(.pim-splash) th3-ecosystem-bar { visibility: hidden; pointer-events: none !important; }
+@media (max-width: 767px) {
+  body:has(.pim-sheet-scrim) th3-ecosystem-bar { visibility: hidden; pointer-events: none !important; }
+}
 @media (max-width: 767px) {
   body.pim-has-dock .pim-app-root main { padding-bottom: calc(var(--shell-dock-h) + 24px + var(--pim-dock-lift, 0px)); }
 }
