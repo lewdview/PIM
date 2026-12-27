@@ -104,7 +104,8 @@ export function songRouteId(cardId: string): string {
  *   lb       letterbox vinyl scene, most eggs  legendary, mythic
  * A day that has no artwork for a tier uses the one before it.
  *
- *   story    a cover made for that day of the story. Once live it takes over at every rarity.
+ *   story    a cover made for that day of the story. It never replaces the art above: everyone keeps the
+ *            card they pulled and is owed a second, story-art card of the same rarity, free.
  *            Its file goes by the Gen 1 number: gen1_covers/story/day-004.jpg, or day-001b.jpg.
  */
 export type Gen1Art = 'poster' | 'painted' | 'lb' | 'story';
@@ -121,17 +122,21 @@ type CoverMap = Record<string, Gen1Art[]>;
 
 /** Which of the live artworks a card of this rarity shows, or null if none is live yet. */
 export function pickGen1Art(live: readonly Gen1Art[] | undefined, rarity?: string): Gen1Art | null {
-  if (live?.includes('story')) return 'story';
   const wanted = ART_BY_RARITY[String(rarity || 'common').toLowerCase()] || ART_BY_RARITY.common;
   return wanted.find((art) => live?.includes(art)) ?? null;
+}
+
+/** The story cover for a song's day, once it is live. For the free second card, never for one already owned. */
+export function getGen1StoryCoverUrl(day: number, covers = gen1Covers as CoverMap): string | null {
+  const n = gen1Number(day);
+  if (!n || !covers[String(day)]?.includes('story')) return null;
+  return `${STORAGE_BASE}gen1_covers/story/day-${String(n.day).padStart(3, '0')}${n.side}.jpg`;
 }
 
 /** Gen 1 artwork for a card, or null while that day isn't live in src/data/gen1_covers.json. */
 export function getGen1CoverUrl(day: number, rarity?: string, covers = gen1Covers as CoverMap): string | null {
   const art = pickGen1Art(covers[String(day)], rarity);
-  if (!art) return null;
-  const n = art === 'story' ? gen1Number(day) : null;
-  return `${STORAGE_BASE}gen1_covers/${art}/day-${String(n?.day ?? day).padStart(3, '0')}${n?.side ?? ''}.jpg`;
+  return art ? `${STORAGE_BASE}gen1_covers/${art}/day-${String(day).padStart(3, '0')}.jpg` : null;
 }
 
 export function isGen1CoverUrl(url: string | null | undefined): boolean {

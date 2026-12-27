@@ -31,10 +31,12 @@ test('songs from the 365 are numbered by their place in the story', () => {
   assert.equal(g.gen1Number(366), null);
 });
 
-test('a story cover takes over once it is live; until then the bombshell art stays', () => {
-  const live = { 1: ['poster', 'lb'], 2: ['poster', 'lb', 'story'], 77: ['story'] };
-  assert.match(g.getGen1CoverUrl(1, 'legendary', live), /\/lb\/day-001\.jpg$/);
-  const at = String(g.gen1Number(2).day).padStart(3, '0');
-  assert.match(g.getGen1CoverUrl(2, 'common', live), new RegExp(`/story/day-${at}\\.jpg$`));
-  assert.match(g.getGen1CoverUrl(77, 'common', live), /\/story\/day-001b\.jpg$/);
+test('a story cover never changes a card someone owns; it is for the free second card', () => {
+  const live = { 2: ['poster', 'lb', 'story'], 77: ['story'] };
+  assert.match(g.getGen1CoverUrl(2, 'common', live), /\/poster\/day-002\.jpg$/);
+  assert.match(g.getGen1CoverUrl(2, 'legendary', live), /\/lb\/day-002\.jpg$/);
+  assert.equal(g.getGen1CoverUrl(77, 'common', live), null);
+  assert.match(g.getGen1StoryCoverUrl(2, live), new RegExp(`/story/day-${String(g.gen1Number(2).day).padStart(3, '0')}\\.jpg$`));
+  assert.match(g.getGen1StoryCoverUrl(77, live), /\/story\/day-001b\.jpg$/);
+  assert.equal(g.getGen1StoryCoverUrl(1, live), null);
 });
