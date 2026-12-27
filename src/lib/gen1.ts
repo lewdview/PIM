@@ -65,15 +65,23 @@ export function gen1Number(songDay: number): Gen1Number | null {
   return { week, day: at + 1, side: at % 7 === 0 && gen1NewSong(week) ? 'b' : '' };
 }
 
+interface NewSong { title: string; slug: string; audio?: string }
+
 /** A week's new song, once it has been announced. */
-function gen1NewSong(week: number): { title: string; slug: string } | null {
-  return (episodes as { week: number; newSong?: { title: string; slug: string } }[]).find((e) => e.week === week)?.newSong ?? null;
+function gen1NewSong(week: number): NewSong | null {
+  return (episodes as { week: number; newSong?: NewSong }[]).find((e) => e.week === week)?.newSong ?? null;
 }
 
 /** The number of a weekly new song, from its Audius slug. It comes out on the Friday. */
 export function gen1WeeklyNumber(slug: string): Gen1Number | null {
   const week = episodes.findIndex((e) => 'newSong' in e && e.newSong?.slug === slug) + 1;
   return week > 0 ? { week, day: (week - 1) * 7 + 1, side: '' } : null;
+}
+
+/** A weekly new song's own Gen 1 master, once it is hosted. Until then it plays from Audius. */
+export function gen1WeeklyAudio(slug: string): string | null {
+  const n = gen1WeeklyNumber(slug);
+  return (n && gen1NewSong(n.week)?.audio) ?? null;
 }
 
 /** "gen1/wk1/day1" */

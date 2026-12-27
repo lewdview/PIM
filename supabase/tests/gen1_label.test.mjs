@@ -19,6 +19,8 @@ test('the week-one new song owns day 1', () => {
     "th3scr1b3's beyond 365 days of light and dark : timezone kisses : gen1/wk1/day1");
   assert.equal(g.gen1Code(g.gen1WeeklyNumber('dont-fuck-with-yourself')), 'gen1/wk4/day22');
   assert.equal(g.gen1WeeklyNumber('success'), null);
+  assert.match(g.gen1WeeklyAudio('timezone-kisses'), /\/gen1\/week1\/timezonekisses_gen1\.mp3$/);
+  assert.equal(g.gen1WeeklyAudio('deadly'), null, 'plays from Audius until its master is up');
 });
 
 test('songs from the 365 are numbered by their place in the story', () => {
