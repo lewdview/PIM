@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Layers, Flame, Star, Calendar, Zap, Gift } from 'lucide-react';
 import HeroCard from '../components/HeroCard';
 import PackShop from '../components/PackShop';
+import GenShopLinks from '../components/GenShopLinks';
 import SolitaireCanvas from '../components/SolitaireCanvas';
 // TokenShop imported no longer since replaced with Forge
 import { useVaultStore } from '../store/useVaultStore';
@@ -648,12 +649,14 @@ export default function HomePage() {
       {/* Hard divider */}
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
-      {/* ===== PACK SHOP ===== */}
+      <section className="px-4 md:px-8 pt-6"><GenShopLinks /></section>
+
+      {/* ===== GEN 0 PACK SHOP ===== */}
       <section className="py-6">
         <div className="px-4 md:px-8 mb-4">
           <SectionLabel label="Pack Shop" accent="var(--color-neon-cyan)" />
           <h2 className="text-[40px] brutalist-xl" style={{ '--neon-accent': 'var(--color-neon-cyan)' } as any}>
-            Rip A Pack
+            Gen 0 packs
           </h2>
         </div>
         <PackShop onPurchase={handlePurchasePack} />

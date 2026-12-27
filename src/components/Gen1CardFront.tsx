@@ -75,11 +75,11 @@ export default function Gen1CardFront({ card, coverUrl, edition, fullSong, child
       <div className="frame">
         {!edge && <div className="bar"><b>{card.title}</b><Mood mood={card.mood} /></div>}
         <div className="art" style={{ ...size, backgroundImage: `url("${coverUrl}")`, ...(rarity === 'uncommon' ? { backgroundPosition: '50% 12%' } : {}) }} role="img" aria-label={`${card.title} cover`} />
+        <div className="extra over">{children}</div>
         <div className="bar type"><b>{edge ? card.title : 'Song, by TH3SCR1B3'}</b><Tape rarity={rarity} /></div>
         <div className="text">
           <b>Play:</b> {fullSong ? PLAYS.rare : PLAYS[rarity]}
           {line && <em>{line}</em>}
-          <div className="extra">{children}</div>
         </div>
         {corner && <span className="corner">{corner}</span>}
       </div>

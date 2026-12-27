@@ -5,6 +5,8 @@ import { Link, useLocation } from 'wouter';
 import { Layers, Flame, Star, Calendar, Zap, Monitor, Clock, Play, Gift, Shield, Sparkles, AlertTriangle, Image as ImageIcon, Terminal, X } from 'lucide-react';
 import Card from '../components/Card';
 import PackShop from '../components/PackShop';
+import { Gen1WeeklySong } from '../components/Gen1WeeklySong';
+import GenShopLinks from '../components/GenShopLinks';
 import { useVaultStore, ownsDropForDay } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
@@ -906,12 +908,15 @@ export default function LandingPage() {
       {/* Hard divider */}
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
-      {/* ===== PACK SHOP ===== */}
+      {/* ===== GEN 1 ===== */}
+      <section className="px-4 md:px-8 pt-12 grid gap-5"><Gen1WeeklySong /><GenShopLinks /></section>
+
+      {/* ===== GEN 0 PACK SHOP ===== */}
       <section className="py-12">
         <div className="px-4 md:px-8 mb-6">
           <SectionLabel label="Pack Shop" accent="var(--color-neon-cyan)" />
           <h2 className="text-[40px] brutalist-xl" style={{ '--neon-accent': 'var(--color-neon-cyan)' } as any}>
-            Rip A Pack
+            Gen 0 packs
           </h2>
         </div>
         <PackShop onPurchase={handlePurchasePack} />

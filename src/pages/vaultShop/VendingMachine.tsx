@@ -19,11 +19,13 @@ export interface VendingMachineProps {
   trayCards: number;
   onOpenTray: () => void;
   busy?: boolean;
+  /** Packs of this kind still to be opened, or null when that isn't known. */
+  leftOf?: (pack: PitPack) => number | null;
 }
 
 const ROW_LETTERS = 'ABCDE';
 
-export default function VendingMachine({ rows, lockedIds, credit, onVend, onDropped, trayPacks, trayCards, onOpenTray, busy }: VendingMachineProps) {
+export default function VendingMachine({ rows, lockedIds, credit, onVend, onDropped, trayPacks, trayCards, onOpenTray, busy, leftOf }: VendingMachineProps) {
   const glassRef = useRef<HTMLDivElement>(null);
   const slotRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [selected, setSelected] = useState<VendSlot | null>(null);
@@ -232,6 +234,7 @@ export default function VendingMachine({ rows, lockedIds, credit, onVend, onDrop
                   <span className="vend-zoom-code">{selected.code}</span>
                   <h3>{sel.label}</h3>
                   <p>{sel.description}</p>
+                  {typeof leftOf?.(sel) === 'number' && <p>{leftOf(sel)!.toLocaleString()} packs left</p>}
                   <p className="vend-zoom-meta">{sel.cardCount} card{sel.cardCount === 1 ? '' : 's'} · <b>{sel.price}</b></p>
                   <div className="vend-zoom-actions">
                     <button

@@ -11,7 +11,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useVaultStore } from '../store/useVaultStore';
 import { audioManager } from '../game/audio';
 
-export default function Gen1WeeklySong() {
+export function Gen1WeeklySong() {
   const user = useAuthStore((s) => s.user);
   const setShowAuthModal = useAuthStore((s) => s.setShowAuthModal);
   const collection = useVaultStore((s) => s.collection);

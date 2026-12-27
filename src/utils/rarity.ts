@@ -80,8 +80,8 @@ export const PRESTIGE_POINTS: Record<Rarity, number> = { common: 10, uncommon: 2
  * Get the default supply cap for a rarity tier.
  * Matches backend vault-engine logic.
  */
-import { getCurrentDay } from './dayCalc';
-import { GEN1_SUPPLY, isGen1Card } from '../lib/gen1';
+import { getCurrentDay, getDayIndex } from './dayCalc';
+import { GEN1_SUPPLY, getGen1Day, isGen1Card } from '../lib/gen1';
 
 export function getSupplyCap(rarity: Rarity, cardDay?: number, today = getCurrentDay()): number {
   if (rarity === 'mythic') return 1;
@@ -254,7 +254,7 @@ export function rollDailyClaimRarity(isFeaturedDay: boolean): Rarity {
   return 'common';
 }
 
-export type PackCategory = 'free' | 'bombshell' | 'taste' | 'light' | 'dark' | 'miss_out' | 'month' | 'special_picks' | 'prophecy' | 'alpha' | 'vault_token' | 'bombshell_token' | 'targeted_pull' | 'rarity_upgrade' | 'token_bundle';
+export type PackCategory = 'free' | 'wax' | 'bombshell' | 'taste' | 'light' | 'dark' | 'miss_out' | 'month' | 'special_picks' | 'prophecy' | 'alpha' | 'vault_token' | 'bombshell_token' | 'targeted_pull' | 'rarity_upgrade' | 'token_bundle';
 export type PackSize = 'single' | 'double' | 'triple' | 'ten' | 'twentyfive' | 'fifty' | 'bulk' | 'pouch' | 'crate' | 'stash' | 'hoard';
 
 export interface PackTier {
@@ -291,6 +291,7 @@ export interface PackConfig {
  */
 const PROPHECY_CLOSES_AT = Date.UTC(2026, 11, 31);
 export function isPackOnSale(category: string, now = Date.now()): boolean {
+  if (category === 'wax') return getGen1Day(getDayIndex(now)) > 0;
   return category !== 'prophecy' || now < PROPHECY_CLOSES_AT;
 }
 

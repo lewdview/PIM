@@ -22,5 +22,8 @@
 /* Legendary: one of ten pieces, almost all art */
 .g1.legendary .frame{padding:0;background-color:#14041f;background-repeat:no-repeat}
 .g1.legendary .bar{align-self:flex-start;margin:3cqw 0 0;background:#ffc81c;padding-right:7cqw}
-.g1 .extra{position:relative;z-index:2;margin-top:1.4cqw}.g1.legendary .extra{position:absolute;left:3cqw;right:3cqw;bottom:3cqw}
+.g1 .extra{z-index:2}.g1 .extra>*{background:#14041fe0!important}
+/* Sits on the bottom edge of the art, so the text box keeps its room */
+.g1 .extra.over{height:0;margin:0 3cqw;position:relative}.g1 .extra.over>*{position:absolute!important;left:0;right:0;bottom:1.6cqw;margin:0!important}
+.g1.rare .extra.over{top:-6cqw}.g1.legendary .extra{position:absolute;left:3cqw;right:3cqw;bottom:3cqw}
 @media(prefers-reduced-motion:reduce){.g1.rare .art::after{animation:none}}

@@ -1146,3 +1146,9 @@
   .opt-key.is-listening, .opt-btn--ghost.is-danger { animation: none; }
   .opt-switch-thumb { transition: none; }
 }
+
+/* Card fronts / card backs, inside the Gen 0 tab */
+.opt-sides { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.opt-sides .opt-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; color: inherit; border: 2px solid #ffffff40; }
+.opt-sides .opt-btn[aria-pressed='true'] { background: #fff; border-color: #fff; color: #0b0710; }
+.opt-sides svg { width: 18px; height: 18px; }
