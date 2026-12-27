@@ -444,6 +444,7 @@ const CLAW_PRIZES: Array<[string, string]> = [
   ['month', 'single'], ['month', 'triple'],
   ['special_picks', 'single'], ['special_picks', 'triple'],
   ['prophecy', 'single'], ['alpha', 'single'], ['vault_token', 'single'],
+  ['wax', 'single'], ['wax', 'box'],
 ];
 const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [
   [1, 40], [2, 30], [3, 20], [5, 10], [10, 4], [15, 3], [25, 1], [50, 0.5],
@@ -451,15 +452,20 @@ const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [
 // Single cards that sell for far more than a 25¢ pack: weighted like the bundles at the
 // same price (Prophecy $5 = 25 cards, Alpha $1 = 5 cards).
 const CLAW_WEIGHT_BY_PACK: Record<string, number> = { prophecy: 1, alpha: 10 };
+// A hobby box is the claw's rarest prize, about 1 pull in 2,000.
+const CLAW_BOX_WEIGHT = 0.18;
 function clawPrizeWeight(packType: string, cards: number): number {
+  if (packType === 'wax' && cards > BOX_CARDS) return CLAW_BOX_WEIGHT;
   if (CLAW_WEIGHT_BY_PACK[packType] !== undefined) return CLAW_WEIGHT_BY_PACK[packType];
   for (const [c, w] of CLAW_WEIGHT_BY_CARDS) if (cards <= c) return w;
   return 0.5;
 }
-function rollClawPrize(today: number): { packType: string; size: string; count: number } {
+/** `boxesLeft` keeps the claw from landing a hobby box when there's no Box Topper left to put in it. */
+function rollClawPrize(today: number, gen1Day = getGen1Day(), boxesLeft = 0): { packType: string; size: string; count: number } {
   const pool = CLAW_PRIZES
     .map(([packType, size]) => ({ packType, size, count: PACK_TIER_COUNTS[packType]?.[size] || 0 }))
-    .filter(p => p.count > 0 && (p.packType !== 'prophecy' || prophecyAvailable(today)));
+    .filter(p => p.count > 0 && (p.packType !== 'prophecy' || prophecyAvailable(today))
+      && (p.packType !== 'wax' || (gen1Day > 0 && (p.size !== 'box' || boxesLeft > 0))));
   const total = pool.reduce((sum, p) => sum + clawPrizeWeight(p.packType, p.count), 0);
   let r = Math.random() * total;
   for (const p of pool) {
@@ -479,6 +485,15 @@ async function gen1Minted(svc: any): Promise<Map<string, number>> {
     for (const r of data ?? []) minted.set(r.card_id_rarity, r.supply);
     if ((data ?? []).length < 1000) return minted;
   }
+}
+
+/** Hobby boxes that can still be opened. Ones being paid for right now count as taken. */
+async function hobbyBoxesLeft(svc: any, minted: Map<string, number>): Promise<number> {
+  const { count, error } = await svc.from('stripe_orders').select('id', { count: 'exact', head: true })
+    .eq('pack_category', 'wax').eq('pack_size', 'box').eq('status', 'pending')
+    .gt('created_at', new Date(Date.now() - 31 * 60_000).toISOString());
+  if (error) throw new Error('Could not check how many boxes are left. Please try again.');
+  return toppersLeft(getGen1Day(), minted) - (count ?? 0);
 }
 
 async function generateWax(svc: any, userId: string, count: number, settlement?: Fulfillment & { result?: any }) {
@@ -2460,7 +2475,7 @@ serve(async (req) => {
       case 'clawPull': {
         const requestId = String(payload?.requestId || '');
         if (!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error('Missing claw request ID; reload and retry');
-        const { packType, size } = rollClawPrize(today);
+        const { packType, size } = rollClawPrize(today, getGen1Day(), getGen1Day() > 0 ? await hobbyBoxesLeft(svc, await gen1Minted(svc)) : 0);
         const { data: oddsRow, error } = await svc.from('claw_prize_odds')
           .select('hold_chance').eq('category', packType).eq('size', size).maybeSingle();
         if (error) throw new Error('Could not read claw odds');
@@ -2485,14 +2500,7 @@ serve(async (req) => {
         if (category === 'wax') {
           const minted = await gen1Minted(svc);
           drawWax(isBox ? BOX_CARDS : WAX_CARDS, getGen1Day(), minted);
-          if (isBox) {
-            // Boxes are few, so ones being paid for right now count as taken.
-            const { count, error } = await svc.from('stripe_orders').select('id', { count: 'exact', head: true })
-              .eq('pack_category', 'wax').eq('pack_size', 'box').eq('status', 'pending')
-              .gt('created_at', new Date(Date.now() - 31 * 60_000).toISOString());
-            if (error) throw new Error('Could not check how many boxes are left. Please try again.');
-            if (toppersLeft(getGen1Day(), minted) <= (count ?? 0)) throw new Error('Hobby boxes are sold out until the next new song');
-          }
+          if (isBox && await hobbyBoxesLeft(svc, minted) < 1) throw new Error('Hobby boxes are sold out until the next new song');
         }
 
         const stripe = getStripeClient();

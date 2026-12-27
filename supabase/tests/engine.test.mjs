@@ -302,3 +302,12 @@ test('a Box Topper is a new song up to four weeks early, ten of each', () => {
   assert.throws(() => g1.drawTopper(1, soldOut), /sold out/);
   assert.equal(engine.isReleased(802, engine.newestDayFor('genone-802', 365, 1)), true);
 });
+
+test('the claw holds wax packs once Gen 1 is out, and a hobby box about 1 pull in 2,000', () => {
+  const roll = (n, gen1Day, boxes) => { const seen = {}; for (let i = 0; i < n; i++) { const p = engine.rollClawPrize(365, gen1Day, boxes); if (p.packType === 'wax') seen[p.size] = (seen[p.size] || 0) + 1; } return seen; };
+  assert.deepEqual(roll(50000, 0, 30), {});
+  assert.equal(roll(200000, 1, 0).box, undefined, 'no box without a Box Topper to put in it');
+  const n = 1000000, seen = roll(n, 1, 30);
+  assert.ok(seen.box > n / 2600 && seen.box < n / 1600, `1 in ${Math.round(n / seen.box)}`);
+  assert.ok(Math.abs(seen.single / n - 0.0267) < 0.004, `${seen.single / n}`);
+});
