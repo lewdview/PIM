@@ -83,6 +83,7 @@ export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
       </section>
 
       <section className="ps-box" aria-labelledby="box-title">
+        <img className="ps-boximg" src="/data/gen1/hobby-box.webp" alt="Gen 1 hobby box" />
         <div className="ps-info">
           <h2 id="box-title">Gen 1 hobby box</h2>
           <p className="ps-price"><b>{box.price}</b> for 24 wax packs and a Box Topper</p>
