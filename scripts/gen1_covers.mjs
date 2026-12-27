@@ -11,7 +11,7 @@
  *   map     [--write]                           Check every day on the public URL and list the live ones.
  *
  * Picks come from <src>/_gen1_picks/gen1_picks.csv (posters), gen1_picks_painted.csv and gen1_picks_lb.csv.
- * Rows with `hold` in the status column are skipped.
+ * Rows with `hold` in the status column, and days listed in gen1_cover_holds.json, are skipped.
  * Story covers go by the Gen 1 number instead of the song's day: put story/day-004.jpg (or day-001b.jpg for a
  * Friday song from the 365) in the --out folder by hand, then upload and map.
  * Upload needs the same env vars as bombshell_covers.mjs: R2_ACCOUNT_ID (or R2_ENDPOINT),
@@ -25,6 +25,9 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAP = path.join(ROOT, 'src/data/gen1_covers.json');
 const BASE = (process.env.STORAGE_BASE_URL || 'https://files.th3scr1b3.art/').replace(/\/?$/, '/');
 const ARTS = { poster: 'gen1_picks.csv', painted: 'gen1_picks_painted.csv', lb: 'gen1_picks_lb.csv' };
+/** Days to leave out for now, per art. */
+const HOLDS = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/gen1_cover_holds.json'), 'utf8'));
+const isHeld = (art, day) => (HOLDS[art] || []).includes(Number(day));
 const FILE_RE = /^day-(\d{3})b?\.jpg$/;
 const LIVE_ARTS = [...Object.keys(ARTS), 'story'];
 const WEEKS = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/gen1_episodes.json'), 'utf8'));
@@ -72,7 +75,7 @@ async function prepare() {
     fs.mkdirSync(path.join(out, art), { recursive: true });
     let made = 0; const held = [];
     for (const p of parseCsv(fs.readFileSync(list, 'utf8'))) {
-      if (p.status === 'hold') { held.push(p.day); continue; }
+      if (p.status === 'hold' || isHeld(art, p.day)) { held.push(p.day); continue; }
       const size = art === 'lb' ? [1600, 900] : [1024, 1024];
       await sharp(path.join(src, p.file)).resize(...size, { fit: 'cover' }).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(out, art, fileFor(p.day)));
       made++;
@@ -84,7 +87,7 @@ async function prepare() {
 async function upload() {
   const out = need('out');
   const files = LIVE_ARTS.flatMap((art) => (fs.existsSync(path.join(out, art))
-    ? fs.readdirSync(path.join(out, art)).filter((f) => FILE_RE.test(f)).sort().map((f) => `${art}/${f}`) : []));
+    ? fs.readdirSync(path.join(out, art)).filter((f) => FILE_RE.test(f) && !isHeld(art, f.slice(4, 7))).sort().map((f) => `${art}/${f}`) : []));
   if (!flag('yes')) { console.log(`Dry run: would upload ${files.length} covers to gen1_covers/. Add --yes to do it.`); return; }
   const { R2_ACCOUNT_ID, R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET } = process.env;
   if (!(R2_ACCOUNT_ID || R2_ENDPOINT) || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET) {
