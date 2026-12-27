@@ -1,5 +1,5 @@
 import packData from "./packs.json" with { type: "json" };
-import { GEN1_SCHEDULE } from "./gen1Schedule.ts";
+import { GEN1_SCHEDULE, GEN1_WEEKLY } from "./gen1Schedule.ts";
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'mythic';
 export type ProofType = 'proof_of_first' | 'heard_first' | null;
@@ -347,7 +347,69 @@ export function supplyKey(cardId: unknown, rarity: string, fallbackDay = NaN): s
 export function newestDayFor(cardId: unknown, today: number, gen1Day = getGen1Day()): number {
   if (!isGen1Card(cardId)) return today;
   const day = cardDay(cardId);
-  return day + gen1Day - (GEN1_SCHEDULE.indexOf(day) + 1);
+  return day + gen1Day - gen1Slot(day);
+}
+
+// ── Weekly new songs ──
+// A week's new song isn't one of the 365, so its card uses a number past them: week 1 is `genone-901`.
+const WEEKLY_BASE = 900;
+export const weeklyCardId = (week: number) => `genone-${WEEKLY_BASE + week}`;
+
+/** The Gen 1 day a card's song comes out. */
+function gen1Slot(day: number): number {
+  return day > WEEKLY_BASE ? (day - WEEKLY_BASE - 1) * 7 + 1 : GEN1_SCHEDULE.indexOf(day) + 1;
+}
+
+/**
+ * Check that a week's new song can be claimed now: from its Friday until the next one. A day either
+ * side counts, since players can be ahead of or behind the server's UTC date. Nothing before launch.
+ */
+export function assertWeeklyOpen(week: unknown, gen1Day = getGen1Day()): number {
+  const w = Number(week);
+  if (gen1Day < 1) throw new Error('Gen 1 is not out yet');
+  if (!Number.isInteger(w) || !GEN1_WEEKLY[w]) throw new Error('There is no new song for that week');
+  const open = [gen1Day - 1, gen1Day, gen1Day + 1].some((d) => Math.floor((d - 1) / 7) + 1 === w);
+  if (!open) throw new Error('That song can only be claimed during its own week');
+  return w;
+}
+
+// ── Gen 1 print runs ──
+// Fixed for good, unlike Gen 0 runs, which grow with age. Legendary is ten pieces, five of each: copy 7
+// is piece 7, copy 17 is piece 7 again. Mythics are made one by one, so nothing hands them out yet.
+export const GEN1_SUPPLY: Record<string, number> = { common: 1000, uncommon: 400, rare: 200, legendary: 50, mythic: 0 };
+
+// ── Gen 1 wax packs ──
+// A pack holds real copies: every unclaimed copy of every Gen 1 song out so far is equally likely. So the
+// odds are simply what's left, nothing is ever swapped for a lower rarity, and the last pack sells the last cards.
+export const WAX_CARDS = 5;
+
+/** Every Gen 1 card a pack can hold on this Gen 1 day: the year's songs so far, plus each week's new song. */
+export function waxCardIds(gen1Day = getGen1Day()): string[] {
+  if (gen1Day < 1) return [];
+  const weeks = Array.from({ length: Math.floor((gen1Day - 1) / 7) + 1 }, (_, i) => i + 1).filter((w) => GEN1_WEEKLY[w]);
+  return [...weeks.map(weeklyCardId), ...GEN1_SCHEDULE.slice(0, gen1Day).map((d: number) => `genone-${d}`)];
+}
+
+/** Draw `count` copies out of what's left. `minted` maps `genone-12-rare` to the copies already out. */
+export function drawWax(count: number, gen1Day: number, minted: Map<string, number>, random = Math.random) {
+  if (gen1Day < 1) throw new Error('Gen 1 is not out yet');
+  const pool = waxCardIds(gen1Day).flatMap((id) => (['common', 'uncommon', 'rare', 'legendary'] as Rarity[]).map((rarity) => ({
+    card_id: id, rarity, left: Math.max(0, GEN1_SUPPLY[rarity] - (minted.get(supplyKey(id, rarity)) ?? 0)),
+  })));
+  let total = pool.reduce((n, p) => n + p.left, 0);
+  if (total < count) throw new Error('Gen 1 packs are sold out for today. A new song adds more at 5 PM Tucson time.');
+  return Array.from({ length: count }, () => {
+    let r = random() * total;
+    const pick = pool.find((p) => (r -= p.left) < 0) ?? pool.findLast((p) => p.left > 0)!;
+    pick.left--; total--;
+    return { card_id: pick.card_id, rarity: pick.rarity };
+  });
+}
+
+/** A copy number for a Gen 1 card, or an error. A number is never made up, or two people could share one. */
+export function gen1Edition(data: unknown): number {
+  if (typeof data === 'number' && data > 0) return data;
+  throw new Error(data === -1 ? 'Every copy of this card is gone' : 'Could not get a copy number. Please try again.');
 }
 
 /** Day of a `card-12`, `day-12`, `bombshell-12` or `genone-12` id; NaN for anything else. */
@@ -363,6 +425,8 @@ export function cardDay(cardId: unknown): number {
  */
 export function echoFitsPack(packType: string, echo: any, today: number): boolean {
   if (NO_ECHO_PACKS.includes(packType)) return false;
+  // Gen 1 runs are fixed, so a burned Gen 1 card is gone for good.
+  if (isGen1Card(echo?.source_card_id || echo?.card_id)) return false;
   const day = Number(echo?.source_day) || cardDay(echo?.card_id);
   if (!isReleased(day, newestDayFor(echo?.source_card_id || echo?.card_id, today))) return false;
   if (packType === 'special_picks') {

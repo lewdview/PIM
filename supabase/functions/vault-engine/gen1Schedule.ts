@@ -56,3 +56,5 @@ export const GEN1_SCHEDULE: readonly number[] = [
   64, 165, 357, 328, 336, 334, 365,
   363,
 ];
+/** Weeks with an announced new song: week number to song slug. */
+export const GEN1_WEEKLY: Readonly<Record<number, string>> = {"1":"timezone-kisses","2":"christ-conciousness","3":"deadly","4":"dont-fuck-with-yourself"};

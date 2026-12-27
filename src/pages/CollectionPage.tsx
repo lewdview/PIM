@@ -129,7 +129,7 @@ export default function CollectionPage() {
   const stats = useMemo(() => {
     const validCollection = collection.filter(c => c && c.card);
     const nonAudius = validCollection.filter(c => !isAudiusCard(c));
-    const gen1Unique = new Set(nonAudius.filter(c => isGen1Card(c)).map(c => c.card.day)).size;
+    const gen1Unique = new Set(nonAudius.filter(c => isGen1Card(c) && c.card.day <= 365).map(c => c.card.day)).size;
     const gen0Cards = nonAudius.filter(c => !isBombshellCard(c) && !isGen1Card(c));
     const gen0Unique = new Set(gen0Cards.map(c => c.card.day)).size;
     

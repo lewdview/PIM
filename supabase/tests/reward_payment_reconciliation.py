@@ -57,7 +57,7 @@ create table public.campaign_clears(user_id uuid,song_id text,medal text,primary
 -- Mirrors production's deployed stripe_orders (checked 2026-12-13), not the repo's assumed shape.
 create table public.stripe_orders(id uuid primary key default gen_random_uuid(),stripe_session_id text not null unique,
  user_id uuid not null references auth.users,pack_category text not null,tier text not null,card_count integer not null,
- amount_cents integer not null,status text default 'pending',cards_minted jsonb,created_at timestamptz default now(),fulfilled_at timestamptz);
+ amount_cents integer not null,status text default 'pending' check(status in ('pending','paid','fulfilled','failed')),cards_minted jsonb,created_at timestamptz default now(),fulfilled_at timestamptz);
 """
 
 
@@ -293,6 +293,7 @@ def main():
                 sql("insert into user_fragments values(%s,'card-1',10)",(A,))
                 for name in ['20261104090000_claw_pulls.sql','20261106120000_gameplay_reward_payouts.sql','20261207090000_reward_payment_reconciliation.sql']:
                     sql((ROOT/'supabase/migrations'/name).read_text())
+                sql((ROOT/'supabase/migrations/20261227160000_stripe_orders_completed_status.sql').read_text())
                 # Ensure the new migration can safely run twice.
                 sql((ROOT/'supabase/migrations/20261207090000_reward_payment_reconciliation.sql').read_text())
                 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SettlementTests))

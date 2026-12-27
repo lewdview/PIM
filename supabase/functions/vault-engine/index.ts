@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import {
-  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, newestDayFor, supplyKey, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
+  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, getGen1Day, WAX_CARDS, drawWax, weeklyCardId, assertWeeklyOpen, newestDayFor, supplyKey, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
   degradeRarity, upgradeRarity, getEchoSpawnChance, getEffectiveBurnYield,
   getPityFloor, TOKEN_PACK_COST, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
   RC1_DAILY_STANDARD_LIMIT, RC1_DAILY_PREMIUM_LIMIT, DEFAULT_DAILY_TOKEN_LIMIT,
@@ -64,6 +64,7 @@ function getStripeClient(): Stripe {
 }
 
 const STRIPE_PACK_CONFIG: Record<string, { label: string; tiers: Record<string, { cardCount: number; priceCents: number; tokenAmount?: number; label?: string }> }> = {
+  wax: { label: 'Gen 1 Wax Pack', tiers: { single: { cardCount: WAX_CARDS, priceCents: 100 } } },
   taste: {
     label: 'Taste Pack',
     tiers: {
@@ -185,6 +186,11 @@ async function logTelemetry(svc: any, type: string, userId: string | null, paylo
   try {
     await svc.rpc('log_telemetry_event', { p_event_type: type, p_user_id: userId, p_payload: payload });
   } catch { /* non-blocking */ }
+}
+
+/** Print run of a card: fixed for Gen 1, growing with age for everything else. */
+function cardSupplyCap(cardId: unknown, rarity: string, day: number, today: number): number {
+  return isGen1Card(cardId) ? GEN1_SUPPLY[rarity] ?? 0 : getSupplyCap(rarity, day, newestDayFor(cardId, today));
 }
 
 /**
@@ -416,6 +422,7 @@ const PACK_TIER_COUNTS: Record<string, Record<string, number>> = {
   vault_token:   { single: 3 },
   bombshell_token: { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
   bombshell:     { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
+  wax:           { single: WAX_CARDS },
 };
 
 // ── Bonus claw ────────────────────────────────────────────────────
@@ -462,7 +469,39 @@ function rollClawPrize(today: number): { packType: string; size: string; count: 
   return pool[0];
 }
 
+/** Copies already out, by supply key, for every Gen 1 card. Read in pages: the API stops at 1000 rows. */
+async function gen1Minted(svc: any): Promise<Map<string, number>> {
+  const minted = new Map<string, number>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await svc.from('global_supply').select('card_id_rarity, supply')
+      .like('card_id_rarity', 'genone-%').order('card_id_rarity').range(from, from + 999);
+    if (error) throw new Error('Could not read how many cards are left. Please try again.');
+    for (const r of data ?? []) minted.set(r.card_id_rarity, r.supply);
+    if ((data ?? []).length < 1000) return minted;
+  }
+}
+
+async function generateWax(svc: any, userId: string, count: number, settlement?: Fulfillment & { result?: any }) {
+  const cards: any[] = [];
+  for (const { card_id, rarity } of drawWax(count, getGen1Day(), await gen1Minted(svc))) {
+    const max_supply = GEN1_SUPPLY[rarity];
+    const key = supplyKey(card_id, rarity);
+    // A Stripe order takes its numbers inside the settlement transaction instead.
+    const edition = settlement ? 1 : gen1Edition((await svc.rpc('increment_supply', { p_card_id_rarity: key, p_max_supply: max_supply })).data);
+    cards.push({ ...(settlement ? { _supply_key: key } : {}), owner_id: userId, card_id, rarity, source: 'pack_wax',
+      is_echo: false, echo_generation: 0, echo_source_day: null, edition, max_supply, proof: null, ultra_reward: null, claimed_at: new Date().toISOString() });
+  }
+  if (settlement) {
+    settlement.result = await completeFulfillment(svc, settlement, cards);
+    return settlement.result.cards;
+  }
+  const { data, error } = await svc.from('vault_collections').insert(cards).select('*');
+  if (error) throw new Error(`Database Insert Failed: ${error.message}`);
+  return data;
+}
+
 async function generateCards(svc: any, userId: string, packType: string, count: number, today: number, ctx: ModifierContext, settlement?: Fulfillment & { result?: any }) {
+  if (packType === 'wax') return generateWax(svc, userId, count, settlement);
   let missedDays: number[] = [];
   if (packType === 'miss_out') {
     let claims: any[] = [];
@@ -533,7 +572,7 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
         // A burned Gen 1 card comes back as a Gen 1 card.
         const echoCardId = isGen1Card(echoSourceId) ? echoSourceId : `card-${echoSourceDay}`;
         const card_id_rarity = supplyKey(echoCardId, echoRarity);
-        const echoMaxSupply = getSupplyCap(echoRarity, echoSourceDay, newestDayFor(echoCardId, today));
+        const echoMaxSupply = cardSupplyCap(echoCardId, echoRarity, echoSourceDay, today);
         const { data: supplyData } = settlement ? { data: 1 } : await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: echoMaxSupply });
         cards.push({
           ...(settlement ? { _echo_id: String(echo.id) } : {}),
@@ -941,7 +980,7 @@ serve(async (req) => {
         // Echo spawn with generational decay. A song that isn't out yet never enters the pool.
         const gen = ownedCard.echo_generation || 0;
         const isEchoEnabled = adminConfig?.echoSystem?.enabled !== false;
-        const spawnChance = isEchoEnabled && isReleased(parsedDay, newestDayFor(ownedCard.card_id, today)) ? getEchoSpawnChance(gen, adminConfig) : 0;
+        const spawnChance = isEchoEnabled && !isGen1Card(ownedCard.card_id) && isReleased(parsedDay, newestDayFor(ownedCard.card_id, today)) ? getEchoSpawnChance(gen, adminConfig) : 0;
         const willEcho = isEchoEnabled && spawnChance > 0 && (Math.random() * 100 < spawnChance);
 
         let createdEcho = null;
@@ -1006,12 +1045,11 @@ serve(async (req) => {
         const claimIndex = dailyClaimIndex(payload?.day, dayIndex);
         const claimDay = calendarDay(claimIndex);
         const claimCardId = dailyCardId(claimIndex);
-        const claimToday = newestDayFor(claimCardId, today);
         const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single();
         if (profile?.last_claim_day >= claimIndex) throw new Error('Already claimed today');
 
         let rarityRoll = rollDailyClaimRarity(adminConfig);
-        let max_supply = getSupplyCap(rarityRoll, claimDay, claimToday);
+        let max_supply = cardSupplyCap(claimCardId, rarityRoll, claimDay, today);
         let card_id_rarity = supplyKey(claimCardId, rarityRoll);
         let edition = 1;
         let downgradeAttempts = 0;
@@ -1034,12 +1072,12 @@ serve(async (req) => {
           if (nextRarity === rarityRoll) {
             // common floor and still sold out, increment anyway
             const { data } = await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: max_supply });
-            edition = resolveEdition(data, max_supply);
+            edition = isGen1Card(claimCardId) ? gen1Edition(data) : resolveEdition(data, max_supply);
             break;
           }
 
           rarityRoll = nextRarity;
-          max_supply = getSupplyCap(rarityRoll, claimDay, claimToday);
+          max_supply = cardSupplyCap(claimCardId, rarityRoll, claimDay, today);
           card_id_rarity = supplyKey(claimCardId, rarityRoll);
           downgradeAttempts++;
         }
@@ -1066,6 +1104,37 @@ serve(async (req) => {
       }
 
       // ═══════════════════════════════════════════════════════════
+      // WEEKLY NEW SONG (Gen 1): one card per player, during the song's own week
+      // ═══════════════════════════════════════════════════════════
+      case 'claimWeeklySong': {
+        const week = assertWeeklyOpen(payload?.week);
+        const cardId = weeklyCardId(week);
+        const { data: had } = await svc.from('vault_collections').select('id')
+          .eq('owner_id', user.id).eq('card_id', cardId).eq('source', 'weekly_claim').limit(1);
+        if (had?.length) throw new Error('Already claimed this song');
+
+        // Start at the rolled rarity and step down past any run that is sold out.
+        let rarity = rollDailyClaimRarity(adminConfig) as Rarity;
+        let edition = 0;
+        while (!edition) {
+          const run = GEN1_SUPPLY[rarity];
+          const { data } = run > 0 ? await svc.rpc('increment_supply', { p_card_id_rarity: supplyKey(cardId, rarity), p_max_supply: run }) : { data: -1 };
+          const next = degradeRarity(rarity, 1) as Rarity;
+          if (data === -1 && next !== rarity) { rarity = next; continue; }
+          edition = gen1Edition(data);
+        }
+        // A second request at the same moment is stopped by the vault_weekly_once index.
+        const { data: card, error: insErr } = await svc.from('vault_collections').insert({
+          owner_id: user.id, card_id: cardId, rarity, source: 'weekly_claim', is_echo: false,
+          edition, max_supply: GEN1_SUPPLY[rarity], claimed_at: new Date().toISOString(),
+        }).select('*').single();
+        if (insErr) throw new Error(insErr.code === '23505' ? 'Already claimed this song' : `Failed to save the card: ${insErr.message}`);
+        await logTelemetry(svc, 'weekly_claim', user.id, { week, cardId, rarity, edition });
+        return new Response(JSON.stringify({ success: true, card }),
+          { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+      }
+
+      // ═══════════════════════════════════════════════════════════
       // GUEST DAILY DROP (Increments global supply & assigns real edition)
       // ═══════════════════════════════════════════════════════════
       case 'claimGuestDailyDrop': {
@@ -1073,7 +1142,6 @@ serve(async (req) => {
         const claimIndex = dailyClaimIndex(day || dayIndex, dayIndex);
         const claimDay = calendarDay(claimIndex);
         const claimCardId = dailyCardId(claimIndex);
-        const claimToday = newestDayFor(claimCardId, today);
         if (guestAddress !== undefined && !/^0x[0-9a-fA-F]{40}$/.test(String(guestAddress))) {
           throw new Error('Invalid guest address');
         }
@@ -1087,7 +1155,7 @@ serve(async (req) => {
         }
 
         let rarityRoll = rollDailyClaimRarity(adminConfig);
-        let max_supply = getSupplyCap(rarityRoll, claimDay, claimToday);
+        let max_supply = cardSupplyCap(claimCardId, rarityRoll, claimDay, today);
         let card_id_rarity = supplyKey(claimCardId, rarityRoll);
         let edition = 1;
         let downgradeAttempts = 0;
@@ -1108,12 +1176,12 @@ serve(async (req) => {
           const nextRarity = degradeRarity(rarityRoll as Rarity, 1);
           if (nextRarity === rarityRoll) {
             const { data } = await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: max_supply });
-            edition = resolveEdition(data, max_supply);
+            edition = isGen1Card(claimCardId) ? gen1Edition(data) : resolveEdition(data, max_supply);
             break;
           }
 
           rarityRoll = nextRarity;
-          max_supply = getSupplyCap(rarityRoll, claimDay, claimToday);
+          max_supply = cardSupplyCap(claimCardId, rarityRoll, claimDay, today);
           card_id_rarity = supplyKey(claimCardId, rarityRoll);
           downgradeAttempts++;
         }
@@ -1467,9 +1535,9 @@ serve(async (req) => {
         const newRarity = upgradeRarity(card.rarity as Rarity);
         const day = cardDay(card.card_id) || today;
         const card_id_rarity = supplyKey(card.card_id, newRarity, today);
-        const upgradeMaxSupply = getSupplyCap(newRarity, day, newestDayFor(card.card_id, today));
-        const { data: supplyData } = await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: upgradeMaxSupply });
-        if (supplyData === -1) {
+        const upgradeMaxSupply = cardSupplyCap(card.card_id, newRarity, day, today);
+        const { data: supplyData } = upgradeMaxSupply > 0 ? await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: upgradeMaxSupply }) : { data: -1 };
+        if (supplyData === -1 || (isGen1Card(card.card_id) && !supplyData)) {
           // Target tier is sold out for this day - refund sparks
           await svc.rpc('increment_tokens', { user_uuid: user.id, amount: cost });
           throw new Error(`Upgrade unavailable: ${newRarity} edition for this card is sold out`);
@@ -1518,9 +1586,9 @@ serve(async (req) => {
         const newRarity = upgradeRarity(baseRarity as Rarity);
         const day = cardDay(baseCardId) || today;
         const card_id_rarity = supplyKey(baseCardId, newRarity, today);
-        const fusionMaxSupply = getSupplyCap(newRarity, day, newestDayFor(baseCardId, today));
-        const { data: supplyData } = await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: fusionMaxSupply });
-        if (supplyData === -1) {
+        const fusionMaxSupply = cardSupplyCap(baseCardId, newRarity, day, today);
+        const { data: supplyData } = fusionMaxSupply > 0 ? await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: fusionMaxSupply }) : { data: -1 };
+        if (supplyData === -1 || (isGen1Card(baseCardId) && !supplyData)) {
           // Target tier is sold out for this day — give the 3 cards back rather than destroying them.
           await svc.from('vault_collections').insert(cards);
           throw new Error(`Fusion unavailable: ${newRarity} edition for this day is sold out`);
@@ -2118,13 +2186,13 @@ serve(async (req) => {
           const rarityRoll = parts[2] || 'common';
           // 'card-291-uncommon' or, for a Gen 1 card, 'genone-12-rare'
           const codeCardId = `${parts[0] === 'genone' ? 'genone' : 'card'}-${claimDay}`;
-          const max_supply = getSupplyCap(rarityRoll as any, claimDay, newestDayFor(codeCardId, today));
+          const max_supply = cardSupplyCap(codeCardId, rarityRoll, claimDay, today);
           const card_id_rarity = supplyKey(codeCardId, rarityRoll);
 
-          const { data: editionData } = await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: max_supply });
+          const { data: editionData } = max_supply > 0 ? await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: max_supply }) : { data: -1 };
           // increment_supply returns -1 once the edition cap is hit — never mint edition -1.
           if (editionData === -1) throw new Error('This reward card is sold out');
-          const edition = editionData || 1;
+          const edition = isGen1Card(codeCardId) ? gen1Edition(editionData) : editionData || 1;
 
           const newCard = {
             owner_id: user.id,
@@ -2408,6 +2476,8 @@ serve(async (req) => {
         if (category === 'prophecy' && !prophecyAvailable(today)) {
           throw new Error('Prophecy is closed: every song in this generation is out');
         }
+        // Throws if Gen 1 isn't out or there isn't a full pack left, before anyone is charged.
+        if (category === 'wax') drawWax(WAX_CARDS, getGen1Day(), await gen1Minted(svc));
 
         const stripe = getStripeClient();
         const returnOrigin = origin || 'https://pim.th3scr1b3.art';

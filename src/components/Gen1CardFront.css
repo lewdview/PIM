@@ -1,0 +1,26 @@
+/* Gen 1 card front: ink edge, colour frame, name bar, art, type line, text box, collector line.
+   Sizes are in cqw (hundredths of the card's width), so it reads the same at any size. */
+.g1{position:absolute;inset:0;border-radius:12px;overflow:hidden;background:#14041f;color:#1f0a2c;container-type:inline-size;font-family:'Instrument Serif',Georgia,serif;text-align:left}
+.g1 .card{position:absolute;inset:0;padding:4cqw 4cqw 0;display:flex;flex-direction:column}
+.g1 .frame{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;padding:2.2cqw;border-radius:2.4cqw;background:radial-gradient(circle,#14041f55 32%,#0000 36%) 0 0/2.2cqw 2.2cqw,linear-gradient(145deg,#ff1b5e,#ff7a00 24%,#7a1fc4 52%,#1673ff 82%,#08e4ff)}
+.g1 .bar{flex:none;height:9.8cqw;display:flex;align-items:center;justify-content:space-between;gap:2cqw;background:#f6ead0;position:relative;z-index:1;margin:0 -1cqw;padding:0 5cqw 0 4cqw;clip-path:polygon(0 0,100% 0,calc(100% - 3cqw) 100%,0 100%);box-shadow:inset 1.6cqw 0 #ff1b5e}
+.g1 .bar.type{padding:0 4cqw 0 6cqw;clip-path:polygon(3cqw 0,100% 0,100% 100%,0 100%);box-shadow:inset -1.6cqw 0 #1673ff}
+.g1 .bar b{font:400 6.2cqw/1.25 Anton,Impact,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g1 .bar.type b{font:400 5.4cqw/1.2 'Instrument Serif',Georgia,serif}
+.g1 .bar svg{flex:none;width:6cqw;height:6cqw}.g1 .bar.type svg{width:8cqw;height:5.4cqw}
+.g1 .art{flex:none;margin:0 1.2cqw;background:#14041f center/cover no-repeat}
+.g1 .text{flex:1;min-height:0;overflow:hidden;margin:0 1.2cqw 1cqw;background:#fbf4e2;padding:2.6cqw 3.6cqw;font-size:5.2cqw;line-height:1.18}
+.g1 .text em{display:block;border-top:.3cqw solid #1f0a2c55;margin-top:2cqw;padding-top:2cqw}
+.g1 .corner{position:absolute;right:1cqw;bottom:-1.4cqw;z-index:2;background:#ffe11c;padding:1.5cqw 5cqw;font:400 5.6cqw/1.2 Anton,Impact,sans-serif;clip-path:polygon(2.4cqw 0,100% 0,calc(100% - 2.4cqw) 100%,0 100%)}
+.g1 .foot{flex:none;height:10.6cqw;padding:1.8cqw 2.4cqw;display:flex;justify-content:space-between;color:#fbf4e2;font:700 3.2cqw/1.35 'JetBrains Mono',monospace;white-space:nowrap}
+.g1 .foot span:last-child{align-self:end}
+/* Rare: the art runs edge to edge with a foil shine */
+.g1.rare .frame{padding:0;overflow:hidden}.g1.rare .art{margin:0;height:92cqw}
+.g1.rare .type{margin:-6cqw 1cqw 0}.g1.rare .text{margin:0 2.2cqw 2cqw;padding-right:20cqw}
+.g1.rare .art::after{content:'';position:absolute;inset:0 0 auto;height:92cqw;background:linear-gradient(115deg,#0000 38%,#fff8 47%,#88ffff66 52%,#ff88ff55 57%,#0000 66%) 130% 0/260% 100% no-repeat;animation:g1-shine 5s ease-in-out infinite}
+@keyframes g1-shine{0%,25%{background-position:130% 0}75%,to{background-position:-40% 0}}
+/* Legendary: one of ten pieces, almost all art */
+.g1.legendary .frame{padding:0;background-color:#14041f;background-repeat:no-repeat}
+.g1.legendary .bar{align-self:flex-start;margin:3cqw 0 0;background:#ffc81c;padding-right:7cqw}
+.g1 .extra{position:relative;z-index:2;margin-top:1.4cqw}.g1.legendary .extra{position:absolute;left:3cqw;right:3cqw;bottom:3cqw}
+@media(prefers-reduced-motion:reduce){.g1.rare .art::after{animation:none}}

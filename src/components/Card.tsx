@@ -10,7 +10,8 @@ import { formatDate } from '../utils/dayCalc';
 import { Gift, Flame, ShieldCheck } from 'lucide-react';
 import OneOfOneOutline from './OneOfOneOutline';
 import { getAudiusCard, parseAudiusCardId } from '../lib/audiusCardRegistry';
-import { gen1Number, isGen1Card } from '../lib/gen1';
+import { gen1Number, isGen1Card, weeklySongOf } from '../lib/gen1';
+import Gen1CardFront from './Gen1CardFront';
 import HoloSheen, { type HoloVariant } from './HoloSheen';
 import { useHoloTilt } from '../hooks/useHoloTilt';
 import MythicCardEffects, { MythicGodRays, MythicPrismFoil, MythicEmberParticles, MythicCrownBadge } from './MythicCardEffects';
@@ -524,7 +525,7 @@ export default memo(function Card({
   // their 365-day labels read as th3scr1b3 x Audius instead.
   const audiusId = parseAudiusCardId(card?.id);
   const audiusInfo = audiusId ? getAudiusCard(card.id) : undefined;
-  const coverUrl = audiusId ? card.coverUrl || '' : smartCoverUrl;
+  const coverUrl = audiusId || weeklySongOf(card?.day ?? 0) ? card.coverUrl || '' : smartCoverUrl;
   const isSquare = audiusId ? true : smartIsSquare;
 
   if (!card || !card.rarity) return null;
@@ -1526,7 +1527,19 @@ export default memo(function Card({
     </motion.div>
   );
 
-  const frontFace = showBackOnly
+  const gen1Front = gen1 && (
+    <motion.div style={{ ...sharedFrontStyle }}>
+      <Gen1CardFront card={card} coverUrl={coverUrl} edition={edition} fullSong={isDailyClaim || isDailyOrigin}>
+        {showAudio && audioUrl && <AudioPreview audioUrl={audioUrl} title={title} rarity={card.rarity} isDailyClaim={isDailyClaim || isDailyOrigin} coverUrl={coverUrl} day={day} dense />}
+        {claimBtn}
+      </Gen1CardFront>
+      {proof && <ProofSeal type={proof} />}
+    </motion.div>
+  );
+
+  const frontFace = gen1Front
+    ? (showBackOnly ? <div style={{ position: 'absolute', inset: 0, borderRadius: '12px', overflow: 'hidden' }}>{gen1Back}</div> : gen1Front)
+    : showBackOnly
     ? <div style={{ position: 'absolute', inset: 0, borderRadius: '12px', overflow: 'hidden' }}>{renderCardBack(card, activeCardBack)}</div>
     : activeCardSkin !== 'original' && !ultraReward
     ? (() => {
@@ -1563,13 +1576,13 @@ export default memo(function Card({
           position: 'relative',
           transformStyle: 'preserve-3d',
           rotateY,
-          aspectRatio: '3 / 4',
+          aspectRatio: gen1 ? '5 / 7' : '3 / 4',
           cursor: interactive ? 'pointer' : 'default',
           borderRadius: '12px',
         }}
       >
         {frontFace}
-        {cornerMedallionsOverlay}
+        {!gen1 && cornerMedallionsOverlay}
         {dailyOverlay}
         {cardBack}
         {excessOverlay}

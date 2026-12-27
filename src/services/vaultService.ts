@@ -1,5 +1,5 @@
 import { getCurrentDay, getDailyClaimIndex, getDayIndex, getFeaturedDay } from '../utils/dayCalc';
-import { cardSetOf, dailyCardId, gen1Label, gen1Number, getGen1CoverUrl, isGen1Card, isGen1CardId, type CardSet } from '../lib/gen1';
+import { cardSetOf, dailyCardId, gen1Label, gen1Number, weeklyCardId, weeklySongOf, getGen1CoverUrl, isGen1Card, isGen1CardId, type CardSet } from '../lib/gen1';
 import {
   type Rarity, type ProofType, type UltraReward, type PackCategory, type PackSize,
 } from '../utils/rarity';
@@ -118,6 +118,20 @@ function audiusVaultCard(cardId: string, rarity?: Rarity | string): VaultCard | 
   };
 }
 
+/** The card of a weekly new song. It isn't one of the 365, so it never comes from the pool. */
+export function weeklyVaultCard(cardId: string, rarity?: Rarity | string): VaultCard | null {
+  const weekly = weeklySongOf(cardId);
+  if (!weekly) return null;
+  const { song, week } = weekly;
+  const r = ((rarity as Rarity) || 'common') as Rarity;
+  return {
+    id: cardId, day: Number(cardId.slice(7)), title: song.title, storageTitle: song.slug, mood: song.mood ?? 'dark', rarity: r,
+    energy: 0.5, valence: 0.5, tempo: 0, genre: [], tags: ['gen-1', 'weekly'],
+    coverUrl: (r === 'legendary' ? song.art?.legendary : r === 'common' ? song.art?.wide : song.art?.poster) || '/pim-logo.png',
+    audioUrl: song.audio || '', description: `The new song of week ${week}.`, claimedCount: 0, maxSupply: 0, cardSet: 'gen-1',
+  };
+}
+
 export function findCardWithFallback(
   pool: VaultCard[], 
   cardId: string, 
@@ -127,6 +141,8 @@ export function findCardWithFallback(
 ): VaultCard {
   const audius = audiusVaultCard(cardId, rarity);
   if (audius) return audius;
+  const weekly = weeklyVaultCard(cardId, rarity);
+  if (weekly) return weekly;
   if (!pool || pool.length === 0) {
     return getSafeFallbackCard(cardId, (rarity as Rarity) || 'common');
   }
@@ -515,6 +531,18 @@ export async function claimDailyCard(day: number): Promise<OwnedCard | null> {
     console.error('[vaultService] claimDailyCard exception:', err);
     return null;
   }
+}
+
+/** Claim this week's new song: one card per player. Throws with the server's reason. */
+export async function claimWeeklySong(week: number): Promise<OwnedCard> {
+  const { data, error } = await supabase.functions.invoke('vault-engine', { body: { action: 'claimWeeklySong', payload: { week } } });
+  if (error || !data?.success) {
+    const body = await (error as { context?: Response } | null)?.context?.json?.().catch(() => null);
+    throw new Error(data?.error || body?.error || 'Could not claim the card. Please try again.');
+  }
+  const c = data.card;
+  const card = weeklyVaultCard(weeklyCardId(week), c.rarity)!;
+  return { id: c.id, cardId: card.id, card, source: 'weekly_claim', claimedAt: c.claimed_at, edition: c.edition, maxSupply: c.max_supply, cardSet: 'gen-1' };
 }
 
 /** localStorage flag for a guest's claimed drop. Gen 1 repeats the days, so it gets its own flags. */

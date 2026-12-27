@@ -11,6 +11,19 @@
       { "size": "single", "cardCount": 1, "price": "FREE", "priceValue": 0 }
     ]
   },
+  "wax": {
+    "category": "wax",
+    "label": "GEN 1 WAX PACK",
+    "description": "Five Gen 1 cards from the songs out so far",
+    "icon": "★",
+    "accent": "#ffe11c",
+    "gradient": "linear-gradient(145deg, #ff1b5e, #ff7a00 28%, #7a1fc4 62%, #1673ff)",
+    "coverImage": "/data/gen1/wax-pack.jpg",
+    "rates": [60, 25, 12, 3, 0],
+    "tiers": [
+      { "size": "single", "cardCount": 5, "price": "$1.00", "priceValue": 1.00, "coverImage": "/data/gen1/wax-pack.jpg" }
+    ]
+  },
   "bombshell": {
     "category": "bombshell",
     "label": "BOMBSHELL PACK",

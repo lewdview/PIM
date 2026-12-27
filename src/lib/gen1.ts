@@ -2,6 +2,7 @@
  * Gen 1: the same 365 songs as Gen 0 with a whole new set of cards.
  *
  *   card id     'genone-<day>'        (Gen 0 is 'card-<day>', Bombshells 'bombshell-<day>')
+ *   weekly      'genone-901' is week 1's new song: past the 365, because it isn't one of them
  *   print run   'genone-<day>-<rarity>', its own count, never shared with Gen 0
  *   artwork     gen1_covers/<art>/day-001.jpg, listed in src/data/gen1_covers.json once it is live
  *   number      gen1/wk1/day1: its place in the Gen 1 year, not the song's day in the 365
@@ -13,6 +14,7 @@
 import gen1Covers from '../data/gen1_covers.json';
 import episodes from '../data/gen1_episodes.json';
 import { GEN1_SCHEDULE } from '../data/gen1Schedule';
+import type { Rarity } from '../utils/rarity';
 import { getDayIndex, getFeaturedDay } from '../utils/dayCalc';
 import { STORAGE_BASE } from '../services/supabaseClient';
 
@@ -59,13 +61,42 @@ export interface Gen1Number { week: number; day: number; side: '' | 'b' }
 
 /** Where a song from the 365 sits in the Gen 1 year. */
 export function gen1Number(songDay: number): Gen1Number | null {
+  if (songDay > WEEKLY_BASE) return { week: songDay - WEEKLY_BASE, day: (songDay - WEEKLY_BASE - 1) * 7 + 1, side: '' };
   const at = GEN1_SCHEDULE.indexOf(songDay);
   if (at < 0) return null;
   const week = Math.floor(at / 7) + 1;
   return { week, day: at + 1, side: at % 7 === 0 && gen1NewSong(week) ? 'b' : '' };
 }
 
-interface NewSong { title: string; slug: string; audio?: string }
+export interface NewSong {
+  title: string; slug: string; audio?: string; seconds?: number; mood?: 'light' | 'dark';
+  /** wide: art window on a Common. poster: Uncommon and Rare. legendary: 25:14, cut into ten. */
+  art?: { wide: string; poster: string; legendary: string };
+  /** The line under the rules on each card. */
+  lines?: Partial<Record<Rarity, string>>;
+}
+
+const WEEKLY_BASE = 900;
+export const weeklyCardId = (week: number) => `genone-${WEEKLY_BASE + week}`;
+
+/** The weekly new song behind a card id or card day, if it is one. */
+export function weeklySongOf(card: string | number): { week: number; song: NewSong } | null {
+  const week = (typeof card === 'number' ? card : isGen1CardId(card) ? Number(card.slice(7)) : 0) - WEEKLY_BASE;
+  const song = week > 0 ? gen1NewSong(week) : null;
+  return song && { week, song };
+}
+
+/** This week's new song, once Gen 1 is out. */
+export function currentWeeklySong(index = getDayIndex()): { week: number; song: NewSong } | null {
+  const day = index - LAST_GEN0_DAY;
+  return day < 1 ? null : weeklySongOf(WEEKLY_BASE + Math.floor((day - 1) / 7) + 1);
+}
+
+/** Fixed print runs. Keep in step with GEN1_SUPPLY in supabase/functions/vault-engine/gameLogic.ts. */
+export const GEN1_SUPPLY: Record<Rarity, number> = { common: 1000, uncommon: 400, rare: 200, legendary: 50, mythic: 0 };
+
+/** Which of the ten Legendary pieces a copy is: copy 7 is piece 7, copy 17 is piece 7 again. */
+export const legendaryPiece = (edition: number | undefined) => ((Math.max(1, edition ?? 1) - 1) % 10) + 1;
 
 /** A week's new song, once it has been announced. */
 function gen1NewSong(week: number): NewSong | null {
@@ -94,15 +125,17 @@ export function gen1Label(title: string, n: Gen1Number): string {
 
 /** Id to use in song links and scores: those belong to the song, whichever set the card is from. */
 export function songRouteId(cardId: string): string {
+  const weekly = weeklySongOf(cardId);
+  if (weekly) return `audius-${weekly.song.slug}`;
   return isGen1CardId(cardId) ? cardId.replace(/^genone-/, 'card-') : cardId;
 }
 
 /**
  * Each day can have three artworks, and the rarity decides which one a card shows:
- *   poster   the Fillmore poster            common, uncommon
- *   painted  the painted cover, easter eggs  rare
- *   lb       letterbox vinyl scene, most eggs  legendary, mythic
- * A day that has no artwork for a tier uses the one before it.
+ *   lb       letterbox vinyl scene   common (small, in the window), legendary (cut into ten)
+ *   poster   the square poster       uncommon
+ *   painted  the painted cover       rare
+ * A day that has no artwork for a tier uses the poster.
  *
  *   story    a cover made for that day of the story. It never replaces the art above: everyone keeps the
  *            card they pulled and is owed a second, story-art card of the same rarity, free.
@@ -111,11 +144,11 @@ export function songRouteId(cardId: string): string {
 export type Gen1Art = 'poster' | 'painted' | 'lb' | 'story';
 
 const ART_BY_RARITY: Record<string, Gen1Art[]> = {
-  common: ['poster'],
+  common: ['lb', 'poster'],
   uncommon: ['poster'],
   rare: ['painted', 'poster'],
-  legendary: ['lb', 'painted', 'poster'],
-  mythic: ['lb', 'painted', 'poster'],
+  legendary: ['lb', 'poster'],
+  mythic: ['painted', 'poster'],
 };
 
 type CoverMap = Record<string, Gen1Art[]>;

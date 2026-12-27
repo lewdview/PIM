@@ -205,13 +205,10 @@ test('Gen 1 print runs never touch Gen 0 ones; Gen 0 and Bombshell keys are unch
   assert.equal(engine.cardDay('genone-12'), 12);
 });
 
-test('a burned Gen 1 card comes back as a Gen 1 echo, and never before its day is out', async (t) => {
+test('a burned Gen 1 card is gone for good: it never comes back in a pack', async (t) => {
   const e = { ...echo('a', 4, 'rare'), card_id: 'genone-4', source_card_id: 'genone-4' };
-  t.mock.timers.enable({ apis: ['Date'], now: at('2027-01-02T12:00:00Z') });
-  assert.ok((await pull('taste', { echoes: [e] }, 365)).every((c) => !c.is_echo));
-  t.mock.timers.setTime(at('2027-01-03T12:00:00Z').getTime());
-  const cards = (await pull('taste', { echoes: [e, { ...e, id: 'b' }] }, 365));
-  assert.ok(cards.every((c) => c.is_echo && c.card_id === 'genone-4' && c._supply_key === 'genone-4-rare'));
+  t.mock.timers.enable({ apis: ['Date'], now: at('2027-02-03T12:00:00Z') });
+  assert.ok((await pull('taste', { echoes: [e] }, 365)).every((c) => !c.is_echo && !c.card_id.startsWith('genone')));
 });
 
 test('packs on sale after launch still hold Gen 0 cards', async () => {
@@ -233,4 +230,59 @@ test('a Gen 1 card is out, and ages, by its place in the story', () => {
 test('the site and the server share one schedule, and it matches the episodes', async () => {
   const { execFileSync } = await import('node:child_process');
   execFileSync(process.execPath, [new URL('../../scripts/gen1_schedule.mjs', import.meta.url).pathname, '--check']);
+});
+
+// ── Gen 1 runs and weekly songs ──
+const g1 = await import(new URL('gameLogic.ts', root).href);
+
+test('Gen 1 runs are fixed, and a number is never made up', () => {
+  assert.deepEqual(g1.GEN1_SUPPLY, { common: 1000, uncommon: 400, rare: 200, legendary: 50, mythic: 0 });
+  assert.equal(g1.gen1Edition(7), 7);
+  for (const bad of [-1, 0, null, undefined]) assert.throws(() => g1.gen1Edition(bad));
+});
+
+test('a weekly song can be claimed in its own week, once it is out, and only if there is one', () => {
+  assert.throws(() => g1.assertWeeklyOpen(1, 0), /not out yet/);
+  for (const day of [1, 4, 7, 8]) assert.equal(g1.assertWeeklyOpen(1, day), 1);
+  assert.throws(() => g1.assertWeeklyOpen(1, 9), /its own week/);
+  assert.equal(g1.assertWeeklyOpen(2, 7), 2, 'already Friday further east');
+  assert.throws(() => g1.assertWeeklyOpen(2, 6), /its own week/);
+  assert.throws(() => g1.assertWeeklyOpen(30, 204), /no new song/);
+  for (const bad of [undefined, 0, 1.5, 'x']) assert.throws(() => g1.assertWeeklyOpen(bad, 1), /no new song/);
+});
+
+test('a weekly song counts from its Friday, and its card is never mistaken for one of the 365', () => {
+  assert.equal(g1.weeklyCardId(1), 'genone-901');
+  const out = (id, d) => engine.isReleased(engine.cardDay(id), engine.newestDayFor(id, 365, d));
+  assert.equal(out('genone-901', 1), true);
+  assert.equal(out('genone-902', 7), false);
+  assert.equal(out('genone-902', 8), true);
+  assert.equal(engine.supplyKey('genone-901', 'rare'), 'genone-901-rare');
+});
+
+// ── Wax packs ──
+test('a wax pack only holds songs that are out, and opens to nothing before launch', () => {
+  assert.throws(() => g1.drawWax(5, 0, new Map()), /not out yet/);
+  assert.deepEqual(g1.waxCardIds(0), []);
+  assert.equal(g1.waxCardIds(1)[0], 'genone-901');
+  assert.equal(g1.waxCardIds(1).length, 2);
+  assert.equal(g1.waxCardIds(7).length, 8);
+  assert.equal(g1.waxCardIds(8).length, 10, 'week 2 brings its new song and its first day');
+  assert.equal(new Set(g1.waxCardIds(365)).size, 369, 'all 365 songs and the four announced new ones');
+});
+
+test('wax odds are what is left, and a pack never holds a copy that is gone', () => {
+  const tally = {};
+  for (let i = 0; i < 20000; i++) for (const c of g1.drawWax(5, 7, new Map())) tally[c.rarity] = (tally[c.rarity] || 0) + 1;
+  const share = (r) => tally[r] / 100000 * 100;
+  assert.ok(Math.abs(share('common') - 60.6) < 1 && Math.abs(share('legendary') - 3.03) < 0.4, JSON.stringify(tally));
+  assert.equal(tally.mythic, undefined);
+
+  // Day 1 with everything gone but five Legendary copies: the pack is exactly those five.
+  const gone = new Map(g1.waxCardIds(1).flatMap((id) => ['common', 'uncommon', 'rare', 'legendary'].map((r) => [`${id}-${r}`, g1.GEN1_SUPPLY[r]])));
+  gone.set('genone-901-legendary', 45);
+  const last = g1.drawWax(5, 1, gone);
+  assert.ok(last.every((c) => c.card_id === 'genone-901' && c.rarity === 'legendary'));
+  gone.set('genone-901-legendary', 46);
+  assert.throws(() => g1.drawWax(5, 1, gone), /sold out/);
 });
