@@ -4,19 +4,21 @@
  */
 import { Gen1WeeklySong } from '../../components/Gen1WeeklySong';
 import { GEN1_LAUNCH } from '../../utils/dayCalc';
-import { cardsLeft, gen1Stock, packsLeft, packDay, waxCardIds, type Minted } from '../../lib/packStock';
+import { cardsLeft, gen1Stock, packDay, toppersLeft, waxCardIds, type Minted } from '../../lib/packStock';
 import { PACK_CONFIGS } from '../../utils/rarity';
 import { getPackCoverFallback } from '../../utils/cardVariants';
 import type { PitPack } from './clawPits';
+import Card from '../../components/Card';
+import { weeklyVaultCard } from '../../services/vaultService';
 import './packStore.css';
 
 const TIERS = ['common', 'uncommon', 'rare', 'legendary'] as const;
 const NAMES = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', legendary: 'Legendary' };
 
-function waxPack(): PitPack {
-  const cfg = PACK_CONFIGS.wax, tier = cfg.tiers[0];
+function waxPack(size: 'single' | 'box'): PitPack {
+  const cfg = PACK_CONFIGS.wax, tier = cfg.tiers.find((t) => t.size === size)!;
   return {
-    id: 'wax:single', category: 'wax', size: 'single', label: cfg.label, description: cfg.description, icon: cfg.icon, accent: cfg.accent,
+    id: `wax:${size}`, category: 'wax', size, label: tier.label ?? cfg.label, description: cfg.description, icon: cfg.icon, accent: cfg.accent,
     gradient: cfg.gradient, cardCount: tier.cardCount, price: tier.price, priceValue: tier.priceValue, currency: 'usd',
     coverImage: (tier as { coverImage?: string }).coverImage ?? getPackCoverFallback('wax'),
   };
@@ -25,14 +27,18 @@ function waxPack(): PitPack {
 interface Props { minted: Minted | null; failed: boolean; busy: boolean; onBuy: (pack: PitPack) => void }
 
 export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
-  const pack = waxPack();
+  const pack = waxPack('single');
+  const box = waxPack('box');
   const open = packDay() > 0;
   // Before launch, show what day 1 will hold.
   const day = Math.max(1, packDay());
   const stock = minted && gen1Stock(minted, day);
   const total = stock ? cardsLeft(stock) : 0;
-  const packs = open && minted ? packsLeft('wax', pack.cardCount, minted) : Math.floor(total / pack.cardCount);
+  const packs = Math.floor(total / pack.cardCount);
   const songs = waxCardIds(day).length;
+  // One Box Topper goes in every box, so they decide how many boxes there are.
+  const toppers = minted && toppersLeft(minted, day);
+  const boxes = toppers ? Math.min(toppers.reduce((n, t) => n + t.left, 0), Math.floor(total / 120)) : 0;
   const opens = new Date(GEN1_LAUNCH).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   return (
@@ -43,9 +49,7 @@ export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
         <div className="ps-info">
           <h2 id="wax-title">Gen 1 wax pack</h2>
           <p className="ps-price"><b>{pack.price}</b> for {pack.cardCount} cards</p>
-          <p>{open
-            ? `Five random cards from the ${songs} Gen 1 songs out so far. Another song joins every day.`
-            : `Five random cards from the Gen 1 songs that are out. The first ${songs} come out on opening night, and another joins every day.`}</p>
+          <p>Five random cards. All 365 songs are in packs from the first night, and each week’s new song joins on its Friday.</p>
           {stock && (
             <dl className="ps-left">
               <div><dt>Packs left</dt><dd>{packs.toLocaleString()}</dd></div>
@@ -54,7 +58,7 @@ export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
           )}
           {failed && !minted && <p role="alert">Couldn’t load how many are left. Reload to try again.</p>}
           <button type="button" className="ps-buy" disabled={!open || busy || !stock || packs < 1} onClick={() => onBuy(pack)}>
-            {!open ? `Opens ${opens}` : stock && packs < 1 ? 'Sold out until the next song' : busy ? 'Opening checkout…' : `Buy a pack for ${pack.price}`}
+            {!open ? `Opens ${opens}` : stock && packs < 1 ? 'Sold out' : busy ? 'Opening checkout…' : `Buy a pack for ${pack.price}`}
           </button>
         </div>
         {stock && (
@@ -74,6 +78,25 @@ export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
           </table>
         )}
         <p className="ps-note">Every number is a real copy. When a song’s run is gone, it isn’t printed again. Packs don’t hold Mythics.</p>
+      </section>
+
+      <section className="ps-box" aria-labelledby="box-title">
+        <div className="ps-info">
+          <h2 id="box-title">Gen 1 hobby box</h2>
+          <p className="ps-price"><b>{box.price}</b> for 24 wax packs and a Box Topper</p>
+          <p>Every box has one Box Topper: a new song’s card up to four weeks before it comes out, and it plays right away. Only ten are made for each song.</p>
+          {toppers && <dl className="ps-left"><div><dt>Boxes left</dt><dd>{boxes.toLocaleString()}</dd></div></dl>}
+          <button type="button" className="ps-buy" disabled={!open || busy || !toppers || boxes < 1} onClick={() => onBuy(box)}>
+            {!open ? `Opens ${opens}` : toppers && boxes < 1 ? 'Sold out until the next new song' : busy ? 'Opening checkout…' : `Buy a box for ${box.price}`}
+          </button>
+        </div>
+        {toppers && toppers.length > 0 && (
+          <ul className="ps-toppers" aria-label="Box Toppers in boxes now">
+            {toppers.map((t) => (
+              <li key={t.id}><Card card={weeklyVaultCard(t.id, 'legendary')!} interactive={false} /><p>Week {t.week}<b>{t.left} of 10 left</b></p></li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

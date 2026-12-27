@@ -10,7 +10,8 @@ import { fetchAllCards, type VaultCard, type OwnedCard } from '../services/vault
 import { useVaultStore, getGen0ShardsForDay } from '../store/useVaultStore';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
 import { RARITY_CONFIG, type Rarity } from '../utils/rarity';
-import { isGen1Card } from '../lib/gen1';
+import { isGen1Card, isGen1Live } from '../lib/gen1';
+import Gen1Codex from '../components/Gen1Codex';
 import { getCoverUrlForRarity, useSmartCoverArt } from '../utils/rarityArtwork';
 import { getCurrentDay } from '../utils/dayCalc';
 import { primeGameCover } from '../utils/gameCover';
@@ -60,7 +61,7 @@ export function checkHasClaimedAllPrizes(
   return false;
 }
 
-type DeckTab = 'gen-0' | 'bombshell';
+type DeckTab = 'gen-1' | 'gen-0' | 'bombshell';
 type FilterMode = 'all' | 'owned' | 'missing' | 'beyond' | 'mastered';
 type SortMode = 'day-asc' | 'day-desc' | 'rarity' | 'covers-unlocked';
 
@@ -776,7 +777,7 @@ function BombshellGridCardItem({
 // ── MAIN CODEX PAGE ────────────────────────────────────────────────────────
 export default function CodexPage() {
   const [, setLocation] = useLocation();
-  const [activeDeck, setActiveDeck] = useState<DeckTab>('gen-0');
+  const [activeDeck, setActiveDeck] = useState<DeckTab>(isGen1Live() ? 'gen-1' : 'gen-0');
   const [allCards, setAllCards] = useState<VaultCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterMode>('all');
@@ -1085,12 +1086,24 @@ export default function CodexPage() {
             {/* ═══ DECK SWITCHER TABS ═══ */}
             <div style={{
               display: 'flex',
+              flexWrap: 'wrap',
               gap: '6px',
               padding: '4px',
               background: '#0a0a0e',
               border: '1px solid rgba(255,255,255,0.08)',
               borderRadius: '6px',
             }}>
+              {isGen1Live() && (
+                <button
+                  onClick={() => setActiveDeck('gen-1')}
+                  style={{
+                    padding: '10px 18px', minHeight: '44px', cursor: 'pointer', fontWeight: 800, fontSize: '13px', border: 0,
+                    background: activeDeck === 'gen-1' ? '#ffe11c' : 'transparent', color: activeDeck === 'gen-1' ? '#14041f' : '#fff',
+                  }}
+                >
+                  Gen 1
+                </button>
+              )}
               <button
                 onClick={() => {
                   setActiveDeck('gen-0');
@@ -1143,6 +1156,7 @@ export default function CodexPage() {
             </div>
           </div>
 
+          {activeDeck !== 'gen-1' && <>
           {/* Stats bar */}
           <div style={{
             display: 'flex',
@@ -1332,9 +1346,11 @@ export default function CodexPage() {
               Day {today}/365
             </div>
           </div>
+          </>}
         </div>
       </section>
 
+      {activeDeck === 'gen-1' ? <Gen1Codex /> : <>
       {/* ═══ FILTERS ═══ */}
       <section style={{
         padding: '12px 16px',
@@ -1650,6 +1666,8 @@ export default function CodexPage() {
           </div>
         )}
       </section>
+
+      </>}
 
       {/* ═══ CARD DETAIL (universal) ═══ */}
       <TrackDetailModal

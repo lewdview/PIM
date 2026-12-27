@@ -13,7 +13,7 @@
 .g1 .text em{display:block;border-top:.3cqw solid #1f0a2c55;margin-top:2cqw;padding-top:2cqw}
 .g1 .corner{position:absolute;right:1cqw;bottom:-1.4cqw;z-index:2;background:#ffe11c;padding:1.5cqw 5cqw;font:400 5.6cqw/1.2 Anton,Impact,sans-serif;clip-path:polygon(2.4cqw 0,100% 0,calc(100% - 2.4cqw) 100%,0 100%)}
 .g1 .foot{flex:none;height:10.6cqw;padding:1.8cqw 2.4cqw;display:flex;justify-content:space-between;color:#fbf4e2;font:700 3.2cqw/1.35 'JetBrains Mono',monospace;white-space:nowrap}
-.g1 .foot span:last-child{align-self:end}
+.g1 .foot span:last-child{align-self:end;max-width:46cqw;overflow:hidden;text-overflow:ellipsis}
 /* Rare: the art runs edge to edge with a foil shine */
 .g1.rare .frame{padding:0;overflow:hidden}.g1.rare .art{margin:0;height:92cqw}
 .g1.rare .type{margin:-6cqw 1cqw 0}.g1.rare .text{margin:0 2.2cqw 2cqw;padding-right:20cqw}
@@ -22,8 +22,22 @@
 /* Legendary: one of ten pieces, almost all art */
 .g1.legendary .frame{padding:0;background-color:#14041f;background-repeat:no-repeat}
 .g1.legendary .bar{align-self:flex-start;margin:3cqw 0 0;background:#ffc81c;padding-right:7cqw}
-.g1 .extra{z-index:2}.g1 .extra>*{background:#14041fe0!important}
+.g1 .extra{z-index:2}.g1 .extra>:not(.acts){background:#14041fe0!important}
 /* Sits on the bottom edge of the art, so the text box keeps its room */
 .g1 .extra.over{height:0;margin:0 3cqw;position:relative}.g1 .extra.over>*{position:absolute!important;left:0;right:0;bottom:1.6cqw;margin:0!important}
 .g1.rare .extra.over{top:-6cqw}.g1.legendary .extra{position:absolute;left:3cqw;right:3cqw;bottom:3cqw}
+/* Play PIM and Info. On a small card in a grid they'd be too small to tap, so the page puts them under the card. */
+.g1 .acts{display:none}
+@container (min-width:200px){
+  .g1 .acts{flex:none;display:flex;gap:2cqw;margin:0 1.2cqw 1cqw;padding-right:24cqw}
+  .g1 .acts button{min-height:13cqw;padding:0 4.4cqw;border:0;border-radius:1.2cqw;cursor:pointer;background:#14041f;color:#fff;font:400 5.6cqw/1.2 Anton,Impact,sans-serif;white-space:nowrap}
+  .g1 .acts button+button{background:#1673ff}
+  .g1 .acts button:hover{background:#7a1fc4}.g1 .acts button:focus-visible{outline:.8cqw solid #ffe11c;outline-offset:.6cqw}
+  .g1.has-acts .art{margin-top:0}.g1.has-acts:not(.rare) .art{flex-shrink:1;min-height:36cqw}.g1.has-acts:not(.rare) .text{flex:1 0 auto}
+  .g1.rare.has-acts .art{height:80cqw}.g1.rare .acts{margin:0 2.2cqw 2cqw}
+  .g1.legendary .acts{margin:2cqw 0 0;padding:0}
+}
 @media(prefers-reduced-motion:reduce){.g1.rare .art::after{animation:none}}
+/* Box Topper: gold all the way round */
+.g1.topper{background:linear-gradient(135deg,#8a5a10,#ffe9a0 22%,#c98a1c 42%,#fff6cf 58%,#b87412 76%,#ffdf7a)}
+.g1.topper .foot{color:#14041f}

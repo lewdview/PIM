@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import {
-  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, getGen1Day, WAX_CARDS, drawWax, weeklyCardId, assertWeeklyOpen, newestDayFor, supplyKey, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
+  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, getGen1Day, WAX_CARDS, BOX_CARDS, drawWax, drawTopper, toppersLeft, gen1Run, weeklyCardId, assertWeeklyOpen, newestDayFor, supplyKey, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
   degradeRarity, upgradeRarity, getEchoSpawnChance, getEffectiveBurnYield,
   getPityFloor, TOKEN_PACK_COST, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
   RC1_DAILY_STANDARD_LIMIT, RC1_DAILY_PREMIUM_LIMIT, DEFAULT_DAILY_TOKEN_LIMIT,
@@ -64,7 +64,7 @@ function getStripeClient(): Stripe {
 }
 
 const STRIPE_PACK_CONFIG: Record<string, { label: string; tiers: Record<string, { cardCount: number; priceCents: number; tokenAmount?: number; label?: string }> }> = {
-  wax: { label: 'Gen 1 Wax Pack', tiers: { single: { cardCount: WAX_CARDS, priceCents: 100 } } },
+  wax: { label: 'Gen 1 Wax Pack', tiers: { single: { cardCount: WAX_CARDS, priceCents: 100 }, box: { cardCount: BOX_CARDS + 1, priceCents: 2000 } } },
   taste: {
     label: 'Taste Pack',
     tiers: {
@@ -190,7 +190,7 @@ async function logTelemetry(svc: any, type: string, userId: string | null, paylo
 
 /** Print run of a card: fixed for Gen 1, growing with age for everything else. */
 function cardSupplyCap(cardId: unknown, rarity: string, day: number, today: number): number {
-  return isGen1Card(cardId) ? GEN1_SUPPLY[rarity] ?? 0 : getSupplyCap(rarity, day, newestDayFor(cardId, today));
+  return isGen1Card(cardId) ? gen1Run(cardId, rarity) : getSupplyCap(rarity, day, newestDayFor(cardId, today));
 }
 
 /**
@@ -422,7 +422,7 @@ const PACK_TIER_COUNTS: Record<string, Record<string, number>> = {
   vault_token:   { single: 3 },
   bombshell_token: { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
   bombshell:     { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
-  wax:           { single: WAX_CARDS },
+  wax:           { single: WAX_CARDS, box: BOX_CARDS + 1 },
 };
 
 // ── Bonus claw ────────────────────────────────────────────────────
@@ -483,8 +483,12 @@ async function gen1Minted(svc: any): Promise<Map<string, number>> {
 
 async function generateWax(svc: any, userId: string, count: number, settlement?: Fulfillment & { result?: any }) {
   const cards: any[] = [];
-  for (const { card_id, rarity } of drawWax(count, getGen1Day(), await gen1Minted(svc))) {
-    const max_supply = GEN1_SUPPLY[rarity];
+  const day = getGen1Day();
+  const minted = await gen1Minted(svc);
+  // One card over a full box is its Box Topper.
+  const drawn = count > BOX_CARDS ? [drawTopper(day, minted), ...drawWax(BOX_CARDS, day, minted)] : drawWax(count, day, minted);
+  for (const { card_id, rarity } of drawn) {
+    const max_supply = gen1Run(card_id, rarity);
     const key = supplyKey(card_id, rarity);
     // A Stripe order takes its numbers inside the settlement transaction instead.
     const edition = settlement ? 1 : gen1Edition((await svc.rpc('increment_supply', { p_card_id_rarity: key, p_max_supply: max_supply })).data);
@@ -2476,14 +2480,28 @@ serve(async (req) => {
         if (category === 'prophecy' && !prophecyAvailable(today)) {
           throw new Error('Prophecy is closed: every song in this generation is out');
         }
-        // Throws if Gen 1 isn't out or there isn't a full pack left, before anyone is charged.
-        if (category === 'wax') drawWax(WAX_CARDS, getGen1Day(), await gen1Minted(svc));
+        // Throws if Gen 1 isn't out or there aren't enough cards left, before anyone is charged.
+        const isBox = category === 'wax' && size === 'box';
+        if (category === 'wax') {
+          const minted = await gen1Minted(svc);
+          drawWax(isBox ? BOX_CARDS : WAX_CARDS, getGen1Day(), minted);
+          if (isBox) {
+            // Boxes are few, so ones being paid for right now count as taken.
+            const { count, error } = await svc.from('stripe_orders').select('id', { count: 'exact', head: true })
+              .eq('pack_category', 'wax').eq('pack_size', 'box').eq('status', 'pending')
+              .gt('created_at', new Date(Date.now() - 31 * 60_000).toISOString());
+            if (error) throw new Error('Could not check how many boxes are left. Please try again.');
+            if (toppersLeft(getGen1Day(), minted) <= (count ?? 0)) throw new Error('Hobby boxes are sold out until the next new song');
+          }
+        }
 
         const stripe = getStripeClient();
         const returnOrigin = origin || 'https://pim.th3scr1b3.art';
 
         const session = await stripe.checkout.sessions.create({
           mode: 'payment',
+          // An unpaid box goes back on the shelf after half an hour.
+          ...(isBox ? { expires_at: Math.floor(Date.now() / 1000) + 30 * 60 + 30 } : {}),
           client_reference_id: user.id,
           customer_email: user.email || undefined,
           metadata: {
@@ -2499,7 +2517,7 @@ serve(async (req) => {
                 currency: 'usd',
                 unit_amount: tier.priceCents,
                 product_data: {
-                  name: category === 'token_bundle' 
+                  name: category === 'wax' ? (size === 'box' ? 'Gen 1 Hobby Box (24 wax packs)' : pack.label) : category === 'token_bundle' 
                     ? `PIM Vault Tokens - ${(tier as any).label || (size || 'pouch').toUpperCase()} (${(tier as any).tokenAmount} V⚡)`
                     : `${pack.label} (${(size || 'single').toUpperCase()})`,
                   description: category === 'token_bundle'

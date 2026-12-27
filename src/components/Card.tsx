@@ -70,6 +70,9 @@ interface CardProps {
   onBurn?: () => void;
   proof?: ProofType;
   showBackOnly?: boolean;
+  /** Gen 1 cards print these two buttons on the front. */
+  onPlay?: () => void;
+  onInfo?: () => void;
 }
 
 function PimLogo({ color, cardId }: { color?: string; cardId?: string }) {
@@ -453,6 +456,8 @@ export default memo(function Card({
   onBurn,
   proof,
   showBackOnly = false,
+  onPlay,
+  onInfo,
 }: CardProps) {
   const [isFaceDown, setIsFaceDown] = useState(!isRevealed);
   const [imgError, setImgError] = useState(false);
@@ -1529,7 +1534,7 @@ export default memo(function Card({
 
   const gen1Front = gen1 && (
     <motion.div style={{ ...sharedFrontStyle }}>
-      <Gen1CardFront card={card} coverUrl={coverUrl} edition={edition} fullSong={isDailyClaim || isDailyOrigin}>
+      <Gen1CardFront card={card} coverUrl={coverUrl} edition={edition} fullSong={isDailyClaim || isDailyOrigin} onPlay={onPlay} onInfo={onInfo}>
         {showAudio && audioUrl && <AudioPreview audioUrl={audioUrl} title={title} rarity={card.rarity} isDailyClaim={isDailyClaim || isDailyOrigin} coverUrl={coverUrl} day={day} dense />}
         {claimBtn}
       </Gen1CardFront>

@@ -81,7 +81,7 @@ export const PRESTIGE_POINTS: Record<Rarity, number> = { common: 10, uncommon: 2
  * Matches backend vault-engine logic.
  */
 import { getCurrentDay, getDayIndex } from './dayCalc';
-import { GEN1_SUPPLY, getGen1Day, isGen1Card } from '../lib/gen1';
+import { gen1Run, getGen1Day, isGen1Card } from '../lib/gen1';
 
 export function getSupplyCap(rarity: Rarity, cardDay?: number, today = getCurrentDay()): number {
   if (rarity === 'mythic') return 1;
@@ -123,7 +123,7 @@ export function getSupplyCap(rarity: Rarity, cardDay?: number, today = getCurren
 /** Print run of a card, counted from when its own set released that day. */
 export function getCardSupplyCap(card: { id?: string; day?: number; rarity?: string } | null | undefined): number {
   const rarity = (card?.rarity || 'common') as Rarity;
-  return isGen1Card(card) ? GEN1_SUPPLY[rarity] : getSupplyCap(rarity, card?.day);
+  return isGen1Card(card) ? gen1Run(card?.day ?? 0, rarity) : getSupplyCap(rarity, card?.day);
 }
 
 export function getMintableCap(rarity: Rarity): number {
@@ -255,7 +255,7 @@ export function rollDailyClaimRarity(isFeaturedDay: boolean): Rarity {
 }
 
 export type PackCategory = 'free' | 'wax' | 'bombshell' | 'taste' | 'light' | 'dark' | 'miss_out' | 'month' | 'special_picks' | 'prophecy' | 'alpha' | 'vault_token' | 'bombshell_token' | 'targeted_pull' | 'rarity_upgrade' | 'token_bundle';
-export type PackSize = 'single' | 'double' | 'triple' | 'ten' | 'twentyfive' | 'fifty' | 'bulk' | 'pouch' | 'crate' | 'stash' | 'hoard';
+export type PackSize = 'single' | 'box' | 'double' | 'triple' | 'ten' | 'twentyfive' | 'fifty' | 'bulk' | 'pouch' | 'crate' | 'stash' | 'hoard';
 
 export interface PackTier {
   size: PackSize | string;

@@ -318,7 +318,7 @@ export default function VaultShopPage() {
             </header>
             <div className="claw-daily-card">
               {dailyCard ? (
-                <Card card={gen1Out ? { ...dailyCard, rarity: 'uncommon', claimedCount } : { ...dailyCard, claimedCount }} interactive={false} showAudio isDailyOrigin={false} />
+                <Card card={gen1Out ? { ...dailyCard, rarity: 'uncommon', claimedCount } : { ...dailyCard, claimedCount }} interactive={false} showAudio isDailyOrigin={false} onInfo={() => setLocation(`/day/${dailyCard.day}`)} />
               ) : (
                 <div className="claw-daily-loading">Loading today’s drop…</div>
               )}

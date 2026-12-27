@@ -7,6 +7,7 @@ import Card from '../components/Card';
 import PackShop from '../components/PackShop';
 import { Gen1WeeklySong } from '../components/Gen1WeeklySong';
 import GenShopLinks from '../components/GenShopLinks';
+import { isGen1Card } from '../lib/gen1';
 import { useVaultStore, ownsDropForDay } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
@@ -733,7 +734,7 @@ export default function LandingPage() {
                   style={{
                     transformStyle: 'preserve-3d',
                     width: 'min(330px, 80vw)',
-                    aspectRatio: '3 / 4',
+                    aspectRatio: isGen1Card(dailyCard) ? '5 / 7' : '3 / 4',
                     cursor: 'pointer',
                   }}
                   className="relative z-20"
@@ -747,7 +748,7 @@ export default function LandingPage() {
                     style={{ background: `${RARITY_CONFIG[dailyCard.rarity]?.color || '#ff9900'}40` }} />
                   
                   {/* actual Card element */}
-                  <div className="relative w-full h-full rounded-2xl overflow-hidden" style={{
+                  <div className="relative w-full h-full rounded-2xl overflow-hidden" style={isGen1Card(dailyCard) ? undefined : {
                     border: `2px solid rgba(255,215,0,0.42)`,
                     boxShadow: `
                       inset 0 1px 0 rgba(255,255,255,0.3),
@@ -757,10 +758,11 @@ export default function LandingPage() {
                     `,
                   }}>
                     <Card
-                      card={{ ...dailyCard, claimedCount: realClaimedCount }}
+                      card={isGen1Card(dailyCard) ? { ...dailyCard, rarity: 'uncommon', claimedCount: realClaimedCount } : { ...dailyCard, claimedCount: realClaimedCount }}
                       interactive={false}
                       showAudio
                       isDailyOrigin={false}
+                      onInfo={() => setLocation(`/day/${dailyCard.day}`)}
                     />
                   </div>
                 </motion.div>
@@ -809,7 +811,7 @@ export default function LandingPage() {
                   {/* Claim count */}
                   <div className="hw-badge">
                     <span className="hw-led" data-color="acid" />
-                    <span>{realClaimedCount}/100 CLAIMED TODAY · MYTHIC CHANCE ACTIVE</span>
+                    <span>{isGen1Card(dailyCard) ? 'Free Gen 1 card, one a day' : `${realClaimedCount}/100 CLAIMED TODAY · MYTHIC CHANCE ACTIVE`}</span>
                   </div>
                 </div>
 

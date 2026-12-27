@@ -50,6 +50,12 @@ export default function PackRevealPage() {
     setAccumulatedCards(revealCards);
   }, [revealCards]);
 
+  // A hobby box is far too many cards to turn over one by one: show them all, Box Topper first.
+  const isBox = revealCards.length > 50;
+  useEffect(() => {
+    if (isBox) { setRipDone(true); setShowSummary(true); }
+  }, [isBox, revealPackMeta]);
+
   // Check for Stripe Session ID on mount if revealCards is empty
   useEffect(() => {
     if (revealCards.length === 0) {
@@ -103,7 +109,8 @@ export default function PackRevealPage() {
               startReveal(cards, {
                 category: (cfg.category || category) as PackCategory,
                 size: (tier.size || size) as PackSize,
-                label: cfg.label || 'BOMBSHELL PACK',
+                label: ('label' in tier && tier.label) || cfg.label || 'BOMBSHELL PACK',
+                coverImage: category === 'wax' ? (tier as { coverImage?: string }).coverImage : undefined,
                 icon: cfg.icon || '💖',
                 accent: cfg.accent || '#FF1493',
                 gradient: cfg.gradient || 'linear-gradient(160deg, #300a1e 0%, #501234 40%, #200816 100%)',
@@ -550,7 +557,7 @@ export default function PackRevealPage() {
           animate={{ opacity: 1, y: 0 }}
           className="w-full max-w-2xl space-y-6"
         >
-          <h2 className="text-2xl font-bold text-center text-gradient">Pack Opened</h2>
+          <h2 className="text-2xl font-bold text-center text-gradient">{isBox ? 'Hobby box opened' : 'Pack Opened'}</h2>
 
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
             {revealCards.map((owned, i) => (
@@ -558,7 +565,7 @@ export default function PackRevealPage() {
                 key={owned.id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.1 }}
+                transition={{ delay: Math.min(i, 15) * 0.1 }}
               >
                 <Card 
                   card={owned.card}

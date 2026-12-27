@@ -217,13 +217,12 @@ test('packs on sale after launch still hold Gen 0 cards', async () => {
   }
 });
 
-test('a Gen 1 card is out, and ages, by its place in the story', () => {
+test('every one of the 365 Gen 1 cards is out from launch', () => {
   const out = (id, gen1Day) => engine.isReleased(engine.cardDay(id), engine.newestDayFor(id, 365, gen1Day));
   assert.equal(out('genone-77', 0), false);
   assert.equal(out('genone-77', 1), true);
-  assert.equal(out('genone-1', 3), false, 'song 1 plays on day 4');
-  assert.equal(out('genone-1', 4), true);
-  assert.equal(engine.newestDayFor('genone-1', 365, 34) - 1, 30, 'thirty days old');
+  assert.equal(out('genone-1', 0), false);
+  assert.equal(out('genone-1', 1), true, 'its story day is later, its card is not');
   assert.equal(engine.newestDayFor('card-1', 365, 34), 365, 'Gen 0 is unchanged');
 });
 
@@ -261,13 +260,14 @@ test('a weekly song counts from its Friday, and its card is never mistaken for o
 });
 
 // ── Wax packs ──
-test('a wax pack only holds songs that are out, and opens to nothing before launch', () => {
+test('a wax pack holds all 365 from day one, plus the new songs released so far', () => {
   assert.throws(() => g1.drawWax(5, 0, new Map()), /not out yet/);
   assert.deepEqual(g1.waxCardIds(0), []);
   assert.equal(g1.waxCardIds(1)[0], 'genone-901');
-  assert.equal(g1.waxCardIds(1).length, 2);
-  assert.equal(g1.waxCardIds(7).length, 8);
-  assert.equal(g1.waxCardIds(8).length, 10, 'week 2 brings its new song and its first day');
+  assert.equal(g1.waxCardIds(1).length, 366);
+  assert.equal(g1.waxCardIds(7).length, 366);
+  assert.equal(g1.waxCardIds(8).length, 367, 'week 2 brings its new song');
+  assert.equal(g1.drawWax(g1.BOX_CARDS, 1, new Map()).length, 120);
   assert.equal(new Set(g1.waxCardIds(365)).size, 369, 'all 365 songs and the four announced new ones');
 });
 
@@ -284,5 +284,21 @@ test('wax odds are what is left, and a pack never holds a copy that is gone', ()
   const last = g1.drawWax(5, 1, gone);
   assert.ok(last.every((c) => c.card_id === 'genone-901' && c.rarity === 'legendary'));
   gone.set('genone-901-legendary', 46);
-  assert.throws(() => g1.drawWax(5, 1, gone), /sold out/);
+  assert.throws(() => g1.drawWax(5, 1, gone), /not enough/);
+});
+
+test('a Box Topper is a new song up to four weeks early, ten of each', () => {
+  assert.deepEqual(g1.topperCardIds(0), []);
+  assert.deepEqual(g1.topperCardIds(1), ['genone-802', 'genone-803', 'genone-804']);
+  assert.deepEqual(g1.topperCardIds(8), ['genone-803', 'genone-804'], 'week 2 is out, so it is not early any more');
+  assert.equal(g1.toppersLeft(1, new Map([['genone-802-legendary', 4]])), 26);
+  assert.equal(g1.gen1Run('genone-802', 'legendary'), 10);
+  assert.equal(g1.gen1Run('genone-802', 'common'), 0);
+  assert.equal(g1.gen1Run('genone-902', 'legendary'), 50, 'its regular card keeps its own run');
+  const soldOut = new Map(['802', '803', '804'].map((n) => [`genone-${n}-legendary`, 10]));
+  soldOut.set('genone-803-legendary', 9);
+  assert.equal(g1.drawTopper(1, soldOut).card_id, 'genone-803');
+  soldOut.set('genone-803-legendary', 10);
+  assert.throws(() => g1.drawTopper(1, soldOut), /sold out/);
+  assert.equal(engine.isReleased(802, engine.newestDayFor('genone-802', 365, 1)), true);
 });

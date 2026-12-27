@@ -172,7 +172,7 @@ export default function VoyeurPage() {
                        ×{group.length}
                      </div>
                    )}
-                   <Card card={group[0].card} interactive={false} isDailyOrigin={group[0].source==='daily_claim' || group[0].source==='pack_miss_out'} isEcho={group[0].isEcho} echoGeneration={group[0].echoGeneration} />
+                   <Card card={group[0].card} edition={group[0].edition} onInfo={() => setLocation(`/song/${group[0].cardId}`)} interactive={false} isDailyOrigin={group[0].source==='daily_claim' || group[0].source==='pack_miss_out'} isEcho={group[0].isEcho} echoGeneration={group[0].echoGeneration} />
                 </div>
               ))}
               {groupedCards.length === 0 && (

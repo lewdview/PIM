@@ -17,7 +17,7 @@ import { useLoadingToast } from '../store/useLoadingToast';
 import { RARITIES, RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
 import { getCoverUrlForRarity } from '../utils/rarityArtwork';
 import { isBombshellCard } from '../utils/bombshellCards';
-import { gen1Number, isGen1Card, isGen1Live } from '../lib/gen1';
+import { cardNumberText, dayRouteId, gen1Number, isGen1Card, isGen1Live } from '../lib/gen1';
 import { primeGameCover } from '../utils/gameCover';
 
 type SortBy = 'day' | 'rarity' | 'recent';
@@ -37,6 +37,12 @@ export default function CollectionPage() {
     if (isAudiusCard(c)) setAudiusReveal(c.cardId);
     else setSelectedCard(c);
   }, []);
+  /** Play a card's song in PIM. Gen 1's weekly songs have their own route; everything else goes by day. */
+  const playPim = (c: OwnedCard) => {
+    primeGameCover(c.card.day, c.card.coverUrl);
+    stop();
+    setLocation(`/play/${dayRouteId(c.card.day)}`);
+  };
   const [actionSheetCard, setActionSheetCard] = useState<{ group: OwnedCard[]; count: number } | null>(null);
   const [page, setPage] = useState(1);
   const CARDS_PER_PAGE = 24;
@@ -83,7 +89,10 @@ export default function CollectionPage() {
 
     switch (sortBy) {
       case 'day':
-        cards.sort((a, b) => (a.card.day || 0) - (b.card.day || 0));
+        // In the Gen 1 set, order by Gen 1 day.
+        cards.sort((a, b) => setFilter === 'gen-1'
+          ? (gen1Number(a.card.day)?.day ?? 0) - (gen1Number(b.card.day)?.day ?? 0)
+          : (a.card.day || 0) - (b.card.day || 0));
         break;
       case 'rarity':
         cards.sort((a, b) => RARITIES.indexOf(b.card.rarity) - RARITIES.indexOf(a.card.rarity));
@@ -423,20 +432,10 @@ export default function CollectionPage() {
             const count = group.length;
             const mainCard = group[0];
             
-            const rarity = mainCard.card.rarity;
-            const isDailyClaim = mainCard.source === 'daily_claim';
-            const DURATION_LIMITS: Record<string, number> = {
-              common: 15,
-              uncommon: 60,
-              rare: 0,
-              legendary: 0,
-              mythic: 0,
-            };
             const audius = isAudiusCard(mainCard);
             const audiusInfo = audius ? getAudiusCard(mainCard.cardId) : undefined;
-            const maxDuration = isDailyClaim ? 0 : (DURATION_LIMITS[rarity] ?? 15);
-            // Audius cards have no 365 chart to play from here.
-            const isFullSong = !audius && maxDuration === 0;
+            // Owning a card of any rarity unlocks its level. Audius cards have no chart to play from here.
+            const isFullSong = !audius;
             
             return (
               <div key={`${mainCard.cardId}-${mainCard.card.rarity}`} className="relative group">
@@ -487,10 +486,12 @@ export default function CollectionPage() {
                       isEcho={mainCard.isEcho}
                       onBurn={!audius && (mainCard.edition || 0) > getCardSupplyCap(mainCard.card) ? () => handleBurn(mainCard) : undefined}
                       proof={mainCard.proof}
+                      onPlay={() => playPim(mainCard)}
+                      onInfo={() => openDetails(mainCard)}
                     />
                     
                     {/* Edition Status badge */}
-                    {audius ? (
+                    {isGen1Card(mainCard) ? null : audius ? (
                       <div className="absolute bottom-1 right-1 z-30 pointer-events-none px-1.5 py-0.5 bg-black/85 border border-[#7C3AED]/60 text-[7px] font-black uppercase tracking-tighter text-[#c4b5fd] max-w-[70%] truncate" title={audiusInfo?.artist}>
                         {audiusInfo?.weekStart ? `WEEK OF ${audiusInfo.weekStart.slice(5)}` : 'WEEKLY TOP 5'}
                       </div>
@@ -520,7 +521,7 @@ export default function CollectionPage() {
                     })()}
 
                     {/* Details button — visible on hover (desktop) */}
-                    <button
+                    {!isGen1Card(mainCard) && <button
                       onClick={(e) => { e.stopPropagation(); openDetails(mainCard); }}
                       className={`hidden md:block absolute ${isFullSong ? 'bottom-12' : 'bottom-8'} left-1/2 -translate-x-1/2 z-30 opacity-0 group-hover:opacity-100 transition-all duration-200 hover:scale-105 active:scale-95`}
                       style={{
@@ -538,7 +539,7 @@ export default function CollectionPage() {
                       }}
                     >
                       {audius ? 'REVEAL' : 'DETAILS'}
-                    </button>
+                    </button>}
 
                     {/* Open on Audius — visible on hover for Audius cards (desktop) */}
                     {audius && audiusInfo?.permalink && (
@@ -566,15 +567,9 @@ export default function CollectionPage() {
                     )}
 
                     {/* Play PIM button — visible on hover for full songs (desktop) */}
-                    {isFullSong && (
+                    {isFullSong && !isGen1Card(mainCard) && (
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const cover = mainCard.card.coverUrl;
-                          primeGameCover(mainCard.card.day, cover);
-                          stop();
-                          setLocation(`/play/card-${mainCard.card.day}`);
-                        }}
+                        onClick={(e) => { e.stopPropagation(); playPim(mainCard); }}
                         className="hidden md:block absolute bottom-2 left-1/2 -translate-x-1/2 z-30 opacity-0 group-hover:opacity-100 transition-all duration-200 hover:scale-105 active:scale-95"
                         style={{
                           padding: '5px 14px',
@@ -601,10 +596,7 @@ export default function CollectionPage() {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          const cover = mainCard.card.coverUrl;
-                          primeGameCover(mainCard.card.day, cover);
-                          stop();
-                          setLocation(`/play/card-${mainCard.card.day}`);
+                          playPim(mainCard);
                         }}
                         className="flex-1 py-1.5 px-2 rounded-lg bg-[rgba(0,240,255,0.18)] border border-[#00f0ff] text-[#00f0ff] font-mono text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 active:scale-95 shadow-[0_0_10px_rgba(0,240,255,0.25)] cursor-pointer"
                         title="Play PIM Game"
@@ -717,20 +709,10 @@ export default function CollectionPage() {
             const mainCard = group[0];
             const gen1No = isGen1Card(mainCard) ? gen1Number(mainCard.card.day) : null;
             
-            const rarity = mainCard.card.rarity;
-            const isDailyClaim = mainCard.source === 'daily_claim';
-            const DURATION_LIMITS: Record<string, number> = {
-              common: 15,
-              uncommon: 60,
-              rare: 0,
-              legendary: 0,
-              mythic: 0,
-            };
             const audius = isAudiusCard(mainCard);
             const audiusInfo = audius ? getAudiusCard(mainCard.cardId) : undefined;
-            const maxDuration = isDailyClaim ? 0 : (DURATION_LIMITS[rarity] ?? 15);
-            // Audius cards have no 365 chart to play from here.
-            const isFullSong = !audius && maxDuration === 0;
+            // Owning a card of any rarity unlocks its level. Audius cards have no chart to play from here.
+            const isFullSong = !audius;
 
             return (
               <motion.div
@@ -783,10 +765,7 @@ export default function CollectionPage() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        const cover = mainCard.card.coverUrl;
-                        primeGameCover(mainCard.card.day, cover);
-                        stop();
-                        setLocation(`/play/card-${mainCard.card.day}`);
+                        playPim(mainCard);
                       }}
                       className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-[rgba(0,240,255,0.15)] border border-[#00f0ff] text-[#00f0ff] text-[10px] font-mono font-black uppercase tracking-wider transition-all hover:bg-[rgba(0,240,255,0.25)] active:scale-95 flex items-center gap-1 shadow-[0_0_8px_rgba(0,240,255,0.2)] cursor-pointer"
                       title="Play PIM Rhythm Game"
@@ -909,17 +888,15 @@ export default function CollectionPage() {
         }}
         onPlayPim={() => {
           if (actionSheetCard) {
-            const cover = actionSheetCard.group[0].card.coverUrl;
-            primeGameCover(actionSheetCard.group[0].card.day, cover);
-            stop();
-            setLocation(`/play/card-${actionSheetCard.group[0].card.day}`);
+            playPim(actionSheetCard.group[0]);
           }
         }}
         onListen={() => {
           if (actionSheetCard) {
             stop();
-            sessionStorage.setItem(`game_origin_card-${actionSheetCard.group[0].card.day}`, 'vault/collection');
-            setLocation(`/listen/card-${actionSheetCard.group[0].card.day}`);
+            const route = dayRouteId(actionSheetCard.group[0].card.day);
+            sessionStorage.setItem(`game_origin_${route}`, 'vault/collection');
+            setLocation(`/listen/${route}`);
           }
         }}
         canFuse={(actionSheetCard?.count || 0) >= 3 && !['legendary', 'mythic'].includes(actionSheetCard?.group[0].card.rarity || '')}

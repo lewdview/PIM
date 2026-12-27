@@ -3,11 +3,11 @@
  *
  * All packs of a generation open from the same cards, so "packs left" for one pack is how many could
  * still be opened if nobody bought any other. The rules match vault-engine: Gen 0 runs come from
- * getSupplyCap, Gen 1 runs from GEN1_SUPPLY, and a wax pack holds only songs that are already out.
+ * getSupplyCap, Gen 1 runs from GEN1_SUPPLY, and a wax pack holds every Gen 1 card but the weekly songs still to come.
  */
 import { supabase } from '../services/supabaseClient';
 import { GEN1_SCHEDULE } from '../data/gen1Schedule';
-import { GEN1_SUPPLY, weeklyCardId, weeklySongOf } from './gen1';
+import { GEN1_SUPPLY, TOPPER_RUN, boxToppers, weeklyCardId, weeklySongOf } from './gen1';
 import { getSupplyCap, type Rarity } from '../utils/rarity';
 import { GEN1_LAUNCH, getCurrentDay } from '../utils/dayCalc';
 
@@ -53,15 +53,19 @@ export function gen0Stock(minted: Minted, mood?: 'light' | 'dark', today = getCu
 /** The server's Gen 1 day. It turns over at 00:00 UTC (5 PM in Tucson), and it decides what a pack holds. */
 export const packDay = (now = Date.now()) => Math.min(365, Math.max(0, Math.floor((now - GEN1_LAUNCH) / 86_400_000) + 1));
 
-/** The cards a wax pack can hold today. Keep in step with waxCardIds in vault-engine/gameLogic.ts. */
+/** The cards a wax pack can hold today: all 365 from launch, plus each week's new song once it's out. Keep in step with waxCardIds in vault-engine/gameLogic.ts. */
 export function waxCardIds(day = packDay()): string[] {
   if (day < 1) return [];
   const weeks = Array.from({ length: Math.floor((day - 1) / 7) + 1 }, (_, i) => weeklyCardId(i + 1)).filter((id) => weeklySongOf(id));
-  return [...weeks, ...GEN1_SCHEDULE.slice(0, day).map((d) => `genone-${d}`)];
+  return [...weeks, ...GEN1_SCHEDULE.map((d) => `genone-${d}`)];
 }
 
 export const gen1Stock = (minted: Minted, day = packDay()): Count =>
   count(waxCardIds(day).map((prefix) => ({ prefix, run: (r) => GEN1_SUPPLY[r] })), minted);
+
+/** Early new songs that hobby boxes can hold right now, and how many of each are left. One goes in every box. */
+export const toppersLeft = (minted: Minted, day = packDay()) =>
+  boxToppers(day).map((t) => ({ ...t, left: Math.max(0, TOPPER_RUN - (minted.get(`${t.id}-legendary`) ?? 0)) }));
 
 export const cardsLeft = (stock: Count, tiers = TIERS) => tiers.reduce((n, r) => n + stock[r].left, 0);
 

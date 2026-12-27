@@ -1,5 +1,5 @@
 import { getCurrentDay, getDailyClaimIndex, getDayIndex, getFeaturedDay } from '../utils/dayCalc';
-import { cardSetOf, dailyCardId, gen1Label, gen1Number, weeklyCardId, weeklySongOf, getGen1CoverUrl, isGen1Card, isGen1CardId, type CardSet } from '../lib/gen1';
+import { cardSetOf, dailyCardId, gen1Label, gen1Number, isBoxTopper, weeklyCardId, weeklySongOf, getGen1CoverUrl, isGen1Card, isGen1CardId, type CardSet } from '../lib/gen1';
 import {
   type Rarity, type ProofType, type UltraReward, type PackCategory, type PackSize,
 } from '../utils/rarity';
@@ -127,8 +127,8 @@ export function weeklyVaultCard(cardId: string, rarity?: Rarity | string): Vault
   return {
     id: cardId, day: Number(cardId.slice(7)), title: song.title, storageTitle: song.slug, mood: song.mood ?? 'dark', rarity: r,
     energy: 0.5, valence: 0.5, tempo: 0, genre: [], tags: ['gen-1', 'weekly'],
-    coverUrl: (r === 'legendary' ? song.art?.legendary : r === 'common' ? song.art?.wide : song.art?.poster) || '/pim-logo.png',
-    audioUrl: song.audio || '', description: `The new song of week ${week}.`, claimedCount: 0, maxSupply: 0, cardSet: 'gen-1',
+    coverUrl: (isBoxTopper(Number(cardId.slice(7))) ? song.art?.poster : r === 'legendary' ? song.art?.legendary : r === 'common' ? song.art?.wide : song.art?.poster) || '/data/logos/gen1_back_bombshell.jpg',
+    audioUrl: song.audio || '', description: `The new song of Gen 1, week ${week}.`, claimedCount: 0, maxSupply: 0, cardSet: 'gen-1',
   };
 }
 

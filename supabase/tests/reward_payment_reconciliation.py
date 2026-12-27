@@ -121,6 +121,12 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(sql('select supply from global_supply')[0][0],1)
         self.assertEqual(sql('select total_pulls from profiles where id=%s',(A,))[0][0],1)
 
+    def test_hobby_box_delivers_120_cards_with_their_own_numbers(self):
+        op=stripe('cs_box',category='wax')
+        complete(op,[{**card(name='genone-77'),'_supply_key':'genone-77-common'} for _ in range(120)])
+        self.assertEqual(sql('select count(*),count(distinct edition),max(edition) from vault_collections')[0],(120,120,120))
+        self.assertEqual(sql("select status from stripe_orders where stripe_session_id='cs_box'")[0][0],'completed')
+
     def test_wrong_owner_and_stale_lease_rejected(self):
         op=stripe('cs_fence')
         with self.assertRaises(psycopg2.Error): stripe('cs_fence',owner=B)
@@ -293,9 +299,10 @@ def main():
                 sql("insert into user_fragments values(%s,'card-1',10)",(A,))
                 for name in ['20261104090000_claw_pulls.sql','20261106120000_gameplay_reward_payouts.sql','20261207090000_reward_payment_reconciliation.sql']:
                     sql((ROOT/'supabase/migrations'/name).read_text())
-                sql((ROOT/'supabase/migrations/20261227160000_stripe_orders_completed_status.sql').read_text())
                 # Ensure the new migration can safely run twice.
                 sql((ROOT/'supabase/migrations/20261207090000_reward_payment_reconciliation.sql').read_text())
+                for name in ['20261227160000_stripe_orders_completed_status.sql','20261227170000_hobby_box_size.sql']:
+                    sql((ROOT/'supabase/migrations'/name).read_text())
                 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SettlementTests))
                 if not result.wasSuccessful(): raise SystemExit(1)
             finally:

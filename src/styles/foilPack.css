@@ -582,3 +582,6 @@
 @media (prefers-reduced-motion: reduce) {
   .foilpack.is-idle, .fp-sweep, .fp-glitter { animation: none; }
 }
+
+/* The Gen 1 wax pack is printed: its art already has the name and card count. */
+.fp-tilt[data-pack='wax'] :is(.fp-title, .fp-brand, .fp-tagline, .fp-fullart-shade, .fp-sticker, .fp-count) { display: none; }

@@ -22,6 +22,10 @@ import { getCoverUrlForRarity, useSmartCoverArt } from '../../utils/rarityArtwor
 import { getBombshellCoverUrl, getOwnBombshellCoverFile, isBombshellCard } from '../../utils/bombshellCards';
 import { primeGameCover } from '../../utils/gameCover';
 import { getDateFromDay } from '../../utils/dayCalc';
+import { packDay } from '../../lib/packStock';
+import { gen1Label, gen1Number, isBoxTopper, isGen1Card } from '../../lib/gen1';
+import { weeklyVaultCard } from '../../services/vaultService';
+import Card from '../Card';
 import RarityBadge from '../RarityBadge';
 import OneOfOneOutline from '../OneOfOneOutline';
 import { MythicGodRays, MythicPrismFoil, MythicEmberParticles } from '../MythicCardEffects';
@@ -156,13 +160,18 @@ export default function TrackDetail({
   // ── Play rules (same gate PIM itself applies) ──
   const isChapter = origin.startsWith('chapter');
   // A caller-supplied onPlay (the daily drop) runs its own claim flow, so it's never locked here.
-  const canPlay = !data.isFuture && (Boolean(onPlay) || (isChapter ? !stats.isCleared || isOwned : isOwned || day === today));
+  // A weekly song is free to play like any Audius song, once it's out or with its early card.
+  const weekly = data.weekly;
+  const weeklyOut = weekly && (packDay() > (weekly.week - 1) * 7);
+  const canPlay = weekly ? Boolean(weeklyOut || isOwned) : !data.isFuture && (Boolean(onPlay) || (isChapter ? !stats.isCleared || isOwned : isOwned || day === today));
   // deluxeLoaded re-renders once earned Deluxe unlocks are hydrated from gameplay records
-  const deluxeOpen = deluxeLoaded >= 0 && isOwned && isDeluxeUnlocked(collection, day);
+  const deluxeOpen = !weekly && deluxeLoaded >= 0 && isOwned && isDeluxeUnlocked(collection, day);
   // Only Award play offers a difficulty override: it's the only origin whose results
   // screen voids prizes for a changed difficulty.
   const showDiff = canPlay && origin === 'songs' && !onPlay;
-  const lockedReason = data.isFuture
+  const lockedReason = weekly
+    ? `Comes out in Gen 1, week ${weekly.week}. A hobby box can hold it early.`
+    : data.isFuture
     ? `Day ${day} hasn't been released yet.`
     : isChapter
       ? 'Replaying a cleared stage needs the card.'
@@ -177,7 +186,7 @@ export default function TrackDetail({
     audioManager.playSfx('tap_nav', 0.4);
     stopGlobal();
     // Claim-first: today's free card is claimed before entering play so PIM's gate sees it.
-    if (day === today && !ownsDropForDay(ownedCopies, day)) {
+    if (!weekly && day === today && !ownsDropForDay(ownedCopies, day)) {
       setClaiming(true);
       try { await silentClaimDailyDrop(day); } catch (err) { console.error('[TrackDetail] claim-first failed', err); }
       setClaiming(false);
@@ -225,9 +234,9 @@ export default function TrackDetail({
   };
 
   const handleShare = () => {
-    const url = `${window.location.origin}/day/${day}`;
+    const url = `${window.location.origin}${weekly ? `/song/${songId}` : `/day/${day}`}`;
     if (navigator.share) {
-      navigator.share({ title: `${data.title} · PIM Day ${day}`, url }).catch(() => {});
+      navigator.share({ title: weekly ? gen1Label(data.title, weekly.number) : `${data.title} · PIM Day ${day}`, url }).catch(() => {});
       return;
     }
     navigator.clipboard?.writeText?.(url);
@@ -245,7 +254,7 @@ export default function TrackDetail({
     { id: 'overview', label: 'Overview' },
     { id: 'stats', label: 'My stats' },
     { id: 'leaderboard', label: 'Leaderboard' },
-    { id: 'artwork', label: 'Artwork', count: data.dayCovers.totalCovers ? unlockedCovers.size : undefined },
+    ...(weekly ? [] : [{ id: 'artwork' as const, label: 'Artwork', count: data.dayCovers.totalCovers ? unlockedCovers.size : undefined }]),
     { id: 'card', label: 'My card', count: ownedCopies.length || undefined },
     { id: 'lyrics', label: 'Lyrics' },
   ];
@@ -259,7 +268,7 @@ export default function TrackDetail({
             <X size={18} />
           </button>
         )}
-        <span className="font-mono text-xs tracking-[0.3em] uppercase text-[#00E5FF] animate-pulse">Loading Day {day}…</span>
+        <span className="font-mono text-xs tracking-[0.3em] uppercase text-[#00E5FF] animate-pulse">Loading {data.weekly ? data.title : `Day ${day}`}…</span>
       </div>
     );
   }
@@ -279,10 +288,15 @@ export default function TrackDetail({
     );
   }
 
+  // A Gen 1 card (or a weekly song, which only exists in Gen 1) shows its real printed front.
+  const gen1Copy = !previewRarity && coverMode === 'copy' && focused && isGen1Card(focused) ? focused : null;
+  const gen1Face = gen1Copy?.card ?? (weekly ? (focused?.card ?? weeklyVaultCard(`genone-${day}`, isBoxTopper(day) ? 'legendary' : 'uncommon')) : null);
+  const focusedGen1 = gen1Face ? gen1Number(day) : null;
+
   const identity = (
     <div className="space-y-3 mb-6">
       <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-white/45">
-        Day {String(day).padStart(3, '0')} of 365 · {dateStr}
+        {focusedGen1 ? `Gen 1 · Week ${focusedGen1.week} · Day ${focusedGen1.day}${focusedGen1.side.toUpperCase()}` : `Day ${String(day).padStart(3, '0')} of 365 · ${dateStr}`}
       </div>
       <h1 className="td-title" style={{ color: '#F2F0E8' }}>{data.title}</h1>
       <div className="font-mono text-xs uppercase tracking-widest text-white/50">{data.artist}{song?.key ? ` · ${song.key}` : ''}</div>
@@ -332,7 +346,7 @@ export default function TrackDetail({
           <div className="relative w-full max-w-[240px] sm:max-w-[300px] mx-auto">
             {displayRarity === 'mythic' && <MythicGodRays />}
             <div className="absolute -inset-4 rounded-3xl opacity-25 blur-2xl" style={{ background: `radial-gradient(circle, ${rc.color}, transparent 70%)` }} />
-            <div className="relative aspect-[3/4] rounded-2xl overflow-hidden border-2 shadow-2xl"
+            {gen1Face ? <Card card={gen1Face} edition={(gen1Copy ?? focused)?.edition} showAudio={isOwned} isDailyOrigin={(gen1Copy ?? focused)?.source === 'daily_claim'} /> : <div className="relative aspect-[3/4] rounded-2xl overflow-hidden border-2 shadow-2xl"
               style={{ borderColor: isOwned || previewRarity ? rc.color : 'rgba(255,255,255,0.15)', boxShadow: `0 0 35px ${rc.color}30, 0 10px 40px rgba(0,0,0,0.8)` }}>
               <img key={rawCoverUrl} src={coverUrl || undefined} alt={data.title} onError={handleCoverError}
                 className={`w-full h-full object-cover ${!isOwned && !previewRarity ? 'saturate-[0.6]' : ''}`} />
@@ -353,7 +367,7 @@ export default function TrackDetail({
                   {isThisPlaying ? <Pause size={18} /> : <Play size={18} className="ml-0.5" fill="#000" />}
                 </button>
               )}
-            </div>
+            </div>}
           </div>
 
           {/* Ownership strip */}
@@ -365,7 +379,7 @@ export default function TrackDetail({
                   <CheckCircle size={13} /> Owned · {ownedCopies.length} {ownedCopies.length === 1 ? 'copy' : 'copies'}
                 </span>
               ) : (
-                <span className="text-xs font-bold text-white/70 mt-0.5 block">{day === today ? "Today's free card" : 'Not owned yet'}</span>
+                <span className="text-xs font-bold text-white/70 mt-0.5 block">{!weekly && day === today ? "Today's free card" : 'Not owned yet'}</span>
               )}
             </div>
             <button type="button" className="font-mono text-[10px] uppercase font-bold text-[var(--shell-gold)] hover:underline cursor-pointer shrink-0" onClick={() => setTab('card')}>
@@ -403,7 +417,7 @@ export default function TrackDetail({
             <button type="button" className="btn-3d justify-center" data-size="lg" data-tone={canPlay ? 'acid' : 'quiet'} disabled={!canPlay || claiming} onClick={() => handlePlay()}>
               <Gamepad2 size={18} /> {playLabel}
             </button>
-            {isOwned && (
+            {isOwned && !weekly && (
               <button type="button" className="btn-3d justify-center" data-tone={deluxeOpen ? 'gold' : 'quiet'} disabled={!deluxeOpen} onClick={() => handlePlay({ deluxe: true })}
                 title={deluxeOpen ? 'Play the Deluxe chart' : `Hit ${DELUXE_UNLOCK_ACCURACY}% on this song or open a Deluxe pack`}>
                 {deluxeOpen ? <Play size={15} fill="currentColor" /> : <Lock size={14} />} {deluxeOpen ? 'Play Deluxe' : `Deluxe · ${DELUXE_UNLOCK_ACCURACY}% to unlock`}
@@ -443,7 +457,7 @@ export default function TrackDetail({
             {tab === 'overview' && <OverviewSection data={data} />}
             {tab === 'stats' && <StatsSection data={data} />}
             {tab === 'leaderboard' && (
-              <SongLeaderboard songId={songId} currentScore={stats.best} currentMedal={stats.medal} defaultLimit={10} title={`Day ${day} rankings`} />
+              <SongLeaderboard songId={songId} currentScore={stats.best} currentMedal={stats.medal} defaultLimit={10} title={weekly ? `${data.title} rankings` : `Day ${day} rankings`} />
             )}
             {tab === 'artwork' && (
               <ArtworkSection

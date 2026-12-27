@@ -8,9 +8,9 @@
  *
  * The rules text says what the card does in PIM. Keep it in step with DURATION_LIMITS in AudioPreview.
  */
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import type { VaultCard } from '../services/vaultService';
-import { GEN1_SUPPLY, gen1Number, legendaryPiece, weeklySongOf } from '../lib/gen1';
+import { gen1Number, gen1Run, isBoxTopper, legendaryPiece, weeklySongOf } from '../lib/gen1';
 import './Gen1CardFront.css';
 
 const SYMBOL = { common: '#fff6dd', uncommon: '#00c8e8', rare: '#39e614', legendary: '#ffb800', mythic: '#a855f7' };
@@ -40,38 +40,46 @@ function pieceStyle(src: string, piece: number): CSSProperties {
   return { backgroundImage: `url("${src}")`, backgroundSize: `${w}cqw ${h}cqw`, backgroundPosition: `${-col * 92}cqw ${-(top + row * 129)}cqw` };
 }
 
-interface Props { card: VaultCard; coverUrl: string; edition?: number; fullSong?: boolean; children?: ReactNode }
+interface Props { card: VaultCard; coverUrl: string; edition?: number; fullSong?: boolean; children?: ReactNode; onPlay?: () => void; onInfo?: () => void }
 
-export default function Gen1CardFront({ card, coverUrl, edition, fullSong, children }: Props) {
+export default function Gen1CardFront({ card, coverUrl, edition, fullSong, children, onPlay, onInfo }: Props) {
   const rarity = card.rarity;
   const n = gen1Number(card.day);
   const song = weeklySongOf(card.day)?.song;
-  const run = GEN1_SUPPLY[rarity];
+  const topper = isBoxTopper(card.day);
+  const run = gen1Run(card.day, rarity);
   const digits = String(run).length;
-  const copy = `${rarity[0].toUpperCase()} ${edition ? String(edition).padStart(digits, '0') : '?'.repeat(digits)}/${run}`;
+  const copy = `${topper ? 'BOX TOPPER' : rarity[0].toUpperCase()} ${edition ? String(edition).padStart(digits, '0') : '?'.repeat(digits)}/${run}`;
+  const press = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); fn(); };
+  const acts = (onPlay || onInfo) && (
+    <div className="acts">
+      {onPlay && <button type="button" onClick={press(onPlay)}>Play PIM</button>}
+      {onInfo && <button type="button" onClick={press(onInfo)}>Info</button>}
+    </div>
+  );
   const foot = (
-    <div className="foot"><span>{copy}<br />{n ? `GEN 1 · WK ${n.week} · DAY ${n.day}${n.side.toUpperCase()}` : 'GEN 1'}</span><span>th3scr1b3.art</span></div>
+    <div className="foot"><span>{copy}<br />{n ? `GEN 1 · WK ${n.week} · DAY ${n.day}${n.side.toUpperCase()}` : 'GEN 1'}</span><span>{rarity === 'legendary' && !topper ? card.title : 'th3scr1b3.art'}</span></div>
   );
   const corner = song?.seconds ? `${Math.floor(song.seconds / 60)}:${String(song.seconds % 60).padStart(2, '0')}` : card.tempo ? `${Math.round(card.tempo)} BPM` : '';
 
-  if (rarity === 'legendary') {
+  if (rarity === 'legendary' && !topper) {
     const piece = legendaryPiece(edition);
     return (
       <div className="g1 legendary"><div className="card">
         <div className="frame" style={pieceStyle(coverUrl, piece)} role="img" aria-label={`${card.title}, piece ${piece} of 10`}>
           <div className="bar"><b>{edition ? `${piece} of 10` : 'One of 10'}</b><Tape rarity={rarity} /></div>
-          <div className="extra">{children}</div>
+          <div className="extra">{children}{acts}</div>
         </div>
         {foot}
       </div></div>
     );
   }
 
-  const edge = rarity === 'rare' || rarity === 'mythic';
-  const line = song?.lines?.[rarity];
+  const edge = topper || rarity === 'rare' || rarity === 'mythic';
+  const line = topper ? 'Early. Only ten exist.' : song?.lines?.[rarity];
   const size: CSSProperties = edge ? {} : { height: `${rarity === 'uncommon' ? 66 : 50}cqw` };
   return (
-    <div className={`g1${edge ? ' rare' : ''}`}><div className="card">
+    <div className={`g1${edge ? ' rare' : ''}${topper ? ' topper' : ''}${acts ? ' has-acts' : ''}`}><div className="card">
       <div className="frame">
         {!edge && <div className="bar"><b>{card.title}</b><Mood mood={card.mood} /></div>}
         <div className="art" style={{ ...size, backgroundImage: `url("${coverUrl}")`, ...(rarity === 'uncommon' ? { backgroundPosition: '50% 12%' } : {}) }} role="img" aria-label={`${card.title} cover`} />
@@ -81,6 +89,7 @@ export default function Gen1CardFront({ card, coverUrl, edition, fullSong, child
           <b>Play:</b> {fullSong ? PLAYS.rare : PLAYS[rarity]}
           {line && <em>{line}</em>}
         </div>
+        {acts}
         {corner && <span className="corner">{corner}</span>}
       </div>
       {foot}

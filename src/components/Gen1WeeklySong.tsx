@@ -49,7 +49,7 @@ export function Gen1WeeklySong() {
   return (
     <section aria-labelledby="weekly-title" className="w-full max-w-4xl mx-auto grid gap-6 sm:grid-cols-[minmax(0,260px)_1fr] items-center p-5 sm:p-7 rounded-xl text-left"
       style={{ background: 'linear-gradient(115deg, #ff1b5e, #ff7a00 30%, #4416c9 62%, #1673ff)' }}>
-      <div className="w-full max-w-[260px] mx-auto"><Card card={card} edition={owned?.edition} interactive /></div>
+      <div className="w-full max-w-[260px] mx-auto"><Card card={card} edition={owned?.edition} interactive onPlay={() => setLocation(`/play/audius-${song.slug}`)} onInfo={() => setLocation(`/song/audius-${song.slug}`)} /></div>
       <div className="grid gap-3 justify-items-start text-white">
         <p className="text-sm font-bold">New song, week {week}</p>
         <h2 id="weekly-title" className="text-4xl sm:text-5xl leading-tight m-0" style={{ fontFamily: 'Anton, Impact, sans-serif' }}>{song.title}</h2>

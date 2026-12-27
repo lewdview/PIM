@@ -61,7 +61,8 @@ export interface Gen1Number { week: number; day: number; side: '' | 'b' }
 
 /** Where a song from the 365 sits in the Gen 1 year. */
 export function gen1Number(songDay: number): Gen1Number | null {
-  if (songDay > WEEKLY_BASE) return { week: songDay - WEEKLY_BASE, day: (songDay - WEEKLY_BASE - 1) * 7 + 1, side: '' };
+  const weekly = weekOfCardDay(songDay);
+  if (weekly) return { week: weekly, day: (weekly - 1) * 7 + 1, side: '' };
   const at = GEN1_SCHEDULE.indexOf(songDay);
   if (at < 0) return null;
   const week = Math.floor(at / 7) + 1;
@@ -79,9 +80,26 @@ export interface NewSong {
 const WEEKLY_BASE = 900;
 export const weeklyCardId = (week: number) => `genone-${WEEKLY_BASE + week}`;
 
+// A hobby box's Box Topper: a coming week's new song, early. Ten of each, numbered on their own ('genone-802' is week 2).
+const TOPPER_BASE = 800;
+export const TOPPER_RUN = 10;
+export const isBoxTopper = (day: number) => day > TOPPER_BASE && day < WEEKLY_BASE;
+
+/** The week of a weekly song's card, regular or Box Topper; 0 for a song from the 365. */
+const weekOfCardDay = (day: number) => (day > WEEKLY_BASE ? day - WEEKLY_BASE : isBoxTopper(day) ? day - TOPPER_BASE : 0);
+
+/** Box Toppers a hobby box can hold: the announced new songs of the next four weeks. Same rule as vault-engine. */
+export function boxToppers(gen1Day: number): { id: string; week: number; song: NewSong }[] {
+  const now = Math.floor((gen1Day - 1) / 7) + 1;
+  return [1, 2, 3, 4].flatMap((n) => {
+    const song = gen1NewSong(now + n);
+    return song ? [{ id: `genone-${TOPPER_BASE + now + n}`, week: now + n, song }] : [];
+  });
+}
+
 /** The weekly new song behind a card id or card day, if it is one. */
 export function weeklySongOf(card: string | number): { week: number; song: NewSong } | null {
-  const week = (typeof card === 'number' ? card : isGen1CardId(card) ? Number(card.slice(7)) : 0) - WEEKLY_BASE;
+  const week = weekOfCardDay(typeof card === 'number' ? card : isGen1CardId(card) ? Number(card.slice(7)) : 0);
   const song = week > 0 ? gen1NewSong(week) : null;
   return song && { week, song };
 }
@@ -94,6 +112,9 @@ export function currentWeeklySong(index = getDayIndex()): { week: number; song: 
 
 /** Fixed print runs. Keep in step with GEN1_SUPPLY in supabase/functions/vault-engine/gameLogic.ts. */
 export const GEN1_SUPPLY: Record<Rarity, number> = { common: 1000, uncommon: 400, rare: 200, legendary: 50, mythic: 0 };
+
+/** The fixed run of a Gen 1 card. */
+export const gen1Run = (day: number, rarity: Rarity) => (isBoxTopper(day) ? (rarity === 'legendary' ? TOPPER_RUN : 0) : GEN1_SUPPLY[rarity]);
 
 /** Which of the ten Legendary pieces a copy is: copy 7 is piece 7, copy 17 is piece 7 again. */
 export const legendaryPiece = (edition: number | undefined) => ((Math.max(1, edition ?? 1) - 1) % 10) + 1;
@@ -128,6 +149,23 @@ export function songRouteId(cardId: string): string {
   const weekly = weeklySongOf(cardId);
   if (weekly) return `audius-${weekly.song.slug}`;
   return isGen1CardId(cardId) ? cardId.replace(/^genone-/, 'card-') : cardId;
+}
+
+/** The song route for a card day: `card-12`, or the Audius route for a weekly new song. */
+export const dayRouteId = (day: number) => songRouteId(weekOfCardDay(day) ? `genone-${day}` : `card-${day}`);
+
+/** The card day for a weekly song's own route id (`audius-timezone-kisses`), or null. */
+export function weeklyDayOfRoute(routeId: string | undefined | null): number | null {
+  const n = routeId?.startsWith('audius-') ? gen1WeeklyNumber(routeId.slice(7).replace(/_deluxe$/, '')) : null;
+  return n && WEEKLY_BASE + n.week;
+}
+
+/** "#163" in its own set: a Gen 1 card goes by its Gen 1 day, everything else by its day in the 365. */
+export function cardNumberText(card: any): string {
+  const day = card?.card?.day ?? card?.day ?? 0;
+  const n = isGen1Card(card) ? gen1Number(day) : null;
+  if (isGen1Card(card) && isBoxTopper(day)) return `Box Topper, week ${n?.week}`;
+  return n ? `Gen 1 #${String(n.day).padStart(3, '0')}${n.side.toUpperCase()}` : `#${String(day).padStart(3, '0')}`;
 }
 
 /**
