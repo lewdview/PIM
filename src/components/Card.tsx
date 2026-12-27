@@ -772,6 +772,12 @@ export default memo(function Card({
   // ════════════════════════════════════════════════════════════════════
   // CARD BACK — ultra reward override OR standard vault design
   // ════════════════════════════════════════════════════════════════════
+  // Gen 1 has its own printed back, sealed or not. It is the same for every rarity and covers the drawn one.
+  const gen1Back = gen1 && (
+    <img src="/data/logos/gen1_back_bombshell.jpg" alt="Gen 1 Bombshell card back"
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />
+  );
+
   const mysteryBack = (
     <motion.div
       style={{
@@ -823,6 +829,7 @@ export default memo(function Card({
           </div>
         </div>
       </div>
+      {gen1Back}
     </motion.div>
   );
 
@@ -1101,7 +1108,7 @@ export default memo(function Card({
               <DayNumberBadge day={day} color={logoColor} label={dayLabel} />
 
               {/* Mythic CTA */}
-              {card.rarity === 'mythic' && interactive && (
+              {card.rarity === 'mythic' && interactive && !gen1 && (
                 <Link href="/claim#stems"
                   onClick={e => e.stopPropagation()}
                   style={{
@@ -1136,18 +1143,20 @@ export default memo(function Card({
           </div>
         </div>
 
+        {gen1Back}
+
         {/* Scanlines for rare+ */}
-        {['rare','legendary','mythic'].includes(card.rarity) && (
+        {!gen1 && ['rare','legendary','mythic'].includes(card.rarity) && (
           <div className="absolute inset-0 scanlines opacity-[0.12]" style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' } as React.CSSProperties} />
         )}
 
-        {/* Outer rarity border — static only */}
-        <div style={{
+        {/* Outer rarity border — static only. Left off Gen 1, whose back must not give the rarity away. */}
+        {!gen1 && <div style={{
           position: 'absolute', inset: 0, borderRadius: '12px', opacity: 0.6,
           border: `1.5px solid ${borderCol}`,
           pointerEvents: 'none',
           backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
-        } as React.CSSProperties} />
+        } as React.CSSProperties} />}
       </motion.div>
     );
   })();
