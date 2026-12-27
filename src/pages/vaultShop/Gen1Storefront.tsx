@@ -7,6 +7,7 @@ import { GEN1_LAUNCH } from '../../utils/dayCalc';
 import { cardsLeft, gen1Stock, packDay, toppersLeft, waxCardIds, type Minted } from '../../lib/packStock';
 import { PACK_CONFIGS } from '../../utils/rarity';
 import { getPackCoverFallback } from '../../utils/cardVariants';
+import { FOIL_PRIZES } from '../../lib/waxFoils';
 import type { PitPack } from './clawPits';
 import Card from '../../components/Card';
 import { weeklyVaultCard } from '../../services/vaultService';
@@ -45,7 +46,7 @@ export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
     <div className="ps">
       <Gen1WeeklySong />
       <section className="ps-wax" aria-labelledby="wax-title">
-        <img className="ps-wrapper" src={pack.coverImage} alt="Gen 1 wax pack" width={750} height={1020} />
+        <img className="ps-wrapper" src={pack.coverImage} alt="Gen 1 wax pack" width={750} height={1050} />
         <div className="ps-info">
           <h2 id="wax-title">Gen 1 wax pack</h2>
           <p className="ps-price"><b>{pack.price}</b> for {pack.cardCount} cards</p>
@@ -77,7 +78,8 @@ export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
             </tbody>
           </table>
         )}
-        <p className="ps-note">Every number is a real copy. When a song’s run is gone, it isn’t printed again. Packs don’t hold Mythics.</p>
+        <p className="ps-foil"><b>Foil sticks:</b> every Legendary in a wax pack comes with a foil stick to rub, and every stick wins. {(Object.values(FOIL_PRIZES)).map((p) => `${p.name[0].toUpperCase()}${p.name.slice(1)} ${p.chance}%`).join(', ')}.</p>
+        <p className="ps-note">Every number is a real copy. When a song’s run is gone, it isn’t printed again. Mythics aren’t in packs yet.</p>
       </section>
 
       <section className="ps-box" aria-labelledby="box-title">

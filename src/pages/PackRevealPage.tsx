@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation } from 'wouter';
 import { useVaultStore } from '../store/useVaultStore';
@@ -17,7 +17,11 @@ import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { audioManager } from '../game/audio';
 import { haptics } from '../utils/haptics';
 import { useLoadingToast } from '../store/useLoadingToast';
+import { FOIL_PRIZES, hasFoil, openWaxFoils, type FoilPrize } from '../lib/waxFoils';
+import { isBoxTopper } from '../lib/gen1';
 import { readDevPackParams, buildDevPack } from '../dev/devPackReveal';
+
+const WaxPackOpener = lazy(() => import('../components/wax/WaxPackOpener'));
 
 export default function PackRevealPage() {
   const [, setLocation] = useLocation();
@@ -50,11 +54,28 @@ export default function PackRevealPage() {
     setAccumulatedCards(revealCards);
   }, [revealCards]);
 
-  // A hobby box is far too many cards to turn over one by one: show them all, Box Topper first.
-  const isBox = revealCards.length > 50;
+  // Gen 1 wax packs have their own opener. A hobby box is 24 packs, with its Box Topper shown at the end.
+  const isWax = revealPackMeta?.category === 'wax';
+  const isBox = isWax && revealCards.length > 5;
+  const waxPacks = useMemo(() => {
+    if (!isWax) return [];
+    const cards = revealCards.filter((c) => !isBoxTopper(c.card.day));
+    return Array.from({ length: Math.ceil(cards.length / 5) }, (_, i) => cards.slice(i * 5, i * 5 + 5));
+  }, [isWax, revealCards]);
+  // Foil prizes are paid as soon as the pack is opened, so they're safe whatever happens on this page.
+  const [foils, setFoils] = useState<Record<string, FoilPrize> | null>(null);
+  const [foilsLate, setFoilsLate] = useState(false);
   useEffect(() => {
-    if (isBox) { setRipDone(true); setShowSummary(true); }
-  }, [isBox, revealPackMeta]);
+    if (!isWax) return;
+    setFoils(null); setFoilsLate(false);
+    if (!revealCards.some(hasFoil)) { setFoils({}); return; }
+    let live = true;
+    const giveUp = setTimeout(() => { if (live) { setFoilsLate(true); setFoils({}); } }, 6000);
+    openWaxFoils().then((f) => { if (live) { setFoils(f); setFoilsLate(false); void loadVaultData(true); } })
+      .catch((e) => { console.error('Foil prizes failed:', e); if (live) { setFoilsLate(true); setFoils({}); } })
+      .finally(() => clearTimeout(giveUp));
+    return () => { live = false; clearTimeout(giveUp); };
+  }, [isWax, revealCards, loadVaultData]);
 
   // Check for Stripe Session ID on mount if revealCards is empty
   useEffect(() => {
@@ -405,6 +426,12 @@ export default function PackRevealPage() {
 
   if (revealCards.length === 0) return null;
 
+  if (isWax && !ripDone) {
+    return foils
+      ? <Suspense fallback={null}><WaxPackOpener packs={waxPacks} prizes={foils} onDone={() => { setRipDone(true); setShowSummary(true); }} /></Suspense>
+      : <p className="flex-1 grid place-items-center min-h-[100dvh]">Getting your pack…</p>;
+  }
+
   // ── CINEMATIC reveal (third animation) ─────────────────────────────
   if (!ripDone && revealPackMeta?.revealType === 'cinematic') {
     return (
@@ -558,6 +585,15 @@ export default function PackRevealPage() {
           className="w-full max-w-2xl space-y-6"
         >
           <h2 className="text-2xl font-bold text-center text-gradient">{isBox ? 'Hobby box opened' : 'Pack Opened'}</h2>
+          {isWax && (() => {
+            const won = revealCards.filter((c) => hasFoil(c) && foils?.[c.id]).map((c) => ({ id: c.id, ...FOIL_PRIZES[foils![c.id]] }));
+            return (won.length > 0 || foilsLate) && (
+              <div className="grid gap-2 text-center">
+                {won.map((p) => <p key={p.id}><b>Foil prize: {p.name}.</b> {p.paid}</p>)}
+                {foilsLate && <p>Your foil prize couldn’t load just now. It’s saved, and it’s added the next time you open a pack.</p>}
+              </div>
+            );
+          })()}
 
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
             {revealCards.map((owned, i) => (
@@ -584,7 +620,7 @@ export default function PackRevealPage() {
           </div>
 
           <div
-            className="flex items-center justify-center gap-4 p-3 rounded-xl"
+            className="flex flex-wrap items-center justify-center gap-4 p-3 rounded-xl"
             style={{
               background: 'var(--color-surface-1)',
               border: '1px solid var(--color-border-subtle)',

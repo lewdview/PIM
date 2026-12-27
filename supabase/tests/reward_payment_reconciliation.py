@@ -127,6 +127,21 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(sql('select count(*),count(distinct edition),max(edition) from vault_collections')[0],(120,120,120))
         self.assertEqual(sql("select status from stripe_orders where stripe_session_id='cs_box'")[0][0],'completed')
 
+    def test_every_wax_legendary_pays_one_foil_prize_once(self):
+        sql('truncate wax_foils')
+        sql("insert into vault_collections(owner_id,card_id,rarity,source) select %s,'genone-77','legendary','pack_wax' from generate_series(1,400)",(A,))
+        for cid,rarity,source,owner in [('genone-802','legendary','pack_wax',A),('genone-5','rare','pack_wax',A),('genone-5','legendary','daily_claim',A),('genone-77','legendary','pack_wax',B)]:
+            sql('insert into vault_collections(owner_id,card_id,rarity,source) values(%s,%s,%s,%s)',(owner,cid,rarity,source))
+        sql("create or replace function auth.uid() returns uuid language sql stable as $$select '%s'::uuid$$" % A)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            got=list(pool.map(lambda _: sql('select open_wax_foils()')[0][0],range(6)))
+        self.assertTrue(all(g==got[0] for g in got)); self.assertEqual(len(got[0]),400)
+        n={p:list(got[0].values()).count(p) for p in ('sparks','claw','level_up','pick_day')}
+        self.assertTrue(130<n['sparks']<230 and 80<n['claw']<160 and 30<n['level_up']<95 and 15<n['pick_day']<70,n)
+        self.assertEqual(sql('select tokens from profiles where id=%s',(A,))[0][0],n['sparks']*100+n['level_up']*150+n['pick_day']*275)
+        self.assertEqual(sql('select credits from claw_credits where owner_id=%s',(A,))[0][0],n['claw'])
+        self.assertEqual(sql('select count(*) from wax_foils where owner_id=%s',(B,))[0][0],0)
+
     def test_wrong_owner_and_stale_lease_rejected(self):
         op=stripe('cs_fence')
         with self.assertRaises(psycopg2.Error): stripe('cs_fence',owner=B)
@@ -301,7 +316,7 @@ def main():
                     sql((ROOT/'supabase/migrations'/name).read_text())
                 # Ensure the new migration can safely run twice.
                 sql((ROOT/'supabase/migrations/20261207090000_reward_payment_reconciliation.sql').read_text())
-                for name in ['20261227160000_stripe_orders_completed_status.sql','20261227170000_hobby_box_size.sql']:
+                for name in ['20261227160000_stripe_orders_completed_status.sql','20261227170000_hobby_box_size.sql','20261227180000_wax_foil_sticks.sql']:
                     sql((ROOT/'supabase/migrations'/name).read_text())
                 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SettlementTests))
                 if not result.wasSuccessful(): raise SystemExit(1)
