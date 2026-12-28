@@ -14,11 +14,13 @@
  * Audius weekly contest songs ("aud-<id>") have a Deluxe chart too
  * ("aud-<id>_deluxe"). There is no Deluxe card for them, so only a run of the
  * standard chart at DELUXE_UNLOCK_ACCURACY opens it. Those unlocks are kept by
- * song id instead of day.
+ * song id instead of day. Gen 1's weekly new songs ("audius-<slug>") work the
+ * same way once their charts are baked.
  */
 
 import { supabase } from '@/services/supabaseClient';
 import type { OwnedCard } from '@/services/vaultService';
+import { gen1WeeklyBpm } from '@/lib/gen1';
 import { cardMatchesDay } from '@/store/useVaultStore';
 
 /** Same bar as the Prophecy reward tier (GameResults getTierForAccuracy). */
@@ -27,6 +29,7 @@ export const DELUXE_UNLOCK_ACCURACY = 97;
 const LOCAL_KEY = 'pim_deluxe_unlocked_days';
 const LOCAL_SONGS_KEY = 'pim_deluxe_unlocked_songs';
 const CONTEST_PREFIX = 'aud-';
+const WEEKLY_PREFIX = 'audius-';
 
 export function deluxeSongId(day: number): string {
   return `day-${String(day).padStart(3, '0')}_deluxe`;
@@ -87,10 +90,15 @@ function writeLocalSongs(ids: Set<string>) {
   }
 }
 
-/** Standard song id of a contest song's Deluxe id, or null when it isn't one. */
+/**
+ * Standard song id of a contest song or Gen 1 weekly song, from either of its
+ * ids. Null for songs that open Deluxe by day, or have no Deluxe chart.
+ */
 export function contestBaseSongId(id: string | null | undefined): string | null {
-  if (!id || !id.startsWith(CONTEST_PREFIX)) return null;
-  return id.replace(/_deluxe$/, '');
+  const base = id?.replace(/_deluxe$/, '');
+  if (!base) return null;
+  if (base.startsWith(CONTEST_PREFIX)) return base;
+  return base.startsWith(WEEKLY_PREFIX) && gen1WeeklyBpm(base.slice(WEEKLY_PREFIX.length)) ? base : null;
 }
 
 let earned = readLocal();
@@ -113,7 +121,7 @@ export function loadEarnedDeluxeDays(userId: string | null | undefined): Promise
       if (error) throw error;
       for (const row of data ?? []) {
         if (isDeluxeSongId(row.song_id)) continue;
-        if (row.song_id?.startsWith(CONTEST_PREFIX)) {
+        if (contestBaseSongId(row.song_id)) {
           earnedSongs.add(row.song_id);
           continue;
         }
@@ -150,7 +158,7 @@ export function isDeluxeUnlocked(collection: OwnedCard[] | null | undefined, day
 
 /** Record a contest song's Deluxe unlock earned this session. */
 export function markSongDeluxeEarned(baseSongId: string) {
-  if (!baseSongId.startsWith(CONTEST_PREFIX) || isDeluxeSongId(baseSongId)) return;
+  if (contestBaseSongId(baseSongId) !== baseSongId) return;
   earnedSongs = new Set(earnedSongs).add(baseSongId);
   writeLocalSongs(earnedSongs);
 }

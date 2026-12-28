@@ -71,6 +71,8 @@ export function gen1Number(songDay: number): Gen1Number | null {
 
 export interface NewSong {
   title: string; slug: string; audio?: string; seconds?: number; mood?: 'light' | 'dark';
+  /** The song's real tempo. With `audio`, scripts/gen1_weekly_charts.ts bakes its charts. */
+  bpm?: number;
   /** wide: art window on a Common. poster: Uncommon and Rare. legendary: 25:14, cut into ten. */
   art?: { wide: string; poster: string; legendary: string };
   /** The line under the rules on each card. */
@@ -134,6 +136,13 @@ export function gen1WeeklyNumber(slug: string): Gen1Number | null {
 export function gen1WeeklyAudio(slug: string): string | null {
   const n = gen1WeeklyNumber(slug);
   return (n && gen1NewSong(n.week)?.audio) ?? null;
+}
+
+/** A weekly new song's real tempo once its Standard and Deluxe charts are baked (scripts/gen1_weekly_charts.ts). */
+export function gen1WeeklyBpm(slug: string): number | null {
+  const n = gen1WeeklyNumber(slug);
+  const song = n && gen1NewSong(n.week);
+  return (song?.audio && song.bpm) || null;
 }
 
 /** "gen1/wk1/day1" */

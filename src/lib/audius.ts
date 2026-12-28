@@ -8,7 +8,7 @@
  */
 import audiusMap from '@/data/audius_map.json';
 import beyondCovers from '@/data/beyond365_covers.json';
-import { gen1Label, gen1WeeklyAudio, gen1WeeklyNumber } from '@/lib/gen1';
+import { gen1Label, gen1WeeklyAudio, gen1WeeklyBpm, gen1WeeklyNumber } from '@/lib/gen1';
 import type { GlobalTrack } from '@/store/useGlobalPlayer';
 import type { GameSong } from '@/game/api';
 
@@ -207,6 +207,7 @@ export function formatDuration(sec: number): string {
 // and supabase song_max_scores lists each one so runs can be submitted.
 
 const SONG_PREFIX = 'audius-';
+const DELUXE_SUFFIX = /_deluxe$/;
 
 export function isAudiusSongId(id: string | null | undefined): boolean {
   return Boolean(id && id.startsWith(SONG_PREFIX));
@@ -219,38 +220,59 @@ export function audiusSongId(permalink: string): string {
 /** The Beyond 365 track a game id names, if it names one. */
 export function beyondEntryForSongId(id: string): MapEntry | null {
   if (!isAudiusSongId(id)) return null;
-  return BEYOND_365.find((b) => audiusSongId(b.permalink) === id.toLowerCase()) ?? null;
+  const base = id.toLowerCase().replace(DELUXE_SUFFIX, '');
+  return BEYOND_365.find((b) => audiusSongId(b.permalink) === base) ?? null;
+}
+
+type BakedChart = Pick<GameSong, 'notes' | 'bpm' | 'duration'> & Required<Pick<GameSong, 'stages' | 'chartVersion'>>;
+
+/** A Gen 1 weekly song's baked chart. Null when it can't be read; gameplay then forges one. */
+async function fetchWeeklyChart(slug: string, deluxe: boolean): Promise<BakedChart | null> {
+  try {
+    const res = await fetch(`/data/gen1/charts/${slug}${deluxe ? '_deluxe' : ''}.json`);
+    // A missing file can come back as the app's own page, which fails to parse.
+    const chart = res.ok ? ((await res.json()) as BakedChart) : null;
+    return chart && Array.isArray(chart.notes) && chart.notes.length > 0 ? chart : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * A playable song for a Beyond 365 game id. It has no baked notes, so
- * gameplay forges a Chart Master chart from the Audius stream on load.
+ * A playable song for a Beyond 365 game id. Gen 1 weekly songs come with baked
+ * Standard and Deluxe charts, so everyone plays the same one. The rest have no
+ * baked notes: gameplay forges a Chart Master chart from the audio on load.
  */
 export async function getAudiusGameSong(id: string): Promise<GameSong | null> {
   const entry = beyondEntryForSongId(id);
   if (!entry) return null;
-  const tracks = await fetchAudiusTracks();
+  const slug = audiusSongId(entry.permalink).slice(SONG_PREFIX.length);
+  const deluxe = DELUXE_SUFFIX.test(id);
+  const weeklyBpm = gen1WeeklyBpm(slug);
+  if (deluxe && !weeklyBpm) return null;
+  const [tracks, chart] = await Promise.all([fetchAudiusTracks(), weeklyBpm ? fetchWeeklyChart(slug, deluxe) : null]);
   const live = tracks.find((t) => t.permalink.toLowerCase() === entry.permalink.toLowerCase());
   if (!live) return null;
-  const slug = audiusSongId(entry.permalink).slice(SONG_PREFIX.length);
   const number = gen1WeeklyNumber(slug);
   return {
-    id: audiusSongId(entry.permalink),
+    id: audiusSongId(entry.permalink) + (deluxe ? '_deluxe' : ''),
     day: 0,
     date: '',
-    title: live.title,
+    title: deluxe ? `${live.title} (Deluxe)` : live.title,
     artist: AUDIUS_HANDLE,
-    bpm: 120,
-    duration: live.duration || entry.duration,
+    bpm: weeklyBpm ?? 120,
+    duration: chart?.duration || live.duration || entry.duration,
     mood: 'dark',
     valence: 0.5,
     moodTags: [],
     description: number ? gen1Label(live.title, number) : 'Beyond 365, streamed from Audius',
     audioUrl: gen1WeeklyAudio(slug) ?? streamUrl(live.id),
     coverArt: getBeyondCover(live.permalink) ?? live.artwork,
-    notes: [],
+    notes: chart?.notes ?? [],
+    ...(chart ? { stages: chart.stages, chartVersion: chart.chartVersion } : {}),
     key: '',
     genre: [],
-    difficultyLevel: 5,
+    // Deluxe: two levels up with elite timing, like every other Deluxe chart.
+    ...(deluxe ? { deluxe: true, timingProfile: 'elite' as const, difficultyLevel: 7 } : { difficultyLevel: 5 }),
   };
 }

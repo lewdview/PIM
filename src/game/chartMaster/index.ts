@@ -25,6 +25,8 @@ export interface ChartMasterInput {
   difficultyLevel?: number;
   day?: number;
   deluxe?: boolean;
+  /** The song's real, steady tempo. Set it when known: the beat grid then follows it exactly. */
+  tempo?: number;
 }
 
 export interface ChartStage {
@@ -72,7 +74,7 @@ export function generateMasterChart(
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const an = analysis ?? analyzeAudio(pcm, sampleRate);
   const duration = Math.min(meta.duration || an.duration, an.duration) || an.duration;
-  const grid = trackBeats(an, meta.bpm || 120);
+  const grid = trackBeats(an, meta.bpm || 120, meta.tempo);
   const st = analyseStructure(an, grid, duration);
   const notes = composeChart(an, grid, st, {
     difficulty: meta.difficultyLevel || 5,
