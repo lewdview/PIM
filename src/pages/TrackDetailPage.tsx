@@ -9,6 +9,7 @@ import { audioManager } from '@/game/audio';
 import TrackDetail, { type TrackDetailTab } from '../components/trackDetail/TrackDetail';
 import { parseDayFromId } from '../components/trackDetail/useTrackDetail';
 import { getCurrentDay } from '../utils/dayCalc';
+import { weeklyDayOfRoute, weeklySongOf } from '../lib/gen1';
 
 const BACK_LABELS: Record<string, string> = {
   songs: 'Award play',
@@ -17,6 +18,7 @@ const BACK_LABELS: Record<string, string> = {
   'vault/collection': 'Collection',
   collection: 'Collection',
   codex: 'Codex',
+  'next-vault': 'Card shop',
   universe: 'Universe',
   warp: 'Warp zone',
 };
@@ -28,8 +30,9 @@ export default function TrackDetailPage() {
   const today = getCurrentDay();
 
   const fromSong = Boolean(params.songId);
-  const day = parseDayFromId(params.songId ?? params.day) ?? 1;
-  const from = search.get('from') || (fromSong ? 'campaign' : '365');
+  const day = weeklyDayOfRoute(params.songId) ?? parseDayFromId(params.songId ?? params.day) ?? 1;
+  const weekly = Boolean(weeklySongOf(day));
+  const from = search.get('from') || (weekly ? 'next-vault' : fromSong ? 'campaign' : '365');
   const tab = (search.get('tab') as TrackDetailTab | null) || undefined;
   const backLabel = from.startsWith('chapter') ? 'Chapter' : BACK_LABELS[from] || 'Back';
 
@@ -42,7 +45,7 @@ export default function TrackDetailPage() {
         className="btn-3d no-underline" data-size="sm" data-tone="quiet">
         <ArrowLeft size={13} /> <span className="hidden sm:inline">{backLabel}</span>
       </Link>
-      <div className="flex items-center gap-1.5">
+      {!weekly && <div className="flex items-center gap-1.5">
         {day > 1 ? (
           <Link href={stepHref(day - 1)} className="btn-3d no-underline" data-size="sm" data-tone="ghost" title={`Day ${day - 1}`}>
             <ChevronLeft size={13} /><span className="hidden md:inline">Day {day - 1}</span>
@@ -59,7 +62,7 @@ export default function TrackDetailPage() {
         ) : (
           <span className="td-chip" style={{ color: 'var(--shell-gold)', borderColor: 'rgba(255,184,0,0.4)' }}>Today</span>
         )}
-      </div>
+      </div>}
     </>
   );
 

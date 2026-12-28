@@ -19,6 +19,7 @@ import {
   canProduceEcho,
 } from '../utils/echoSystem';
 import { RARITY_CONFIG, type Rarity, type PackSize } from '../utils/rarity';
+import { cardNumberText } from '../lib/gen1';
 import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { getCurrentDay } from '../utils/dayCalc';
 import Card from '../components/Card';
@@ -1061,7 +1062,7 @@ export default function ForgePage() {
                         background: `${RARITY_CONFIG[upgradeCard.card.rarity]?.color || '#888'}10`,
                         fontFamily: '"JetBrains Mono", monospace', fontSize: '10px', color: '#fff',
                       }}>
-                        #{String(upgradeCard.card.day || 0).padStart(3, '0')} • {upgradeCard.card.title} • {upgradeCard.card.rarity.toUpperCase()}
+                        {cardNumberText(upgradeCard)} • {upgradeCard.card.title} • {upgradeCard.card.rarity.toUpperCase()}
                       </div>
                       <button
                         onClick={handleUpgrade}
@@ -1111,7 +1112,7 @@ export default function ForgePage() {
                         <option value="" disabled>Select a card to upgrade...</option>
                         {upgradeableCards.map(c => (
                           <option key={c.id} value={c.id} style={{ background: '#111', color: '#fff' }}>
-                            #{String(c.card.day || 0).padStart(3, '0')} {c.card.title} [{c.card.rarity.toUpperCase()}]
+                            {cardNumberText(c)} {c.card.title} [{c.card.rarity.toUpperCase()}]
                           </option>
                         ))}
                       </select>
@@ -1169,7 +1170,7 @@ export default function ForgePage() {
                                 fontFamily: '"JetBrains Mono", monospace', fontSize: '11px',
                                 color: '#fff', fontWeight: 700,
                               }}>
-                                #{String(first.card.day || 0).padStart(3, '0')} {first.card.title}
+                                {cardNumberText(first)} {first.card.title}
                               </div>
                               <div style={{
                                 fontFamily: '"JetBrains Mono", monospace', fontSize: '9px',
@@ -1452,7 +1453,7 @@ export default function ForgePage() {
                             fontFamily: '"JetBrains Mono", monospace', fontSize: '8px',
                             opacity: 0.35, textTransform: 'uppercase',
                           }}>
-                            Day {card.card.day} · {card.card.rarity}
+                            {cardNumberText(card)} · {card.card.rarity}
                             {card.isEcho && <span style={{ color: '#00d4aa', marginLeft: '4px' }}>RE-ENTRY {gen}</span>}
                           </div>
                         </div>
@@ -1553,7 +1554,7 @@ export default function ForgePage() {
                   fontFamily: '"JetBrains Mono", monospace', fontSize: '10px',
                   opacity: 0.5, textAlign: 'center', marginBottom: '12px',
                 }}>
-                  Day {confirmSell.card.day} · {confirmSell.card.rarity}
+                  {cardNumberText(confirmSell)} · {confirmSell.card.rarity}
                   {confirmSell.isEcho && <span style={{ color: '#00d4aa', marginLeft: '6px' }}>RE-ENTRY {confirmSell.echoGeneration}</span>}
                 </div>
 

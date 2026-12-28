@@ -3,6 +3,7 @@ import type { OwnedCard, VaultCard } from '../services/vaultService';
 import bombshellCoversMapRaw from '../game/bombshell_covers_map.json';
 
 import { STORAGE_BASE } from '../services/supabaseClient';
+import { isGen1Card } from '../lib/gen1';
 
 export interface BombshellDayCovers {
   day: number;
@@ -261,7 +262,7 @@ export function getOwnBombshellCoverFile(c: OwnedCard | null | undefined): strin
  * Check if a card belongs to the Bombshell set.
  */
 export function isBombshellCard(cardOrOwned: any): boolean {
-  if (!cardOrOwned) return false;
+  if (!cardOrOwned || isGen1Card(cardOrOwned)) return false;
 
   // Explicit cardSet property
   const setStr = cardOrOwned.cardSet || cardOrOwned.card_set || cardOrOwned.card?.cardSet || cardOrOwned.card?.card_set;

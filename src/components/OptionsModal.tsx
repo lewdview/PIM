@@ -631,7 +631,7 @@ function BacksIcon() {
 // ── Menu structure: three groups so players find things by intent (play / look / collect) ──
 type ToggleKey = "missSystem" | "hudMisses" | "comboDisplay" | "judgmentText" | "useLocalFiles" | "bgMusic" | "haptics" | "gameSenseEnabled" | "legacyGraphics" | "bloomGlow" | "autoQuality" | "bgAnimation" | "healingGauge" | "trackLyrics" | "sfxEnabled";
 
-type OptionsTab = 'gameplay' | 'audio' | 'controls' | 'graphics' | 'themes' | 'backgrounds' | 'fronts' | 'backs';
+type OptionsTab = 'gameplay' | 'audio' | 'controls' | 'graphics' | 'themes' | 'backgrounds' | 'gen0';
 
 const TAB_GROUPS: { id: string; label: string; tabs: { id: OptionsTab; label: string; desc: string; blurb: string; icon: ReactNode }[] }[] = [
   {
@@ -654,10 +654,9 @@ const TAB_GROUPS: { id: string; label: string; tabs: { id: OptionsTab; label: st
   },
   {
     id: 'collect',
-    label: 'Collection',
+    label: 'Cards',
     tabs: [
-      { id: 'fronts', label: 'Card Fronts', desc: 'Frame skins', blurb: 'Frames for every card in your vault. Hover a skin to preview it.', icon: <FrontsIcon /> },
-      { id: 'backs', label: 'Card Backs', desc: 'Backs & pack style', blurb: 'Card backs, plus the pack your pulls arrive in.', icon: <BacksIcon /> },
+      { id: 'gen0', label: 'Gen 0', desc: 'Card fronts, backs, packs', blurb: 'Frames, backs and pack style for your Gen 0 cards. Gen 1 cards keep their own printed look.', icon: <FrontsIcon /> },
     ],
   },
 ];
@@ -1011,6 +1010,7 @@ export default function OptionsModal({ isOpen, onClose }: OptionsModalProps) {
   const [opts, setOpts] = useState<GameOpts>(loadOpts());
   const [latencyMode, setLatencyMode] = useState<'auto' | 'manual'>('auto');
   const [activeTab, setActiveTab] = useState<OptionsTab>('gameplay');
+  const [cardSide, setCardSide] = useState<'fronts' | 'backs'>('fronts');
   const [remappingLane, setRemappingLane] = useState<number | null>(null);
   const [remapSlot, setRemapSlot] = useState<'primary' | 'alt'>('primary');
   const [resetState, setResetState] = useState<"idle" | "confirm">("idle");
@@ -2348,7 +2348,13 @@ export default function OptionsModal({ isOpen, onClose }: OptionsModalProps) {
             )}
 
             {/* ════ CARD FRONTS ════ */}
-            {activeTab === 'fronts' && (
+            {activeTab === 'gen0' && (
+              <div className="opt-sides" role="group" aria-label="Gen 0 card options">
+                <button type="button" className="opt-btn" aria-pressed={cardSide === 'fronts'} onClick={() => setCardSide('fronts')}><FrontsIcon /> Card fronts</button>
+                <button type="button" className="opt-btn" aria-pressed={cardSide === 'backs'} onClick={() => setCardSide('backs')}><BacksIcon /> Card backs and packs</button>
+              </div>
+            )}
+            {activeTab === 'gen0' && cardSide === 'fronts' && (
               <div className="opt-split">
                 <aside className="opt-preview">
                   <span className="opt-eyebrow">Live preview</span>
@@ -2402,7 +2408,7 @@ export default function OptionsModal({ isOpen, onClose }: OptionsModalProps) {
             )}
 
             {/* ════ CARD BACKS ════ */}
-            {activeTab === 'backs' && (
+            {activeTab === 'gen0' && cardSide === 'backs' && (
               <div className="opt-split">
                 <aside className="opt-preview">
                   <span className="opt-eyebrow">Live preview</span>

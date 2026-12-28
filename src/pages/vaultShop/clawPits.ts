@@ -50,7 +50,7 @@ export function packsForPit(pit: ClawPit, bombshellArt: 'dark' | 'light'): PitPa
       id: `${category}:${size}`,
       category,
       size,
-      label: cfg.label,
+      label: tier.label ?? cfg.label,
       description: cfg.description,
       icon: cfg.icon,
       accent: cfg.accent,
@@ -97,11 +97,12 @@ export function vendingSlots(bombshellArt: 'dark' | 'light'): VendSlot[][] {
 /**
  * Every pack the bonus claw can award: the vending machine except the daily free pack.
  * The V⚡ bombshell coils are the same packs as the paid bombshell row, so they're left out
- * (vault-engine awards them as 'bombshell'). Must match CLAW_PRIZES in vault-engine.
+ * (vault-engine awards them as 'bombshell'). Gen 1 wax packs join once Gen 1 is out, and a hobby box
+ * while any are left. Must match CLAW_PRIZES in vault-engine.
  */
-export function clawPrizePacks(bombshellArt: 'dark' | 'light'): PitPack[] {
-  const all = vendingSlots(bombshellArt).flat()
-    .map(s => s.pack)
+export function clawPrizePacks(bombshellArt: 'dark' | 'light', boxesLeft = 0): PitPack[] {
+  const wax: Array<[PackCategory, PackSize]> = isPackOnSale('wax') ? [['wax', 'single'], ...(boxesLeft > 0 ? [['wax', 'box'] as [PackCategory, PackSize]] : [])] : [];
+  const all = [...vendingSlots(bombshellArt).flat().map(s => s.pack), ...packsForPit({ id: 'wax', name: '', icon: '', accent: '', blurb: '', picks: wax }, bombshellArt)]
     .filter((p): p is PitPack => !!p && p.category !== 'free' && p.category !== 'bombshell_token');
   // Deterministic interleave: alternate from the front and back of the machine.
   const out: PitPack[] = [];
@@ -125,7 +126,11 @@ const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [
 /** Single cards priced far above a 25¢ pack: weighted like the bundles at the same price. */
 const CLAW_WEIGHT_BY_PACK: Record<string, number> = { prophecy: 1, alpha: 10 };
 
+/** A hobby box: the rarest prize, about 1 pull in 2,000. */
+const CLAW_BOX_WEIGHT = 0.18;
+
 export function clawPrizeWeight({ category, cardCount }: Pick<PitPack, 'category' | 'cardCount'>): number {
+  if (category === 'wax' && cardCount > 100) return CLAW_BOX_WEIGHT;
   if (CLAW_WEIGHT_BY_PACK[category] !== undefined) return CLAW_WEIGHT_BY_PACK[category];
   for (const [cards, w] of CLAW_WEIGHT_BY_CARDS) if (cardCount <= cards) return w;
   return 0.5;

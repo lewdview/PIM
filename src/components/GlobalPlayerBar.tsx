@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Pause, X, Volume2, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Sparkles, Lock, ExternalLink } from 'lucide-react';
 import { useLocation } from 'wouter';
+import { dayRouteId } from '../lib/gen1';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
 import { useVaultStore, ownsCardForDay } from '../store/useVaultStore';
 import { RARITY_CONFIG } from '../utils/rarity';
@@ -380,7 +381,7 @@ export default function GlobalPlayerBar() {
                 type="button"
                 onClick={() => {
                   stop();
-                  setLocation(`/play/card-${currentTrack.day}`);
+                  setLocation(`/play/${dayRouteId(currentTrack.day)}`);
                 }}
                 className="btn-3d"
                 data-tone="cyan"

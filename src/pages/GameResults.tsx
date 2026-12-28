@@ -18,7 +18,9 @@ import { purchasePack, getLastPurchasePackError, getLastPurchasePackVerified, re
 import { PACK_CONFIGS } from "@/utils/rarity";
 import { logAnalyticsEvent } from "@/services/telemetryService";
 import OnboardingFlowModal from "@/components/OnboardingFlowModal";
-import OnDemandResults from "./results/OnDemandResults";
+import OnDemandResults, { type DedicatedCardState } from "./results/OnDemandResults";
+import { dedicatedFor } from "@/lib/gen1Mythics";
+import { claimDedicated } from "@/lib/claimDedicated";
 import { farcasterService } from "@/services/farcasterService";
 import { runShareUrl, shareRun, type ShareableRun } from '@/lib/shareLink';
 
@@ -406,6 +408,21 @@ export default function Results() {
     }
   };
 
+  // A full combo earns the song's Dedicated card, if it has one. The server checks the saved run.
+  const dedicated = dedicatedFor(songId);
+  const autoNotes = !loadOpts().noteGenerationSource || loadOpts().noteGenerationSource === 'auto';
+  const fullCombo = !!result && !result.failed && result.misses === 0 && !result.continuesUsed && autoNotes;
+  const [dedicatedCard, setDedicatedCard] = useState<DedicatedCardState | null>(null);
+  const dedicatedTried = useRef(false);
+  const claimDedicatedCard = async () => {
+    if (!dedicated || !songId) return;
+    setDedicatedCard({ status: 'claiming' });
+    const res = await claimDedicated(songId).catch(() => ({ ok: false as const, reason: 'error' as const }));
+    if (!res.ok) { setDedicatedCard({ status: 'failed' }); return; }
+    setDedicatedCard({ status: 'claimed', cardId: res.cardId, place: res.place, fresh: res.fresh });
+    if (res.fresh) loadVaultData(true).catch(() => undefined);
+  };
+
   useEffect(() => {
     if (result && songId && user && !user.is_anonymous && username) {
       (async () => {
@@ -422,6 +439,10 @@ export default function Results() {
         if (contestRunEarnsCard && !weeklyCardTried.current) {
           weeklyCardTried.current = true;
           await claimWeeklyCard();
+        }
+        if (dedicated && fullCombo && !dedicatedTried.current) {
+          dedicatedTried.current = true;
+          await claimDedicatedCard();
         }
       })().catch(err => console.warn('Failed to sync high score:', err));
     }
@@ -799,6 +820,14 @@ export default function Results() {
           unlocked: earnsDeluxe || hasEarnedSongDeluxe(contestBase),
           playPath: `/play/${contestBase}_deluxe`,
         } : undefined}
+        dedicated={dedicated && result && !result.failed && !isPractice ? {
+          title: dedicated.title,
+          to: dedicated.to,
+          ...(!fullCombo ? { status: 'missed' as const, misses: result.misses }
+            : !user || user.is_anonymous || !username ? { status: 'needs-account' as const }
+            : dedicatedCard ?? { status: 'claiming' as const }),
+        } : undefined}
+        onClaimDedicated={claimDedicatedCard}
         weeklyCard={contestRunEarnsCard ? (
           !user || user.is_anonymous || !username
             ? { status: 'needs-account', deluxe: contestCard!.kind === 'bombshell' }

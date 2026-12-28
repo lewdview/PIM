@@ -1,3 +1,4 @@
+import { songRouteId } from '../../lib/gen1';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation } from 'wouter';
@@ -13,13 +14,18 @@ import { getCurrentDay, getFeaturedDay, getTimeUntilNextDay } from '../../utils/
 import { loadCatalog } from '../../game/api';
 import { payWithCrypto } from '../../services/coinbaseService';
 import {
-  getCardByDay, hasClaimedToday, claimDailyCard, silentClaimGuestDailyCard,
+  getDropCard, hasClaimedToday, claimDailyCard, silentClaimGuestDailyCard,
   purchasePack, buyTokenPack, hasClaimedFreePackToday,
   createStripeCheckoutSession, redirectToStripeCheckout,
   type OwnedCard,
 } from '../../services/vaultService';
 import PrizeCounter, { type CounterTab } from './PrizeCounter';
 import VendingMachine from './VendingMachine';
+import Gen1Storefront from './Gen1Storefront';
+import Gen0Packs from './Gen0Packs';
+import { usePackStock } from '../../hooks/usePackStock';
+import { getGen1Day } from '../../lib/gen1';
+import { packsLeft } from '../../lib/packStock';
 import { isPackOnSale } from '../../utils/rarity';
 import { sparkCost, vendingSlots, type PitPack } from './clawPits';
 import '../../styles/vaultShop.css';
@@ -48,6 +54,14 @@ export default function VaultShopPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [counterTab, setCounterTab] = useState<CounterTab>('sparks');
 
+  // Gen 1 leads once it's out. ?gen=0 or ?gen=1 opens a tab directly.
+  const gen1Out = getGen1Day() > 0;
+  const [gen, setGen] = useState<0 | 1>(() => {
+    const asked = new URLSearchParams(window.location.search).get('gen');
+    return asked === '0' ? 0 : asked === '1' || gen1Out ? 1 : 0;
+  });
+  const { minted, failed: stockFailed, refresh: refreshStock } = usePackStock();
+
   const [songId, setSongId] = useState<string | null>(null);
   const { count: claimedCount, optimisticIncrement } = useLiveClaimCount(today);
   const [countdown, setCountdown] = useState(getTimeUntilNextDay());
@@ -71,7 +85,7 @@ export default function VaultShopPage() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const card = await getCardByDay(today);
+      const card = await getDropCard(today);
       if (!alive) return;
       setDailyCard(card);
       setHasClaimed(await hasClaimedToday(today));
@@ -102,7 +116,7 @@ export default function VaultShopPage() {
       startReveal([owned], {
         category: 'daily_claim', label: 'Daily Drop', icon: '⭐',
         accent: '#3b82f6', gradient: 'linear-gradient(145deg, #0a192f, #020c1b)',
-        price: 'FREE', cardCount: 1, revealType: 'cinematic', redirectPath: `/play/${owned.cardId}`,
+        price: 'FREE', cardCount: 1, revealType: 'cinematic', redirectPath: `/play/${songRouteId(owned.cardId)}`,
       });
       setLocation('/vault/reveal');
     } catch (err: any) {
@@ -117,7 +131,8 @@ export default function VaultShopPage() {
     setTray(prev => [...prev, { key: crypto.randomUUID(), pack, cards }]);
     audioManager.playSfx('open_chest', 0.8);
     if (pack.category === 'free') setFreeTaken(true);
-  }, [addToCollection]);
+    refreshStock();
+  }, [addToCollection, refreshStock]);
 
   /**
    * Charge for one pack, whichever machine it came from.
@@ -166,6 +181,18 @@ export default function VaultShopPage() {
     toTray(pack, vendedCards.current);
     vendedCards.current = [];
   }, [toTray]);
+
+  /** Bought from a list instead of the machine: open it straight away. */
+  const buyAndOpen = useCallback(async (pack: PitPack) => {
+    const cards = await buy(pack);
+    if (!cards) return;
+    addToCollection(cards);
+    startReveal(cards, {
+      category: pack.category, size: pack.size, label: pack.label, icon: pack.icon, accent: pack.accent, gradient: pack.gradient,
+      price: pack.price, cardCount: cards.length, coverImage: pack.coverImage, revealType: 'cinematic', redirectPath: `/next-vault?gen=${pack.category === 'wax' ? 1 : 0}`,
+    });
+    setLocation('/vault/reveal');
+  }, [buy, addToCollection, startReveal, setLocation]);
 
   const closeCheckout = useCallback(() => {
     checkout?.resolve(null);
@@ -233,8 +260,8 @@ export default function VaultShopPage() {
 
       <header className="claw-top">
         <div>
-          <p className="claw-kicker">Arcade floor · Day {today}</p>
-          <h1 className="claw-title">Vending machine</h1>
+          <p className="claw-kicker">{gen === 1 ? (gen1Out ? `Day ${getGen1Day()} of 365` : 'Opens soon') : gen1Out ? 'All 365 songs are out' : `Day ${today} of 365`}</p>
+          <h1 className="claw-title">{gen === 1 ? 'Gen 1 shop' : 'Gen 0 shop'}</h1>
         </div>
         <div className="claw-top-actions">
           <button
@@ -250,8 +277,15 @@ export default function VaultShopPage() {
         </div>
       </header>
 
-      <main className="claw-layout">
-        <div className="claw-main">
+      <div className="ps-tabs" role="tablist" aria-label="Shop">
+        <button type="button" role="tab" aria-selected={gen === 1} onClick={() => setGen(1)}>Gen 1</button>
+        <button type="button" role="tab" className="is-gen0" aria-selected={gen === 0} onClick={() => setGen(0)}>Gen 0</button>
+      </div>
+
+      {gen === 1 && <Gen1Storefront minted={minted} failed={stockFailed} busy={paying || !!checkout} onBuy={buyAndOpen} />}
+
+      <main className="claw-layout" style={gen === 1 && !gen1Out ? { display: 'none' } : gen === 1 ? { gridTemplateColumns: 'minmax(0, 360px)', marginTop: 28 } : undefined}>
+        {gen === 0 && <div className="claw-main">
           <div className="shop-switch">
             <button type="button" className="shop-claw-link" onClick={() => setLocation('/bonus-claw')}>
               🕹️ Bonus claw →
@@ -272,10 +306,11 @@ export default function VaultShopPage() {
                 trayCards={trayCards}
                 onOpenTray={openTray}
                 busy={paying || !!checkout}
+                leftOf={(p) => (minted && p.category !== 'free' && p.category !== 'prophecy' ? packsLeft(p.category, p.cardCount, minted) : null)}
               />
-        </div>
+        </div>}
 
-        <aside className="claw-side">
+        {(gen === 1) === gen1Out && <aside className="claw-side">
           <section className="claw-daily">
             <header>
               <h2>Today’s drop</h2>
@@ -283,7 +318,7 @@ export default function VaultShopPage() {
             </header>
             <div className="claw-daily-card">
               {dailyCard ? (
-                <Card card={{ ...dailyCard, claimedCount }} interactive={false} showAudio isDailyOrigin={false} />
+                <Card card={gen1Out ? { ...dailyCard, rarity: 'uncommon', claimedCount } : { ...dailyCard, claimedCount }} interactive={false} showAudio isDailyOrigin={false} onInfo={() => setLocation(`/day/${dailyCard.day}`)} />
               ) : (
                 <div className="claw-daily-loading">Loading today’s drop…</div>
               )}
@@ -297,14 +332,17 @@ export default function VaultShopPage() {
                 <Play size={18} /> Play today’s song
               </button>
             )}
-            <p className="claw-muted claw-center">{claimedCount}/100 claimed today</p>
+            {!gen1Out && <p className="claw-muted claw-center">{claimedCount}/100 claimed today</p>}
           </section>
-        </aside>
+        </aside>}
       </main>
 
-      <div className="claw-counter-wide">
-        <PrizeCounter today={getCurrentDay()} tab={counterTab} onTab={setCounterTab} />
-      </div>
+      {gen === 0 && <>
+        <Gen0Packs rows={vendRows} minted={minted} failed={stockFailed} lockedIds={lockedIds} busy={paying || !!checkout} onBuy={buyAndOpen} />
+        <div className="claw-counter-wide">
+          <PrizeCounter today={getCurrentDay()} tab={counterTab} onTab={setCounterTab} />
+        </div>
+      </>}
 
       <AnimatePresence>
         {toast && (

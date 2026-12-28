@@ -21,9 +21,9 @@ import { farcasterService } from '../services/farcasterService';
 import { getCurrentDay, getFeaturedDay, getTimeUntilNextDay, formatDate, getDateFromDay } from '../utils/dayCalc';
 import { loadCatalog, type GameSong } from '../game/api';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
-import { useVaultStore, ownsCardForDay } from '../store/useVaultStore';
+import { useVaultStore, ownsCardForDay, ownsDropForDay } from '../store/useVaultStore';
 import { audioManager } from '../game/audio';
-import { getCardByDay, type VaultCard } from '../services/vaultService';
+import { getDropCard, type VaultCard } from '../services/vaultService';
 import Card from '../components/Card';
 import MainBrandLogo from '../components/MainBrandLogo';
 import { RARITY_CONFIG } from '../utils/rarity';
@@ -74,7 +74,7 @@ export default function UniverseHome() {
         setRecentSongs(unlocked.slice(0, 6));
 
         // Load card metadata
-        getCardByDay(today).then(card => {
+        getDropCard(today).then(card => {
           if (active && card) setTodayCard(card);
         });
       })
@@ -99,7 +99,7 @@ export default function UniverseHome() {
     } else {
       // Claim-first funnel: today's card is free — claim silently so full playback is owned.
       const songDay = todaySong.day || today;
-      if (!ownsCardForDay(collection, songDay)) {
+      if (!ownsDropForDay(collection, songDay)) {
         try { await useVaultStore.getState().silentClaimDailyDrop(songDay); } catch (err) {
           console.error("[UniverseHome] Claim-first failed:", err);
         }

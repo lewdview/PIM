@@ -6,10 +6,11 @@
 import { useLocation } from 'wouter';
 import { Download, ExternalLink, Flame, ShieldCheck, Share2, Layers } from 'lucide-react';
 import { generateCardMetadata, type OwnedCard } from '../../services/vaultService';
-import { useVaultStore, getGen0ShardsForDay, getBombshellShardsForDay } from '../../store/useVaultStore';
-import { PRESTIGE_POINTS, RARITY_CONFIG, getMintableCap, getSupplyCap, type Rarity } from '../../utils/rarity';
+import { useVaultStore, getGen0ShardsForDay, getBombshellShardsForDay, getGen1ShardsForDay } from '../../store/useVaultStore';
+import { PRESTIGE_POINTS, RARITY_CONFIG, getMintableCap, getSupplyCap, getCardSupplyCap, type Rarity } from '../../utils/rarity';
 import { getArtTypeForDay, OUTFIT_STYLES } from '../../utils/artTypes';
 import { isBombshellCard } from '../../utils/bombshellCards';
+import { copyLabel, gen1Code, gen1Label, gen1Number, gen1Run, isBoxTopper, isGen1Card } from '../../lib/gen1';
 import { getDayFromDate } from '../../utils/dayCalc';
 import RarityBadge from '../RarityBadge';
 import type { TrackDetailData } from './useTrackDetail';
@@ -42,14 +43,16 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
       <div className="space-y-5">
         <div className="hw-well p-5 space-y-2">
           <div className="td-label">Collectible status</div>
-          <p className="text-sm font-bold text-white">You don't own Day {day} yet.</p>
+          <p className="text-sm font-bold text-white">You don't own {data.weekly ? data.title : `Day ${day}`} yet.</p>
           <p className="td-muted">
-            {day === data.today
+            {data.weekly
+              ? `Free during week ${data.weekly.week} of Gen 1, then in wax packs. A hobby box can hold it up to four weeks early.`
+              : day === data.today
               ? "Today's card is free: press Play and it's added to your vault."
               : 'Find it in packs, or claim it on its release day.'}
           </p>
           <div className="flex flex-wrap gap-2 pt-2">
-            <button type="button" className="btn-3d" data-size="sm" data-tone="gold" onClick={() => { onNavigateAway?.(); setLocation('/shop'); }}>Shop packs</button>
+            <button type="button" className="btn-3d" data-size="sm" data-tone="gold" onClick={() => { onNavigateAway?.(); setLocation(data.weekly ? '/next-vault?gen=1' : '/shop'); }}>Shop packs</button>
             <button type="button" className="btn-3d" data-size="sm" data-tone="quiet" onClick={() => { onNavigateAway?.(); setLocation('/vault'); }}>Open vault</button>
           </div>
         </div>
@@ -57,7 +60,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
           {(['common', 'uncommon', 'rare', 'legendary', 'mythic'] as Rarity[]).map((r) => (
             <div key={r} className="td-cell">
               <span className="td-label" style={{ color: RARITY_CONFIG[r].color }}>{RARITY_CONFIG[r].label}</span>
-              <span className="font-mono text-xs font-bold">{getSupplyCap(r, day)} editions</span>
+              <span className="font-mono text-xs font-bold">{data.weekly ? gen1Run(day, r) : getSupplyCap(r, day)} editions</span>
             </div>
           ))}
         </div>
@@ -68,9 +71,11 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
   const card = selected;
   const rarity = card.card.rarity as Rarity;
   const rc = RARITY_CONFIG[rarity] || RARITY_CONFIG.common;
-  const supplyCap = getSupplyCap(rarity, card.card.day);
+  const supplyCap = getCardSupplyCap(card.card);
   const bombshell = isBombshellCard(card);
-  const shards = bombshell ? getBombshellShardsForDay(fragments, day) : getGen0ShardsForDay(fragments, day);
+  const gen1 = isGen1Card(card);
+  const gen1No = gen1 ? gen1Number(day) : null;
+  const shards = gen1 ? getGen1ShardsForDay(fragments, day) : bombshell ? getBombshellShardsForDay(fragments, day) : getGen0ShardsForDay(fragments, day);
   const artworkName = card.coverArtwork || card.card.coverArtwork || '';
   // Stored proofs are 'proof_of_first' or 'proof_of_listen' (the type still says heard_first)
   const proof = card.proof as string | null | undefined;
@@ -115,7 +120,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
               >
                 <div className="text-[9px] font-mono font-black uppercase" style={{ color: crc.color }}>{crc.label}</div>
                 <div className="text-[10px] font-mono text-white/70">
-                  #{c.edition || '?'} · {isBombshellCard(c) ? 'Bombshell' : 'Gen-0'}
+                  {isGen1Card(c) && c.card.rarity === 'mythic' ? copyLabel(c.card, c.edition, 0) : `#${c.edition || '?'}`} · {isGen1Card(c) ? 'Gen-1' : isBombshellCard(c) ? 'Bombshell' : 'Gen-0'}
                 </div>
               </button>
             );
@@ -145,15 +150,16 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
         {/* Registry */}
         <section className="hw-well p-4">
           <div className="flex items-center gap-2 td-label mb-2"><ShieldCheck size={12} /> Vault registry</div>
-          <Row label="Serial"># {String(day).padStart(3, '0')}</Row>
-          <Row label="Playable edition">{card.edition || '???'} of {supplyCap}</Row>
+          {!data.weekly && <Row label="Song day"># {String(day).padStart(3, '0')} of 365</Row>}
+          <Row label="Playable edition">{gen1 && rarity === 'mythic' ? copyLabel(card.card, card.edition, supplyCap) : `${card.edition || '???'} of ${supplyCap}`}</Row>
           <Row label="Mintable limit">{getMintableCap(rarity) > 0 ? 'Coming soon' : 'Not mintable'}</Row>
           <Row label="Blockchain">{card.blockchainStatus === 'minted' ? 'Minted' : card.blockchainStatus === 'pending' ? 'Minting…' : 'Off-chain'}</Row>
-          <Row label="Card set" accent="#FF1493">{bombshell ? '🔥 Bombshell Series' : 'Gen-0 Archive'}</Row>
+          <Row label="Card set" accent="#FF1493">{gen1 ? (isBoxTopper(day) ? 'Gen-1 Box Topper' : 'Gen-1') : bombshell ? '🔥 Bombshell Series' : 'Gen-0 Archive'}</Row>
+          {gen1No && <Row label="Gen 1 number">{gen1Code(gen1No)}</Row>}
           <Row label="Claimed">{new Date(card.claimedAt).toLocaleDateString()}</Row>
           <Row label="Source">{card.source.replace('pack_', '').replace(/_/g, ' ')}</Row>
           <Row label="Decrypt shards" accent="#39FF14">{shards} / 10</Row>
-          {bombshell ? (
+          {gen1 ? null : bombshell ? (
             <>
               {artworkName && <Row label="Artwork" accent="#00E5FF">{artworkName}</Row>}
               <Row label="Cover variant" accent={artworkName.toLowerCase().startsWith('lb') ? '#ffb800' : '#ff1493'}>
@@ -176,7 +182,8 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
             <span className="opacity-60">Verified</span>
           </div>
           <Row label="Logged">{new Date(card.claimedAt).toLocaleString()}</Row>
-          <Row label="Path">TH3V4ULT://DAY-{day}/ED-{card.edition || 1}</Row>
+          <Row label="Path">TH3V4ULT://{gen1No ? gen1Code(gen1No).toUpperCase() : `DAY-${day}`}/ED-{card.edition || 1}</Row>
+          {gen1No && <p className="py-1 font-mono text-[11px] text-white/80 break-words">{gen1Label(card.card.title, gen1No)}</p>}
           <div className="pt-2 space-y-1 font-mono text-[10px]">
             <div className="text-[9px] text-[#ffaa00] font-black uppercase tracking-wider">Prestige</div>
             <div className="flex justify-between text-white/70"><span>{rc.label} rarity</span><span className="font-bold text-white">+{basePoints}</span></div>

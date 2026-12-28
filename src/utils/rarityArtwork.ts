@@ -71,6 +71,7 @@ export function setRarityArtworkConfig(
 }
 
 import { getBombshellCoverCandidates } from './bombshellCards';
+import { isGen1CoverUrl, isGen1SquareCover } from '../lib/gen1';
 
 /**
  * Check if a path or URL belongs to the Bombshell cover dataset (organized by day #, NOT month).
@@ -104,6 +105,9 @@ export function getCoverUrlForRarity(
   rarity?: string | Rarity
 ): string {
   if (!originalUrlOrPath) return '';
+
+  // Gen 1 art is already picked by rarity (src/lib/gen1.ts)
+  if (isGen1CoverUrl(originalUrlOrPath)) return originalUrlOrPath;
 
   // Preserve Bombshell artwork directly without mutating folder paths into Gen-0 month folders
   if (isBombshellCoverPath(originalUrlOrPath)) {
@@ -160,6 +164,7 @@ export function getSmartCoverCandidates(
 ): string[] {
   const original = originalCoverUrl || '';
   if (!original) return [];
+  if (isGen1CoverUrl(original)) return [original];
 
   // Bombshell Cover handling: Strictly preserve day-based structure, NEVER fall back to month folders!
   if (isBombshellCoverPath(original)) {
@@ -351,6 +356,6 @@ export function useSmartCoverArt(
     failed,
     handleError,
     isFallback: currentSrc === original && primary !== original,
-    isSquare: currentSrc.includes('/girls-cover/') || currentSrc.includes('/girl-covers/') || currentSrc.includes('/alternate-covers/'),
+    isSquare: isGen1SquareCover(currentSrc) || currentSrc.includes('/girls-cover/') || currentSrc.includes('/girl-covers/') || currentSrc.includes('/alternate-covers/'),
   };
 }

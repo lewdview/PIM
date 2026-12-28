@@ -25,7 +25,7 @@ function getOrCreateChannel() {
         (payload: any) => {
           const cardIdRarity = (payload?.new as any)?.card_id_rarity || (payload?.old as any)?.card_id_rarity;
           if (cardIdRarity) {
-            const parsedDay = parseInt(cardIdRarity.split('-')[0], 10);
+            const parsedDay = parseInt(cardIdRarity.replace(/^genone-/, '').split('-')[0], 10);
             if (!isNaN(parsedDay)) {
               claimListeners.forEach((fn) => fn(parsedDay));
             }

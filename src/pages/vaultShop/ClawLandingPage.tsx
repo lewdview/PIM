@@ -12,6 +12,8 @@ import { LilyClaw } from './claw/ClawArt';
 import { Vine, useWatchers } from './claw/ClawMotion';
 import { INK, PULL_INKS, inkVars } from './claw/clawInks';
 import { MysteryPack, MYSTERY_ACCENTS, PackToken } from './PackToken';
+import { usePackStock } from '../../hooks/usePackStock';
+import { packDay, toppersLeft } from '../../lib/packStock';
 import { clawPrizePacks, clawPrizeWeight } from './clawPits';
 import MainBrandLogo from '../../components/MainBrandLogo';
 import FeatureTour from '../../components/showcase/FeatureTour';
@@ -44,7 +46,9 @@ export default function ClawLandingPage() {
   const [invited] = useState(() => !!getPendingInvite());
   const needsSignIn = !user || (invited && !!user.is_anonymous);
 
-  const packs = useMemo(() => clawPrizePacks('dark'), []);
+  const { minted } = usePackStock();
+  const boxesLeft = minted && packDay() > 0 ? toppersLeft(minted).reduce((n, t) => n + t.left, 0) : 0;
+  const packs = useMemo(() => clawPrizePacks('dark', boxesLeft), [boxesLeft]);
   const odds = useMemo(() => {
     const total = packs.reduce((s, p) => s + clawPrizeWeight(p), 0);
     return packs

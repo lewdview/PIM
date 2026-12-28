@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef, memo } from 'react';
 import { motion, useMotionValue, useTransform, animate } from 'framer-motion';
 import type { VaultCard } from '../services/vaultService';
-import { RARITY_CONFIG, getSupplyCap, type UltraReward, type ProofType } from '../utils/rarity';
+import { RARITY_CONFIG, getCardSupplyCap, type UltraReward, type ProofType } from '../utils/rarity';
 import { getCoverUrlForRarity, useSmartCoverArt } from '../utils/rarityArtwork';
 import RarityBadge from './RarityBadge';
 import AudioPreview from './AudioPreview';
@@ -10,6 +10,8 @@ import { formatDate } from '../utils/dayCalc';
 import { Gift, Flame, ShieldCheck } from 'lucide-react';
 import OneOfOneOutline from './OneOfOneOutline';
 import { getAudiusCard, parseAudiusCardId } from '../lib/audiusCardRegistry';
+import { gen1Number, isGen1Card, weeklySongOf } from '../lib/gen1';
+import Gen1CardFront from './Gen1CardFront';
 import HoloSheen, { type HoloVariant } from './HoloSheen';
 import { useHoloTilt } from '../hooks/useHoloTilt';
 import MythicCardEffects, { MythicGodRays, MythicPrismFoil, MythicEmberParticles, MythicCrownBadge } from './MythicCardEffects';
@@ -68,6 +70,9 @@ interface CardProps {
   onBurn?: () => void;
   proof?: ProofType;
   showBackOnly?: boolean;
+  /** Gen 1 cards print these two buttons on the front. */
+  onPlay?: () => void;
+  onInfo?: () => void;
 }
 
 function PimLogo({ color, cardId }: { color?: string; cardId?: string }) {
@@ -451,6 +456,8 @@ export default memo(function Card({
   onBurn,
   proof,
   showBackOnly = false,
+  onPlay,
+  onInfo,
 }: CardProps) {
   const [isFaceDown, setIsFaceDown] = useState(!isRevealed);
   const [imgError, setImgError] = useState(false);
@@ -492,7 +499,7 @@ export default memo(function Card({
     // day-total across all rarities must never be compared against it.
     if (parseAudiusCardId(card.id)) return; // weekly Audius cards aren't 365 days
     import('../services/vaultService').then(({ getClaimedCountForRarity }) => {
-      getClaimedCountForRarity(card.day || 0, card.rarity || 'common').then(setRealClaimed);
+      getClaimedCountForRarity(card.day || 0, card.rarity || 'common', card.id).then(setRealClaimed);
     });
   }, [card.id, card.day, card.rarity, card.claimedCount, edition]);
 
@@ -523,7 +530,7 @@ export default memo(function Card({
   // their 365-day labels read as th3scr1b3 x Audius instead.
   const audiusId = parseAudiusCardId(card?.id);
   const audiusInfo = audiusId ? getAudiusCard(card.id) : undefined;
-  const coverUrl = audiusId ? card.coverUrl || '' : smartCoverUrl;
+  const coverUrl = audiusId || weeklySongOf(card?.day ?? 0) ? card.coverUrl || '' : smartCoverUrl;
   const isSquare = audiusId ? true : smartIsSquare;
 
   if (!card || !card.rarity) return null;
@@ -535,7 +542,7 @@ export default memo(function Card({
   const energy  = card.energy  ?? 0;
   const valence = card.valence ?? 0;
   const tempo   = card.tempo   ?? 0;
-  const supply  = getSupplyCap(card.rarity, card.day);
+  const supply  = getCardSupplyCap(card);
   const claimed = (edition === undefined && card.claimedCount && card.claimedCount > 0)
     ? card.claimedCount
     : (realClaimed ?? (edition === undefined ? (card.claimedCount ?? 0) : 0));
@@ -553,9 +560,11 @@ export default memo(function Card({
   const isBombshell     = !audiusId && Boolean(card.cardSet === 'bombshell' || (card.id && card.id.includes('bombshell')) || (coverUrl && (coverUrl.includes('girl-covers') || coverUrl.includes('rare_covers'))));
 
   const audiusSeal: 'standard' | 'deluxe' | undefined = audiusId ? (audiusId.deluxe ? 'deluxe' : 'standard') : undefined;
-  const dayLabel = audiusId ? 'AUDIUS' : undefined;
-  const dayText = audiusId ? (audiusId.deluxe ? 'AUDIUS DELUXE' : 'AUDIUS') : `DAY ${day}`;
-  const dateText = audiusId ? (audiusInfo?.weekStart ? `WK ${audiusInfo.weekStart}` : 'WEEKLY') : day > 0 ? formatDate(day) : '';
+  // A Gen 1 card wears its number in the Gen 1 year, not the song's day in the 365.
+  const gen1 = !audiusId && isGen1Card(card) ? gen1Number(day) : null;
+  const dayLabel = audiusId ? 'AUDIUS' : gen1 ? `#${String(gen1.day).padStart(3, '0')}${gen1.side.toUpperCase()}` : undefined;
+  const dayText = audiusId ? (audiusId.deluxe ? 'AUDIUS DELUXE' : 'AUDIUS') : gen1 ? `DAY ${gen1.day}${gen1.side.toUpperCase()}` : `DAY ${day}`;
+  const dateText = audiusId ? (audiusInfo?.weekStart ? `WK ${audiusInfo.weekStart}` : 'WEEKLY') : gen1 ? `GEN 1 · WK ${gen1.week}` : day > 0 ? formatDate(day) : '';
 
   const mintPct = supply > 0 ? (Math.min(claimed, supply) / supply) * 100 : 0;
 
@@ -639,7 +648,7 @@ export default memo(function Card({
 
 
   // ── 1-of-1 / Only One outline — scrolling perimeter marquee replacing old center stamp ──
-  const onlyOneOutline = (isOnlyOne || card.rarity === 'mythic') && (
+  const onlyOneOutline = !gen1 && (isOnlyOne || card.rarity === 'mythic') && (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -769,6 +778,12 @@ export default memo(function Card({
   // ════════════════════════════════════════════════════════════════════
   // CARD BACK — ultra reward override OR standard vault design
   // ════════════════════════════════════════════════════════════════════
+  // Gen 1 has its own printed back, sealed or not. It is the same for every rarity and covers the drawn one.
+  const gen1Back = gen1 && (
+    <img src="/data/logos/gen1_back_bombshell.jpg" alt="Gen 1 Bombshell card back"
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />
+  );
+
   const mysteryBack = (
     <motion.div
       style={{
@@ -820,6 +835,7 @@ export default memo(function Card({
           </div>
         </div>
       </div>
+      {gen1Back}
     </motion.div>
   );
 
@@ -1090,7 +1106,7 @@ export default memo(function Card({
                 </span>
                 <div style={{ width: '40px', height: '1px', background: isGold ? 'rgba(255,215,0,0.3)' : isCarbon ? 'rgba(0,255,255,0.3)' : `${rc.color}30` }} />
                 <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '8px', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'rgba(255,240,216,0.58)' }}>
-                  {audiusId ? 'AUDIUS WEEKLY' : `GEN 0${isEcho ? ` · RE-ENTRY 00${echoGeneration}` : ''}`} · {card.rarity.toUpperCase()}
+                  {audiusId ? 'AUDIUS WEEKLY' : `${isGen1Card(card) ? 'GEN 1' : 'GEN 0'}${isEcho ? ` · RE-ENTRY 00${echoGeneration}` : ''}`} · {card.rarity.toUpperCase()}
                 </span>
               </div>
 
@@ -1098,7 +1114,7 @@ export default memo(function Card({
               <DayNumberBadge day={day} color={logoColor} label={dayLabel} />
 
               {/* Mythic CTA */}
-              {card.rarity === 'mythic' && interactive && (
+              {card.rarity === 'mythic' && interactive && !gen1 && (
                 <Link href="/claim#stems"
                   onClick={e => e.stopPropagation()}
                   style={{
@@ -1133,18 +1149,20 @@ export default memo(function Card({
           </div>
         </div>
 
+        {gen1Back}
+
         {/* Scanlines for rare+ */}
-        {['rare','legendary','mythic'].includes(card.rarity) && (
+        {!gen1 && ['rare','legendary','mythic'].includes(card.rarity) && (
           <div className="absolute inset-0 scanlines opacity-[0.12]" style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' } as React.CSSProperties} />
         )}
 
-        {/* Outer rarity border — static only */}
-        <div style={{
+        {/* Outer rarity border — static only. Left off Gen 1, whose back must not give the rarity away. */}
+        {!gen1 && <div style={{
           position: 'absolute', inset: 0, borderRadius: '12px', opacity: 0.6,
           border: `1.5px solid ${borderCol}`,
           pointerEvents: 'none',
           backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
-        } as React.CSSProperties} />
+        } as React.CSSProperties} />}
       </motion.div>
     );
   })();
@@ -1514,7 +1532,19 @@ export default memo(function Card({
     </motion.div>
   );
 
-  const frontFace = showBackOnly
+  const gen1Front = gen1 && (
+    <motion.div style={{ ...sharedFrontStyle }}>
+      <Gen1CardFront card={card} coverUrl={coverUrl} edition={edition} fullSong={isDailyClaim || isDailyOrigin} onPlay={onPlay} onInfo={onInfo}>
+        {showAudio && audioUrl && <AudioPreview audioUrl={audioUrl} title={title} rarity={card.rarity} isDailyClaim={isDailyClaim || isDailyOrigin} coverUrl={coverUrl} day={day} dense />}
+        {claimBtn}
+      </Gen1CardFront>
+      {proof && <ProofSeal type={proof} />}
+    </motion.div>
+  );
+
+  const frontFace = gen1Front
+    ? (showBackOnly ? <div style={{ position: 'absolute', inset: 0, borderRadius: '12px', overflow: 'hidden' }}>{gen1Back}</div> : gen1Front)
+    : showBackOnly
     ? <div style={{ position: 'absolute', inset: 0, borderRadius: '12px', overflow: 'hidden' }}>{renderCardBack(card, activeCardBack)}</div>
     : activeCardSkin !== 'original' && !ultraReward
     ? (() => {
@@ -1551,13 +1581,13 @@ export default memo(function Card({
           position: 'relative',
           transformStyle: 'preserve-3d',
           rotateY,
-          aspectRatio: '3 / 4',
+          aspectRatio: gen1 ? '5 / 7' : '3 / 4',
           cursor: interactive ? 'pointer' : 'default',
           borderRadius: '12px',
         }}
       >
         {frontFace}
-        {cornerMedallionsOverlay}
+        {!gen1 && cornerMedallionsOverlay}
         {dailyOverlay}
         {cardBack}
         {excessOverlay}

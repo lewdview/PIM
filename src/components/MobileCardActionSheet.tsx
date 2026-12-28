@@ -4,7 +4,8 @@ import {
   X, Play, Disc, Info, RotateCw, Flame, Share2, Sparkles
 } from 'lucide-react';
 import type { OwnedCard } from '../services/vaultService';
-import { RARITY_CONFIG, getSupplyCap, type Rarity } from '../utils/rarity';
+import { RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
+import { cardNumberText, copyLabel, isGen1Card } from '../lib/gen1';
 import { useSmartCoverArt } from '../utils/rarityArtwork';
 import RarityBadge from './RarityBadge';
 
@@ -46,18 +47,20 @@ export default function MobileCardActionSheet({
 
   const rarity = card.card.rarity as Rarity;
   const rc = RARITY_CONFIG[rarity] || RARITY_CONFIG.common;
-  const supplyCap = getSupplyCap(rarity, card.card.day);
+  const supplyCap = getCardSupplyCap(card.card);
 
+  const label = isGen1Card(card) ? cardNumberText(card) : `Day ${card.card.day}`;
+  const shareUrl = window.location.origin + (isGen1Card(card) ? `/song/${card.cardId}` : `/hero/day-${card.card.day}`);
   const handleShare = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (navigator.share) {
       navigator.share({
-        title: `${card.card.title} - PIM Day ${card.card.day}`,
-        text: `Check out my Day ${card.card.day} card in PIM : th3v4ult!`,
-        url: window.location.origin + `/hero/day-${card.card.day}`,
+        title: `${card.card.title} - PIM ${label}`,
+        text: `Check out my ${label} card in PIM : th3v4ult!`,
+        url: shareUrl,
       }).catch(() => {});
     } else {
-      navigator.clipboard?.writeText?.(window.location.origin + `/hero/day-${card.card.day}`);
+      navigator.clipboard?.writeText?.(shareUrl);
       alert('Card link copied.');
     }
   };
@@ -126,7 +129,7 @@ export default function MobileCardActionSheet({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
                   <span className="text-[10px] font-mono font-bold tracking-widest text-white/50">
-                    DAY {String(card.card.day).padStart(3, '0')}
+                    {label.toUpperCase()}
                   </span>
                   <RarityBadge rarity={rarity} size="sm" />
                 </div>
@@ -134,9 +137,9 @@ export default function MobileCardActionSheet({
                   {card.card.title}
                 </h3>
                 <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-white/60">
-                  <span>ED. {card.edition || '?'}/{supplyCap}</span>
+                  <span>ED. {copyLabel(card.card, card.edition, supplyCap)}</span>
                   <span>•</span>
-                  <span>{card.card.bpm || 120} BPM</span>
+                  <span>{card.card.tempo ? `${Math.round(card.card.tempo)} BPM` : 'New song'}</span>
                   {card.proof && (
                     <>
                       <span>•</span>

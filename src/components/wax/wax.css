@@ -1,0 +1,47 @@
+/* The wax pack opener. Scoped to .wx; the engine finds its elements by data-w. */
+.wx{--bg:#2b0b63;--band:#34107a;--ink:#fff0d2;position:fixed;inset:0;z-index:300;overflow:hidden;background:var(--bg);color:var(--ink);transition:background .35s,color .35s;font:500 16px/1.4 'Space Grotesk',system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+.wx [data-w=rings]{position:fixed;inset:0;width:100%;height:100%}
+.wx header,.wx footer{position:fixed;left:0;right:0;z-index:5;pointer-events:none;display:flex;gap:12px;padding:16px 20px}
+.wx header{top:0;justify-content:space-between;align-items:flex-start}
+.wx h1{font:400 clamp(26px,4vw,40px)/1 Anton,Impact,sans-serif;margin:0}
+.wx [data-w=go],.wx [data-w=set]{margin:0}
+.wx [data-w=set][hidden]{display:none}
+.wx footer{bottom:0;flex-direction:column;align-items:center;text-align:center}
+.wx [data-w=hint]{margin:0;font-size:18px;font-weight:700;min-height:26px;text-wrap:balance}
+.wx button{pointer-events:auto;font:inherit;font-weight:700;color:inherit;background:none;border:2px solid currentColor;border-radius:999px;min-height:44px;padding:0 20px;cursor:pointer}
+.wx button:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.wx [data-w=go]{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:180px}
+.wx [data-w=won]{display:flex;gap:6px;height:32px;align-items:center}
+.wx [data-w=won] img{height:32px;border-radius:4px;display:block}
+.wx [data-w=won]:empty{display:none}
+.wx [data-w=rings] path{transition:fill .35s}
+.wx [data-w=stage]{position:fixed;inset:0;touch-action:none;-webkit-touch-callout:none;cursor:pointer}
+/* the five cards, one at a time */
+.wx [data-w=fan]{position:fixed;left:50%;top:0;z-index:4;pointer-events:none;perspective:1400px;visibility:hidden}
+.wx [data-w=fan].on{visibility:visible}
+.wx [data-w=fan] figure{position:absolute;margin:0;width:var(--c);height:calc(var(--c)*1.4);translate:-50% 0;left:0;top:0;transition:transform .38s cubic-bezier(.2,1.25,.4,1)}
+.wx [data-w=fan] figure.drag{transition:none}
+.wx [data-w=fan] .in{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(180deg);transition:transform .34s cubic-bezier(.3,1.2,.5,1)}
+.wx [data-w=fan] .up .in{transform:none}
+.wx [data-w=fan] .hit .in{transition-duration:.5s}
+.wx [data-w=fan] .in>*{position:absolute;inset:0;width:100%;height:100%;border-radius:calc(var(--c)*.045);backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 10px 26px #0007}
+.wx [data-w=fan] .bk{transform:rotateY(180deg)}
+.wx [data-w=fan] .shine{position:absolute;inset:0;border-radius:calc(var(--c)*.045);backface-visibility:hidden;-webkit-backface-visibility:hidden;transform:translateZ(1px);background:linear-gradient(115deg,#fff0 40%,#fffc 50%,#fff0 60%) 130% 0/250% 100% no-repeat;opacity:0}
+.wx [data-w=fan] .up .shine{opacity:1;background-position:-60% 0;transition:background-position .7s .18s}
+.wx [data-w=fan] .hit.up .in{box-shadow:0 0 0 1.4vmin #0000}
+.wx [data-w=fan] .charge .in{animation:wx-charge .62s linear}
+@keyframes wx-charge{0%{transform:rotateY(180deg)}15%{transform:rotateY(180deg) rotate(1.5deg) scale(1.01)}30%{transform:rotateY(180deg) rotate(-2.5deg) scale(1.02)}45%{transform:rotateY(180deg) rotate(3deg) scale(1.03)}60%{transform:rotateY(180deg) rotate(-3.5deg) scale(1.045)}75%{transform:rotateY(180deg) rotate(4deg) scale(1.06)}90%{transform:rotateY(180deg) rotate(-4deg) scale(1.07)}100%{transform:rotateY(180deg)}}
+.wx [data-w=rays]{position:fixed;left:50%;top:0;width:240vmax;height:240vmax;margin:-120vmax;border-radius:50%;background:repeating-conic-gradient(var(--ink) 0 7deg,#0000 7deg 20deg);-webkit-mask:radial-gradient(#000 12%,#0000 46%);mask:radial-gradient(#000 12%,#0000 46%);opacity:0;scale:.2;transition:opacity .3s,scale .5s cubic-bezier(.2,1.2,.4,1);animation:wx-turn 40s linear infinite;pointer-events:none}
+.wx [data-w=rays].soft{opacity:.10;scale:1}
+.wx [data-w=rays].on{opacity:.34;scale:1}
+@keyframes wx-turn{to{rotate:360deg}}
+.wx [data-w=c]{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none;z-index:3}
+.wx [data-w=c].live{pointer-events:auto;cursor:crosshair}
+@media(max-height:600px){.wx footer{gap:6px;padding:8px}
+.wx [data-w=won]{display:none}
+}
+@media (prefers-reduced-motion:reduce){.wx *{transition-duration:.01s!important}
+}
+.wx header small{display:block;font:700 15px/1.4 'Space Grotesk',system-ui,sans-serif}
+.wx footer{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}.wx header{padding-top:calc(16px + env(safe-area-inset-top,0px))}
+.wx [data-w=skip]{border:0;text-decoration:underline;text-underline-offset:3px}

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>True Lies</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Chicle&family=Outfit:wght@400;600&family=Alegreya:wght@500&family=Familjen+Grotesk:wght@700&display=swap">
+<link rel="stylesheet" href="mythic.css"><script src="mythic.js"></script>
+<style>:root{--bg:#231569;--lime:#a6ff4d}h1{font-family:Caprasimo,Georgia,serif}</style></head><body>
+<main>
+<div id="hold"><div id="card"><canvas id="fc" role="img"></canvas></div><div id="back"></div></div>
+<div class="say">
+<h1>True Lies</h1>
+<p><span class="fin" id="fin"></span> <span id="about"></span></p>
+<p id="how" aria-live="polite"></p>
+<div class="row"><button id="snd" aria-pressed="false">Play the song</button><button id="flip">See the back</button></div>
+</div></main>
+<script>{const $=i=>document.getElementById(i),still=MYTHIC.still||matchMedia('(prefers-reduced-motion:reduce)').matches;
+const cv=$('fc'),gl=cv.getContext('webgl2',{antialias:false,alpha:false});
+if(!gl)$('how').textContent='This needs WebGL 2, which this browser has turned off.';else{
+const mk=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o},P=gl.createProgram();
+gl.attachShader(P,mk(gl.VERTEX_SHADER,'in vec2 q;out vec2 v;void main(){v=q*.5+.5;gl_Position=vec4(q,0,1);}'));
+gl.attachShader(P,mk(gl.FRAGMENT_SHADER,`in vec2 v;out vec4 o;uniform sampler2D A,B,T,C,K;uniform int f;uniform vec2 r;uniform float t;
+float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}vec2 h2(vec2 p){return vec2(h(p),h(p+17.3));}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+float fb(vec2 p){return n(p)*.5+n(p*2.1+7.)*.27+n(p*4.3+3.)*.15+n(p*8.7)*.08;}
+vec3 hue(float x){return .5+.5*cos(6.2832*(x+vec3(0.,.33,.67)));}
+// brushed metal: dark to bright bands that slide with the tilt
+vec3 metal(vec3 b,vec2 q,float k){float s=.5+.5*sin(q.x*3.1*k+q.y*4.7*k+r.x*7.+r.y*5.+n(q*3.)*1.5);return b*mix(.34,1.08,s)+vec3(1.,.98,.94)*pow(s,14.)*.75;}
+// wax: how far the melted edge hangs down at x
+float drip(float x){float w=x*9.+.6*sin(x*7.),i=floor(w),d=abs(fract(w)-.5);float l=.03+.125*pow(h(vec2(i,4.)),1.6);return .052+.012*sin(x*11.)+l*sqrt(max(0.,1.-pow(d/.36,2.)))*step(d,.36);}
+void main(){vec2 q=vec2(v.x,v.y*1.4);float e=min(min(q.x,1.-q.x),min(q.y,1.4-q.y));vec4 T4=texture(T,v);float big=T4.r,sm=T4.g;
+ float s=smoothstep(-.22,.22,r.x+(fract(v.x*70.)-.5)*.30+(v.x-.5)*.16);vec3 a=texture(A,v).rgb;if(f<5)a=mix(a,texture(B,v).rgb,s);
+ a=mix(a,vec3(.03,.02,.06),smoothstep(f==5?.36:.40,f==5?.13:.06,v.y)*(f==5?.90:.86));float l=dot(a,vec3(.3,.6,.1));vec3 c=a,m=vec3(1);
+ if(f==0){c=mix(a,vec3(l),.30)*.90+.045;c+=(h(q*900.)-.5)*.06;m=metal(vec3(.80,.84,.90),q,1.);c=mix(c,m,smoothstep(.030,.026,e));c*=1.-.35*smoothstep(.004,0.,abs(e-.030));}
+ else if(f==1){vec2 g=q*7.,i=floor(g),bc=vec2(0);float d1=9.,d2=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 k=i+vec2(x,y),w=k+h2(k);float d=length(g-w);if(d<d1){d2=d1;d1=d;bc=k;}else d2=min(d2,d);}
+  vec2 nn=h2(bc+3.)*2.-1.;float gl=pow(.5+.5*sin(dot(nn,r)*7.+h(bc)*6.28+dot(q,nn)*3.),7.),ed=smoothstep(.07,.0,d2-d1);
+  c=a*mix(vec3(1.),vec3(.62,.86,1.25),.55);c+=vec3(.18,.52,1.)*gl*.85*(.35+l)+vec3(.6,.85,1.)*ed*(.14+.5*gl);m=metal(vec3(.16,.48,1.),q,1.3)+vec3(.3,.6,1.)*gl*.6;c=mix(c,m,smoothstep(.046,.042,e));}
+ else if(f==2){float w=fb(q*2.2+3.),ph=q.x*.8+q.y*1.05+w*1.5+r.x*1.1+r.y*.8;vec3 R=hue(ph);float b=smoothstep(.25,1.,.5+.5*sin(ph*5.2+1.));float sc=smoothstep(.55,.8,n(vec2(q.x*3.+q.y*9.,q.y*2.-q.x*5.)*3.));
+  c=a*(.86+.25*R)+R*(.13+.40*b)*(.45+.75*l);c=mix(c,c+.10,sc*.6);
+  float top=1.4-q.y,dr=drip(q.x),d=max(dr-top,.040-min(min(q.x,1.-q.x),q.y));
+  float in_=smoothstep(0.,.005,d);vec2 gd=vec2(drip(q.x+.006)-drip(q.x-.006),.02);float sp=pow(max(0.,1.-abs(d-.014-.008*r.y)*90.),2.);
+  vec3 wx=mix(vec3(1.,.47,.72),hue(ph*.8+.1),.55)*(.72+.35*smoothstep(0.,.03,d))+vec3(1.)*sp*.60+.10*w;wx+=pow(.5+.5*sin(ph*9.),10.)*.35;
+  c*=1.-.55*smoothstep(-.020,0.,d)*(1.-in_);c=mix(c,wx,in_);m=mix(vec3(1.),hue(ph+.2),.45)*1.08;}
+ else if(f==3){vec2 z=q-vec2(.5,.95);float an=atan(z.y,z.x),ra=.5+.5*sin(an*64.),rl=pow(.5+.5*cos(an*2.-r.x*5.-r.y*3.),5.);vec3 G=vec3(1.,.76,.26);vec3 gd=mix(vec3(.20,.09,.01),vec3(1.,.80,.34),pow(l,.72))*1.25;
+  c=mix(a,gd,.62);c+=G*ra*rl*.50*smoothstep(.12,.5,length(z))+G*ra*.07;c+=vec3(1.,.9,.6)*pow(max(0.,1.-abs(q.x+q.y*.5-.85-r.x*1.3)*5.),3.)*.38;
+  m=metal(G,q,1.);float bd=smoothstep(.072,.068,e);vec3 M=m*(.80+.25*step(.5,fract((q.x+q.y)*46.))*step(.022,e)*step(e,.056));c=mix(c,M,bd);c*=1.-.55*smoothstep(.004,0.,min(abs(e-.070),min(abs(e-.022),abs(e-.056))));}
+ else if(f==4){vec3 cr=texture(C,q*.72).rgb*2.-1.;float k=texture(K,v).r;k=max(k,0.);float open=smoothstep(.34,.62,k+cr.x*.10)*smoothstep(.040,.052,e+cr.y*.008);
+  float sh=dot(normalize(vec3(cr.xy*1.5,.7)),normalize(vec3(.45+r.x*1.1,.6+r.y,.75)));float ht=k*1.05+cr.x*.13+.20*fb(q*3.);
+  vec3 al=vec3(.78,.81,.86),hc=mix(al,vec3(1.,.74,.26),smoothstep(.10,.28,ht));hc=mix(hc,vec3(1.,.28,.55),smoothstep(.27,.42,ht));hc=mix(hc,vec3(.40,.30,1.),smoothstep(.40,.54,ht));hc=mix(hc,vec3(.15,.80,1.),smoothstep(.54,.70,ht));
+  float ef=smoothstep(.060,.040,e);hc=mix(hc,hue(q.x*.8+q.y*.9+r.x*.7)*.8+.25,ef*.85);
+  vec3 fo=hc*(.22+.95*pow(max(sh,0.),1.6))+vec3(1.)*pow(max(sh,0.),16.)*.75;fo*=.86+.24*l;
+  c=mix(fo,a*1.10+.02,open);c+=vec3(1.,.8,.5)*smoothstep(.10,.0,abs(k-.50))*.18*(1.-ef);m=mix(vec3(1.),hue(q.x*.7+r.x*.8+.1),.6)*1.1;big*=open;sm=sm*open;}
+ else{c=a*vec3(1.05,1.0,.93);float g=fb(q*26.),dk=e+.010*(fb(q*18.)-.5)+.004*(n(q*90.)-.5);vec3 pp=vec3(.955,.915,.835)*(.95+.07*g);c=mix(c*.96+.02*g,pp,smoothstep(.058,.054,dk));m=vec3(.99,.95,.86);}
+ if(f<4&&f!=2)m=metal(f==0?vec3(.92,.95,1.):f==1?vec3(.45,.78,1.):vec3(1.,.80,.32),q*.8,.9)*.62+(f==3?vec3(.46,.34,.12):vec3(.36));
+ float sd=texture(T,v+vec2(-.004,.004)).r;if(f<5)c=mix(c,vec3(0.,0.,.03),max(0.,sd-big)*.8*(f==4?step(.3,big+sd)*0.+smoothstep(.34,.62,texture(K,v).r):1.));
+ c=mix(c,m,big);c=mix(c,vec3(1.,.99,.96),sm);o=vec4(c,1);}`));
+gl.bindAttribLocation(P,0,'q');gl.linkProgram(P);gl.useProgram(P);const u={};['A','B','T','C','K'].forEach((k,i)=>gl.uniform1i(gl.getUniformLocation(P,k),i));for(const k of['f','r','t'])u[k]=gl.getUniformLocation(P,k);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const tex=(s,rep)=>{const x=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,x);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,s);gl.generateMipmap(gl.TEXTURE_2D);const w=rep?gl.REPEAT:gl.CLAMP_TO_EDGE;for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,w],[gl.TEXTURE_WRAP_T,w]])gl.texParameteri(gl.TEXTURE_2D,a,b);return x};
+const pic=async(s,rep)=>{const i=new Image;i.src=s;await i.decode();return tex(i,rep)};
+// Lettering: red holds the stamped title, green the small white type.
+const words=(ti,top,l,rt,hand)=>{const k=document.createElement('canvas');k.width=1000;k.height=1400;const x=k.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,1000,1400);x.globalCompositeOperation='lighter';x.fillStyle='#f00';x.textAlign='center';const F=z=>hand?`700 ${z}px Caveat, cursive`:`${z}px Caprasimo, serif`;x.font=F(200);const z=Math.min(hand?250:190,200*800/x.measureText(ti).width);x.font=F(z);x.fillText(ti,500,hand?1185:1205);x.fillStyle='#0f0';x.font='700 36px "Familjen Grotesk", sans-serif';x.textAlign='left';x.fillText(top||l,98,1312);x.textAlign='right';x.fillText(rt,902,1312);return tex(k)};
+const MW=100,MH=140,mask=new Float32Array(MW*MH),mb=new Uint8Array(MW*MH),mt=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,mt);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);
+const upMask=()=>{for(let i=0;i<mask.length;i++)mb[i]=mask[i]*255;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,mt);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,MW,MH,0,gl.RED,gl.UNSIGNED_BYTE,mb)};
+const dab=(x,y,a)=>{const R=11,cx=x*MW,cy=y*MH;for(let j=Math.max(0,cy-R|0);j<Math.min(MH,cy+R+1);j++)for(let i=Math.max(0,cx-R|0);i<Math.min(MW,cx+R+1);i++){const d=1-((i-cx)**2+(j-cy)**2)/(R*R);if(d>0)mask[j*MW+i]=Math.min(1,mask[j*MW+i]+d*a)}};
+const line=(a,b,k)=>{const s=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],(b[1]-a[1])*1.4)/.025));for(let i=1;i<=s;i++)dab(a[0]+(b[0]-a[0])*i/s,a[1]+(b[1]-a[1])*i/s,k);upMask()};
+// The sample card starts with a few rubs already on it.
+const foil=()=>{mask.fill(0);[[[.18,.80],[.80,.90]],[[.78,.80],[.24,.70]],[[.30,.62],[.62,.70]]].forEach(([a,b])=>line(a,b,.34));upMask()};
+const cur=MYTHIC.i,KEY='true-lies-one-take';let tl=[0,0],tg=[0,0],down=false,touched=0,lp=null,turned=false,seen=true,G={};
+const pct=()=>{let s=0;for(const m of mask)s+=m>.5;return s/mask.length};
+$('fin').textContent=[MYTHIC.name,MYTHIC.number].filter(Boolean).join(' ');$('about').textContent=MYTHIC.about;
+$('how').textContent=cur==4?'Rub the foil. The song clears up with it.':'Tilt it. The picture changes with who is looking.';
+cv.setAttribute('aria-label',`True Lies Mythic card, ${MYTHIC.name}. ${MYTHIC.about}`);if(cur==4)cv.style.touchAction='none';
+MYTHIC.back($('back'),'','','');$('flip').onclick=()=>{turned=!turned;$('hold').classList.toggle('turned',turned);$('flip').textContent=turned?'See the front':'See the back'};
+// A One Take stays rubbed on this device once most of it is off.
+const rubbed=()=>{try{return localStorage.getItem(KEY)=='1'}catch{return false}};
+// ---- touch
+const at=e=>{const b=$('hold').getBoundingClientRect();return[(e.clientX-b.left)/b.width,1-(e.clientY-b.top)/b.height]};
+const lean=e=>{const p=at(e);tg=[Math.max(-1,Math.min(1,p[0]*2-1)),Math.max(-1,Math.min(1,p[1]*2-1))];touched=performance.now();return p};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);down=true;lp=lean(e);if(cur==4)line(lp,lp,.3)};
+cv.onpointermove=e=>{if(!down&&e.pointerType!='mouse')return;const p=lean(e);if(down&&cur==4){line(lp,p,.17);lp=p;if(pct()>.5){$('how').textContent='That is the whole song. Nobody else will ever have this one.';try{localStorage.setItem(KEY,'1')}catch{}}}};cv.onpointerup=cv.onpointercancel=()=>down=false;
+// ---- song
+let ac,src,flt,playing=false;const bufs={};
+const song=async()=>{bufs.s??=fetch('true-lies.mp3').then(r=>r.arrayBuffer()).then(b=>ac.decodeAudioData(b)).catch(()=>{delete bufs.s;return null});const b=await bufs.s;if(!b||!playing)return;try{src?.stop()}catch{}src=ac.createBufferSource();src.buffer=b;src.loop=true;src.connect(flt);src.start()};
+$('snd').onclick=()=>{playing=!playing;$('snd').textContent=playing?'Stop the song':'Play the song';$('snd').setAttribute('aria-pressed',playing);if(!playing){try{src?.stop()}catch{}src=null;return}
+ if(!ac){ac=new(window.AudioContext||window.webkitAudioContext);flt=ac.createBiquadFilter();flt.type='lowpass';const g=ac.createGain();g.gain.value=.85;flt.connect(g).connect(ac.destination)}ac.resume();song()};
+// ---- draw
+const paint=(f,r,w,h)=>{[G.a,G.b,G.t,G.c,mt].forEach((x,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,x)});gl.viewport(0,0,w,h);gl.uniform1i(u.f,f);gl.uniform2f(u.r,r[0],r[1]);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
+new IntersectionObserver(e=>seen=e[0].isIntersecting).observe($('hold'));
+let last=0;const loop=now=>{requestAnimationFrame(loop);if(!seen||!G.t)return;const dt=Math.min(.05,(now-last)/1000||0);last=now;if(now-touched>2200&&!down)tg=still?[.12,.1]:[.75*Math.sin(now/1300),.45*Math.sin(now/1900+1)];const k=Math.min(1,dt*7);tl=tl.map((x,i)=>x+(tg[i]-x)*k);
+ const d=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
+ paint(cur,tl,w,h);
+ $('card').style.transform=still?'':`rotateY(${tl[0]*13}deg) rotateX(${-tl[1]*9}deg)`;
+ if(ac&&flt)flt.frequency.setTargetAtTime(cur==4?260*Math.pow(70,Math.min(1,pct()*1.5)):18000,ac.currentTime,.1)};
+const fonts=Promise.race([Promise.all(['100px Caprasimo','700 36px "Familjen Grotesk"','700 100px Caveat'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))]).catch(()=>{});
+Promise.all([pic('true-lies-a.jpg'),pic('true-lies-b.jpg'),pic('crumple.png',1),fonts]).then(([a,b,c])=>{G={a,b,c,t:words('True Lies','','TH3SCR1B3',MYTHIC.still?'':MYTHIC.number)};
+ mask.fill(0);if(cur==4&&rubbed()&&!MYTHIC.still)mask.fill(1);else if(cur==4&&MYTHIC.still)[[[.18,.80],[.80,.90]],[[.78,.80],[.24,.70]],[[.30,.62],[.62,.70]]].forEach(([a,b])=>line(a,b,.34));upMask();requestAnimationFrame(loop);document.documentElement.dataset.ready=1}).catch(()=>$('how').textContent='The artwork didn\'t load. Reload the page to try again.');
+}
+}</script></body></html>

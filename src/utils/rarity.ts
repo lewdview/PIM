@@ -80,13 +80,13 @@ export const PRESTIGE_POINTS: Record<Rarity, number> = { common: 10, uncommon: 2
  * Get the default supply cap for a rarity tier.
  * Matches backend vault-engine logic.
  */
-import { getCurrentDay } from './dayCalc';
+import { getCurrentDay, getDayIndex } from './dayCalc';
+import { gen1Run, getGen1Day, isGen1Card } from '../lib/gen1';
 
-export function getSupplyCap(rarity: Rarity, cardDay?: number): number {
+export function getSupplyCap(rarity: Rarity, cardDay?: number, today = getCurrentDay()): number {
   if (rarity === 'mythic') return 1;
 
   const day = cardDay ?? 1;
-  const today = getCurrentDay();
   const age = Math.max(0, today - day);
 
   if (age >= 180) {
@@ -118,6 +118,13 @@ export function getSupplyCap(rarity: Rarity, cardDay?: number): number {
     };
     return caps[rarity] || 250;
   }
+}
+
+/** Print run of a card (no limit for a Gen 1 Mythic, whose number says its own run), counted from when its own set released that day. */
+export function getCardSupplyCap(card: { id?: string; day?: number; rarity?: string } | null | undefined): number {
+  const rarity = (card?.rarity || 'common') as Rarity;
+  if (rarity === 'mythic' && isGen1Card(card)) return Infinity;
+  return isGen1Card(card) ? gen1Run(card?.day ?? 0, rarity) : getSupplyCap(rarity, card?.day);
 }
 
 export function getMintableCap(rarity: Rarity): number {
@@ -248,8 +255,8 @@ export function rollDailyClaimRarity(isFeaturedDay: boolean): Rarity {
   return 'common';
 }
 
-export type PackCategory = 'free' | 'bombshell' | 'taste' | 'light' | 'dark' | 'miss_out' | 'month' | 'special_picks' | 'prophecy' | 'alpha' | 'vault_token' | 'bombshell_token' | 'targeted_pull' | 'rarity_upgrade' | 'token_bundle';
-export type PackSize = 'single' | 'double' | 'triple' | 'ten' | 'twentyfive' | 'fifty' | 'bulk' | 'pouch' | 'crate' | 'stash' | 'hoard';
+export type PackCategory = 'free' | 'wax' | 'bombshell' | 'taste' | 'light' | 'dark' | 'miss_out' | 'month' | 'special_picks' | 'prophecy' | 'alpha' | 'vault_token' | 'bombshell_token' | 'targeted_pull' | 'rarity_upgrade' | 'token_bundle';
+export type PackSize = 'single' | 'box' | 'double' | 'triple' | 'ten' | 'twentyfive' | 'fifty' | 'bulk' | 'pouch' | 'crate' | 'stash' | 'hoard';
 
 export interface PackTier {
   size: PackSize | string;
@@ -285,6 +292,7 @@ export interface PackConfig {
  */
 const PROPHECY_CLOSES_AT = Date.UTC(2026, 11, 31);
 export function isPackOnSale(category: string, now = Date.now()): boolean {
+  if (category === 'wax') return getGen1Day(getDayIndex(now)) > 0;
   return category !== 'prophecy' || now < PROPHECY_CLOSES_AT;
 }
 

@@ -10,7 +10,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getSongById, type GameSong } from '@/game/api';
 import { getHighScore, getMedalForSong, getScoreHistory } from '@/game/progress';
-import { getCardByDay, type OwnedCard, type VaultCard } from '../../services/vaultService';
+import { getCardByDay, weeklyVaultCard, type OwnedCard, type VaultCard } from '../../services/vaultService';
+import { dayRouteId, gen1Number, weeklySongOf } from '../../lib/gen1';
 import { useVaultStore, getHighestOwnedCard } from '../../store/useVaultStore';
 import {
   getBombshellDayCovers,
@@ -20,7 +21,8 @@ import {
 import { getCurrentDay, getFeaturedDay } from '../../utils/dayCalc';
 import { RARITY_CONFIG, type Rarity } from '../../utils/rarity';
 
-export const songIdForDay = (day: number) => `day-${String(day).padStart(3, '0')}`;
+/** A Gen 1 weekly song has a card day past the 365 and its own song id. */
+export const songIdForDay = (day: number) => (weeklySongOf(day) ? dayRouteId(day) : `day-${String(day).padStart(3, '0')}`);
 
 /** Pull the day out of any id the app uses: day-005, card-5, bombshell-5, 5. */
 export function parseDayFromId(id: string | undefined | null): number | null {
@@ -61,8 +63,8 @@ export function useTrackDetail(day: number, songIdHint?: string) {
     let active = true;
     setLoading(true);
     Promise.all([
-      getSongById(songIdHint || songIdForDay(day)).catch(() => null),
-      getCardByDay(day).catch(() => null),
+      getSongById(weeklySongOf(day) ? songIdForDay(day) : songIdHint || songIdForDay(day)).catch(() => null),
+      weeklySongOf(day) ? weeklyVaultCard(`genone-${day}`, 'uncommon') : getCardByDay(day).catch(() => null),
     ]).then(([s, c]) => {
       if (!active) return;
       setSong(s);
@@ -110,11 +112,14 @@ export function useTrackDetail(day: number, songIdHint?: string) {
 
   const preferredCover = getCustomBombshellCover(day);
   const today = getFeaturedDay();
+  const weekly = weeklySongOf(day);
 
   return {
     day,
+    /** Set for a Gen 1 weekly song, which isn't one of the 365. */
+    weekly: weekly && { ...weekly, number: gen1Number(day)! },
     today,
-    isFuture: day > getCurrentDay(),
+    isFuture: !weekly && day > getCurrentDay(),
     loading,
     song,
     songId,

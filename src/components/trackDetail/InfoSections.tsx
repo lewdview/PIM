@@ -43,22 +43,25 @@ export function OverviewSection({ data }: { data: TrackDetailData }) {
   const setEquippedCardId = useVaultStore((s) => s.setEquippedCardId);
 
   const bpm = song?.bpm || vaultCard?.tempo || 120;
-  const duration = song?.duration || 0;
+  const bpmText = data.weekly ? '—' : song?.bpm || vaultCard?.tempo || '—';
+  const duration = song?.duration || data.weekly?.song.seconds || 0;
   const length = duration ? `${Math.floor(duration / 60)}:${String(Math.round(duration % 60)).padStart(2, '0')}` : '—';
-  const energy = vaultCard?.energy;
-  const valence = song?.valence ?? vaultCard?.valence;
+  // Weekly songs haven't been measured, so they show no traits rather than placeholder ones.
+  const energy = data.weekly ? undefined : vaultCard?.energy;
+  const valence = data.weekly ? undefined : song?.valence ?? vaultCard?.valence;
   const tags = Array.from(new Set([...(song?.moodTags || []), ...(vaultCard?.tags || [])])).slice(0, 8);
   const genres = song?.genre?.length ? song.genre : vaultCard?.genre || [];
   const description = song?.description || vaultCard?.description;
   const modifier = song ? getModifierForSong(song) : 'none';
   const songId = data.songId;
-  const dateStr = getDateFromDay(day).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  // A weekly song comes out on its Gen 1 Friday. Gen 1 day 1 follows day 365.
+  const dateStr = getDateFromDay(data.weekly ? 365 + data.weekly.number.day : day).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
-          { label: 'BPM', value: bpm },
+          { label: 'BPM', value: bpmText },
           { label: 'Notes', value: song?.notes?.length || '—' },
           { label: 'Length', value: length },
           { label: 'Difficulty', value: song?.difficultyLevel ? `LVL ${song.difficultyLevel}` : '—' },
@@ -73,7 +76,7 @@ export function OverviewSection({ data }: { data: TrackDetailData }) {
       <div className="hw-well p-4 sm:p-5 space-y-3">
         <div className="td-label">Story</div>
         <p className="text-sm leading-relaxed text-white/85">
-          {description || 'This track is part of the 365 Days of Light & Dark release archive. Each day explores dualities between intense digital energy and raw acoustic introspection.'}
+          {description || (data.weekly ? `The new song of Gen 1, week ${data.weekly.week}.` : '') || 'This track is part of the 365 Days of Light & Dark release archive. Each day explores dualities between intense digital energy and raw acoustic introspection.'}
         </p>
         <p className="text-[11px] leading-relaxed text-white/45 italic">
           "Years ago I lost much of my music in a hard drive failure. I recovered what I could. Rather than letting those songs disappear, I decided to release one every day."
@@ -83,7 +86,7 @@ export function OverviewSection({ data }: { data: TrackDetailData }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5 p-5 rounded-2xl bg-white/[0.02] border border-white/5">
         {energy !== undefined && <TraitBar label="Energy" value={energy} color="var(--shell-cyan)" />}
         {valence !== undefined && <TraitBar label="Valence" value={valence} color="var(--shell-gold)" />}
-        <TraitBar label="Tempo" value={Math.max(0.1, Math.min(1, (bpm - 50) / 130))} color="#a78bfa" display={`${bpm} BPM`} />
+        {!data.weekly && <TraitBar label="Tempo" value={Math.max(0.1, Math.min(1, (bpm - 50) / 130))} color="#a78bfa" display={`${bpm} BPM`} />}
         <div className="space-y-1.5">
           <span className="td-label">Mood</span>
           <div>

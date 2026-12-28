@@ -1,15 +1,17 @@
+import { songRouteId } from '../lib/gen1';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Layers, Flame, Star, Calendar, Zap, Gift } from 'lucide-react';
 import HeroCard from '../components/HeroCard';
 import PackShop from '../components/PackShop';
+import GenShopLinks from '../components/GenShopLinks';
 import SolitaireCanvas from '../components/SolitaireCanvas';
 // TokenShop imported no longer since replaced with Forge
 import { useVaultStore } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
 import {
-  getCardByDay, hasClaimedToday, claimDailyCard,
+  getDropCard, hasClaimedToday, claimDailyCard,
   purchasePack, buyTokenPack, getCompletedMonths, getMonthName,
   targetedPull, upgradeRarity, fuseDuplicates,
   createStripeCheckoutSession, verifyStripeSession, redirectToStripeCheckout,
@@ -313,7 +315,7 @@ export default function HomePage() {
   // Load daily card + sync token balance
   useEffect(() => {
     async function load() {
-      const card = await getCardByDay(featured);
+      const card = await getDropCard(featured);
       setDailyCard(card);
       const claimedStr = await hasClaimedToday(featured);
       setHasClaimed(claimedStr);
@@ -361,7 +363,7 @@ export default function HomePage() {
           price: 'FREE',
           cardCount: 1,
           revealType: 'cinematic',
-          redirectPath: `/play/${owned.cardId}`,
+          redirectPath: `/play/${songRouteId(owned.cardId)}`,
         });
         setTimeout(() => {
           setIsClaimingAnimation(false);
@@ -647,12 +649,14 @@ export default function HomePage() {
       {/* Hard divider */}
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
-      {/* ===== PACK SHOP ===== */}
+      <section className="px-4 md:px-8 pt-6"><GenShopLinks /></section>
+
+      {/* ===== GEN 0 PACK SHOP ===== */}
       <section className="py-6">
         <div className="px-4 md:px-8 mb-4">
           <SectionLabel label="Pack Shop" accent="var(--color-neon-cyan)" />
           <h2 className="text-[40px] brutalist-xl" style={{ '--neon-accent': 'var(--color-neon-cyan)' } as any}>
-            Rip A Pack
+            Gen 0 packs
           </h2>
         </div>
         <PackShop onPurchase={handlePurchasePack} />

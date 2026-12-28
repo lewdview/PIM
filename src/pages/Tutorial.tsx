@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { audioManager } from "../game/audio";
 import { getCurrentDay, getFeaturedDay } from "../utils/dayCalc";
-import { getCardByDay, claimDailyCard } from "../services/vaultService";
+import { getCardByDay, getDropCard, claimDailyCard } from "../services/vaultService";
 import { loadCatalog, type GameSong } from "../game/api";
 import Card from "../components/Card";
 import PackContainer from "../components/cinematic/PackContainer";
@@ -96,7 +96,7 @@ export default function Tutorial() {
     async function load() {
       try {
         const today = getFeaturedDay();
-        const card = await getCardByDay(today);
+        const card = await getDropCard(today);
         setDailyCard(card);
 
         const loadedCatalog = await loadCatalog();
@@ -104,7 +104,7 @@ export default function Tutorial() {
 
         const matched =
           loadedCatalog.find((s) => s.day === today) ||
-          loadedCatalog.find((s) => s.id === card?.id) ||
+          loadedCatalog.find((s) => s.day === card?.day) ||
           loadedCatalog.find((s) => s.day === today % (loadedCatalog.length || 1)) ||
           loadedCatalog[0];
         setDailySong(matched);

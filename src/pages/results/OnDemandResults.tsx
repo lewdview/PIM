@@ -7,6 +7,7 @@
 // One step timeline drives every reveal and every sound, so nothing plays that
 // the player can't see. Tap or press any key to skip to the end.
 
+import MythicViewer from '@/components/MythicViewer';
 import { useChromeHold } from '@/hooks/useChromeHold';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, Film, Home, Lock, Play, RotateCcw, Share2 } from 'lucide-react';
@@ -68,6 +69,15 @@ export interface WeeklyCardState {
   fresh?: boolean;
 }
 
+/** A song's Dedicated card, earned with a full combo. */
+export interface DedicatedCardState {
+  status: 'missed' | 'claiming' | 'claimed' | 'failed' | 'needs-account';
+  misses?: number;
+  cardId?: string;
+  place?: number;
+  fresh?: boolean;
+}
+
 export type ClaimStatus = 'idle' | 'checking' | 'ready' | 'claiming' | 'claimed' | 'failed';
 
 export interface OnDemandResultsProps {
@@ -93,6 +103,8 @@ export interface OnDemandResultsProps {
   };
   weeklyCard?: WeeklyCardState;
   onClaimWeeklyCard?: () => void;
+  dedicated?: DedicatedCardState & { title: string; to: string };
+  onClaimDedicated?: () => void;
   reward: {
     eligible: boolean;
     /** Why the prize is disabled, when not eligible. */
@@ -245,6 +257,7 @@ export default function OnDemandResults(p: OnDemandResultsProps) {
     return () => clearTimeout(t);
   }, [passed, step, count]);
 
+  const [heldMythic, setHeldMythic] = useState(false);
   const [revealCard, setRevealCard] = useState<string | null>(null);
   const revealPlayed = useRef(false);
   useEffect(() => {
@@ -459,6 +472,39 @@ export default function OnDemandResults(p: OnDemandResultsProps) {
                   Tap to retry
                 </button>
               </>
+            )}
+          </div>
+        )}
+
+        {p.dedicated && (
+          <div className="cr-card" data-tone={p.dedicated.status === 'claimed' ? 'prize' : 'quiet'} data-testid="dedicated-card">
+            <div className="cr-card-tab">Dedicated card</div>
+            {p.dedicated.status === 'claimed' ? (
+              <>
+                <p className="cs-hook">{p.dedicated.fresh ? `Full combo. You’re number ${p.dedicated.place} to earn it.` : 'You already earned this one.'}</p>
+                <div className="cs-detail-actions">
+                  <button type="button" className="btn-3d" data-tone="gold" onClick={() => setHeldMythic(true)}>Pick it up</button>
+                </div>
+                <p className="cs-lock-note">Who the song is for is on the back. It’s never sold.</p>
+                {heldMythic && p.dedicated.cardId && <MythicViewer cardId={p.dedicated.cardId} edition={1000 + (p.dedicated.place ?? 1)} onClose={() => setHeldMythic(false)} />}
+              </>
+            ) : p.dedicated.status === 'claiming' ? (
+              <button type="button" className="btn-3d cr-claim" data-tone="quiet" disabled>
+                <span className="cr-spin" /> Full combo. Getting your Dedicated card…
+              </button>
+            ) : p.dedicated.status === 'failed' ? (
+              <>
+                <div className="cs-lock-note">Your card couldn’t be added just now. Your run is saved.</div>
+                <button type="button" className="btn-3d cr-claim" data-tone="vermilion" onClick={p.onClaimDedicated}>Tap to retry</button>
+              </>
+            ) : p.dedicated.status === 'needs-account' ? (
+              <div className="cs-lock-note">
+                <Lock size={14} style={{ verticalAlign: '-2px' }} /> Full combo! {account.state === 'guest' ? 'Sign in' : 'Claim a username'} to keep the Dedicated card
+              </div>
+            ) : (
+              <div className="cs-lock-note">
+                <Lock size={14} style={{ verticalAlign: '-2px' }} /> Hit every note to earn the card that says who this song is for{p.dedicated.misses ? `. You missed ${p.dedicated.misses}` : ''}
+              </div>
             )}
           </div>
         )}

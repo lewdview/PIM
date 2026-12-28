@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en" data-only="dedicated"><head><meta charset="utf-8">
+<title>Without You</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Chicle&family=Outfit:wght@400;600&family=Alegreya:wght@500&family=Familjen+Grotesk:wght@700&display=swap">
+<link rel="stylesheet" href="mythic.css"><script src="mythic.js"></script>
+<style>:root{--bg:#123c40;--ink:#fff;--lime:#ffc46b}h1{font-family:Caprasimo,Georgia,serif}canvas{touch-action:none;cursor:pointer}</style></head><body>
+<main>
+<div id="hold"><div id="card"><canvas id="c" role="img" tabindex="0" aria-label="Without You, Dedicated card. Half of the picture is erased. Hold your hand on it, or hold the space bar, and it comes back."></canvas></div><div id="back"></div></div>
+<div class="say">
+<h1>Without You</h1>
+<p><span class="fin" id="fin"></span> <span id="about"></span></p>
+<p>A son learns to stand without the hand that used to land beside his on the floor.</p>
+<p id="how" aria-live="polite"></p>
+<div class="row"><button id="flip">Read the back</button><button id="snd" aria-pressed="false">Play the song</button></div>
+</div></main>
+<script>{
+const $=i=>document.getElementById(i),still=MYTHIC.still||matchMedia('(prefers-reduced-motion:reduce)').matches;
+// ---- one shader, eight materials
+const cv=$('c'),gl=cv.getContext('webgl2',{antialias:false,alpha:false});
+if(!gl)$('how').textContent='This needs WebGL 2, which this browser has turned off.';else{
+const mk=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o},P=gl.createProgram();
+gl.attachShader(P,mk(gl.VERTEX_SHADER,'in vec2 q;out vec2 v;void main(){v=q*.5+.5;gl_Position=vec4(q,0,1);}'));
+gl.attachShader(P,mk(gl.FRAGMENT_SHADER,`in vec2 v;out vec4 o;uniform sampler2D A,B,M;uniform int mode;uniform float t,lvl,on,glitch;uniform vec2 p;uniform vec3 au;
+float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+float fb(vec2 p){return n(p)*.5+n(p*2.1+7.)*.27+n(p*4.3+3.)*.15+n(p*8.7)*.08;}
+float cap(vec2 p,vec2 a,vec2 b,float r){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.))-r;}
+// a palm print: palm, four fingers, a thumb on side s
+float hand(vec2 p,float s){p.x*=s;float d=length(max(abs(p-vec2(0,-.005))-vec2(.030,.034),0.))-.036;
+ d=min(d,cap(p,vec2(-.050,.082),vec2(-.062,.150),.0165));d=min(d,cap(p,vec2(-.018,.092),vec2(-.021,.188),.0175));d=min(d,cap(p,vec2(.017,.092),vec2(.022,.180),.0170));d=min(d,cap(p,vec2(.049,.078),vec2(.064,.140),.0148));return min(d,cap(p,vec2(-.074,.004),vec2(-.118,.062),.0185));}
+void main(){vec2 q=vec2(v.x,v.y*1.4);vec3 c;float m=texture(M,v).r;
+if(mode==0){float w=fb(q*2.6+vec2(t*.07,-t*.05)+fb(q*3.+t*.04)),f=clamp((1.-smoothstep(.05,.75,m))*(.62+.75*w),0.,1.);
+ vec3 b=(textureLod(A,v,f*6.).rgb*2.+textureLod(A,v+vec2(.012,.01)*f,f*6.).rgb+textureLod(A,v-vec2(.012,.01)*f,f*6.).rgb)*.25;
+ c=mix(b,mix(vec3(.98,.70,.95),vec3(.72,.62,1.),w*1.3-.2),f*.80);float e=smoothstep(.1,.3,m)*(1.-smoothstep(.3,.6,m));c+=e*.10;}
+else if(mode==1){float s=lvl+.013*sin(v.x*13.+t*1.9)+.008*sin(v.x*29.-t*2.7),d=s-v.y;vec2 u=v;
+ if(d>0.){float k=min(d*8.,1.);u.x+=.010*k*sin(v.y*38.+t*2.2);u.y+=.006*k*sin(v.x*31.-t*1.7);c=textureLod(A,u,min(d*4.,2.2)).rgb;
+  float ca=pow(1.-abs(n(q*9.+vec2(t*.5,t*.3))-n(q*9.-vec2(t*.4,-t*.35)))*1.6,6.);c=c*mix(vec3(.55,.85,1.05),vec3(.07,.17,.42),smoothstep(0.,.85,d))+vec3(.35,.75,1.)*max(ca,0.)*.22*exp(-d*3.);
+  for(int i=0;i<9;i++){float f=float(i),r=.006+.010*h(vec2(f,2.)),y=fract(h(vec2(f,5.))+t*(.05+.05*h(vec2(f,9.))))*1.4;vec2 b=vec2(h(vec2(f,1.))+.02*sin(t*2.+f*4.),y);float l=length(q-b);c+=vec3(.6,.9,1.)*smoothstep(.003,.0,abs(l-r))*.7;}
+ }else c=texture(A,v).rgb;c=mix(c,vec3(.93,.99,1.),smoothstep(.010,.0,abs(d-.004))*.95);c+=vec3(.5,.8,1.)*smoothstep(.05,0.,abs(d))*.12;}
+else if(mode==2){vec3 a=texture(A,v).rgb,b=texture(B,v).rgb;float l=length(q-vec2(p.x,p.y*1.4)),r=.27*on,i=smoothstep(r,r-.05,l),g=exp(-pow(max(l-r,0.)*5.,1.3))*on;
+ c=a*mix(1.,.42+.4*g,on)+vec3(.32,.05,.75)*g*.38;c=mix(c,pow(b,vec3(.92))*1.32+vec3(.05,0.,.14),i);c+=vec3(.75,.45,1.)*smoothstep(.012,0.,abs(l-r))*on*.8;}
+else if(mode==3){vec3 a=texture(A,v).rgb,b=texture(B,v).rgb;float l=dot(b,vec3(.35,.5,.25)),g=smoothstep(0.,1.,m);float bl=dot(textureLod(B,v,4.).rgb,vec3(.35,.5,.25));
+ c=a*vec3(.055,.085,.11);vec3 ph=vec3(.35,1.,.62)*(pow(l,.85)*1.25+bl*.22);c+=mix(ph,b*1.35+ph*.25,smoothstep(.62,1.,g))*smoothstep(0.,.55,g)*min(1.,g*1.5);}
+else if(mode==4){float j=step(.86,h(vec2(floor(v.y*26.),floor(t*14.))))*glitch;vec2 u=v+vec2((h(vec2(floor(v.y*26.),floor(t*14.)+3.))-.5)*.22*j,0.);
+ c=vec3(texture(A,u+vec2(.018*glitch,0)).r,texture(A,u).g,texture(A,u-vec2(.018*glitch,0)).b);c*=.62+.62*au.x*(1.-v.y*.4)+.28*au.y;c+=vec3(1.,.55,.1)*au.z*.22*pow(max(0.,1.-length(q-vec2(.5,1.0))*1.3),2.);c=mix(c,c*vec3(1.3,.4,.3),glitch*.55);}
+else if(mode==6){vec3 a=texture(A,v).rgb;float l=dot(a,vec3(.3,.6,.1)),bl=dot(textureLod(A,v,3.5).rgb,vec3(.3,.6,.1)),g=fb(q*13.),x0=.53+.09*(fb(vec2(q.y*4.,3.))-.5)+.03*(n(q*46.)-.5),er=smoothstep(x0+.012,x0-.012,v.x);
+ vec2 mine=vec2(clamp(p.x,.66,.82),clamp(p.y*1.4,.24,.95)),his=mine+vec2(-.36,.035);
+ vec3 pap=vec3(.955,.925,.865)*(.93+.10*g);pap-=clamp(abs(l-bl)*1.2,0.,1.)*vec3(.20,.21,.22)*(.55+au.x);pap-=.05*smoothstep(.45,.75,fb(vec2(q.x*2.+q.y*7.,q.y*1.3-q.x*3.)));
+ float dd=length(q-his)+.16*(fb(q*5.)-.5),back=smoothstep(lvl*1.75,lvl*1.75-.4,dd)*smoothstep(0.,.08,lvl);back=max(back,au.x*(.55+.45*g));
+ vec3 warm=a*vec3(1.24,1.08,.90)+vec3(.10,.055,.0)*exp(-length(q-vec2(.30,.45))*3.);
+ c=mix(a*mix(.72,1.05,lvl),mix(pap,warm,back),er);
+ float m1=hand((q-mine)/.92,1.),m2=hand((q-his)/1.10,-1.),tx=.72+.4*fb(q*30.);
+ c=mix(c,vec3(.80,.95,1.),smoothstep(.006,-.006,m1)*.78*tx*on);c+=vec3(.35,.6,.75)*exp(-max(m1,0.)*26.)*.35*on;
+ c=mix(c,vec3(1.,.66,.20),smoothstep(.006,-.006,m2)*.92*tx*glitch);c=mix(c,vec3(1.,.72,.30),exp(-max(m2,0.)*15.)*.50*glitch);}
+else if(mode==7){float ed=mix(.055,1.03,lvl),hush=on;vec3 a=texture(A,v).rgb;
+ if(v.x<ed){float sp=exp(-abs(v.x-ed)*4.)*(1.-lvl);c=a*mix(vec3(1.0,.42,.30),vec3(1.12),hush)*mix(.75,1.08,lvl)+vec3(1.,.86,.25)*sp*.35*hush;}
+ else{float x=(v.x-ed)/(1.03-ed),k=fract(v.y*17.),sl=smoothstep(0.,.85,k);float st=step(.09,x)*step(x,.91)*step(.045,v.y)*step(v.y,.965)*(1.-smoothstep(.0,.004,abs(v.y-.5)-.02)*0.);
+  vec3 w=vec3(.27,.19,.105)*(.72+.35*fb(vec2(x*5.,v.y*60.)));c=mix(w*1.15,w*(.35+.9*sl),st);float gap=st*(1.-smoothstep(.0,.16,k));
+  c+=mix(vec3(.9,.16,.06),vec3(1.,.84,.24),hush)*gap*(.62+.55*hush*(.35+lvl));c*=mix(.55,1.,x*.4+.6);vec3 b=texture(B,vec2(x,v.y)).rgb;c=max(c,b*st*mix(.55,.95,hush)*step(.04,dot(b,vec3(1))));}
+ c+=vec3(1.,.93,.55)*smoothstep(.010,0.,abs(v.x-ed))*(.45+.55*hush)*(1.-smoothstep(.96,1.,lvl));}
+else c=texture(A,v).rgb;
+o=vec4(c,1);}`));gl.bindAttribLocation(P,0,'q');gl.linkProgram(P);gl.useProgram(P);
+const U=x=>gl.getUniformLocation(P,x),u={};for(const x of['A','B','M','mode','t','lvl','on','glitch','p','au'])u[x]=U(x);gl.uniform1i(u.A,0);gl.uniform1i(u.B,1);gl.uniform1i(u.M,2);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+// Bake the song's name into its picture, so the fog, water and light act on it too.
+const bake=async(src,word,hi,kind)=>{const i=src&&new Image;if(i){i.src=src+'.jpg';await i.decode()}const k=document.createElement('canvas');k.width=1000;k.height=1400;const x=k.getContext('2d');if(i)x.drawImage(i,0,0,1000,1400);
+ let g=x.createLinearGradient(0,kind=='without'?1230:980,0,1400);g.addColorStop(0,'#0b071000');g.addColorStop(.55,'#0b0710dd');g.addColorStop(1,'#0b0710');x.fillStyle=g;x.fillRect(0,980,1000,420);g=x.createLinearGradient(0,0,0,130);g.addColorStop(0,'#0b0710cc');g.addColorStop(1,'#0b071000');x.fillStyle=g;x.fillRect(0,0,1000,130);
+ if(!i){x.clearRect(0,0,1000,1400);x.fillStyle='#000';x.fillRect(0,0,1000,1400)}
+ if(kind=='without'){g=x.createLinearGradient(0,0,0,420);g.addColorStop(0,'#0b0710d0');g.addColorStop(1,'#0b071000');x.fillStyle=g;x.fillRect(0,0,1000,420)}
+ let z=210;word??='You';x.font=`${z}px Caprasimo`;z=Math.min(230,z*880/x.measureText(word).width);x.font=`${z}px Caprasimo`;x.textAlign='center';x.fillStyle=hi;if(kind=='without'){x.font='100px Caprasimo';x.fillText('Without',752,150);x.font='215px Caprasimo';x.fillStyle='#ffc46b';x.fillText('You',262,330)}else x.fillText(word,500,1262);
+if(i){x.font='700 38px "Familjen Grotesk"';x.fillStyle='#fff';x.textAlign='left';x.fillText(kind=='shhh'?'TH3SCR1B3 feat. Frank':'TH3SCR1B3',48,1356);x.textAlign='right';x.fillText(MYTHIC.still?'':'Dedicated',952,1356)}
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,k);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t};
+let down=false,used=false,p=[.5,.62],lvl=0,on=0,glitch=0,t=0,clear=0,au=[0,0,0],held=0,keep=0;
+// ---- song
+let ac,src,flt,gain,an,fd,playing=false;const bufs={};
+const song=async()=>{bufs.s??=fetch('without-you.mp3').then(r=>r.arrayBuffer()).then(b=>ac.decodeAudioData(b)).catch(()=>{delete bufs.s;return null});const b=await bufs.s;if(!b||!playing)return;try{src?.stop()}catch{}src=ac.createBufferSource();src.buffer=b;src.loop=true;src.connect(flt);src.start()};
+$('snd').onclick=()=>{playing=!playing;$('snd').textContent=playing?'Stop the song':'Play the song';$('snd').setAttribute('aria-pressed',playing);if(!playing){try{src?.stop()}catch{}src=null;return}
+ if(!ac){ac=new(window.AudioContext||window.webkitAudioContext);flt=ac.createBiquadFilter();flt.type='lowpass';gain=ac.createGain();flt.connect(gain).connect(ac.destination)}ac.resume();song()};
+// ---- touch: lay a hand on it and stay
+const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height]};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);used=down=true;p=at(e)};cv.onpointermove=e=>{if(down)p=at(e)};cv.onpointerup=cv.onpointercancel=()=>down=false;
+cv.onkeydown=e=>{if(e.key==' '||e.key=='Enter'){e.preventDefault();used=down=true}};cv.onkeyup=cv.onblur=()=>down=false;
+const how=x=>{if($('how').textContent!=x)$('how').textContent=x};
+const step=dt=>{t+=still&&!down?0:dt;const k=x=>Math.min(1,dt*x);
+ held=down?held+dt:0;on+=((down?1:0)-on)*k(down?6:2);glitch+=((held>.9?1:0)-glitch)*k(held>.9?1.8:.42);lvl+=((held>1.5?1:0)-lvl)*k(held>1.5?.75:.38);if(lvl>.75&&down)keep=Math.min(.55,keep+dt*.016);au=[keep,0,0];clear=.12+.88*lvl;
+ how(used?down&&held>1.5?'Stay.':!down&&keep>.03?'A little more stays each time.':'Lay your hand on it, and stay.':'Lay your hand on it, and stay.');
+ if(ac){flt.frequency.setTargetAtTime(260*Math.pow(70,clear),ac.currentTime,.08);gain.gain.setTargetAtTime(.45+.45*clear,ac.currentTime,.1)}};
+let A;const draw=()=>{const d=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);if(!A)return;
+ for(const x of[1,2,0]){gl.activeTexture(gl.TEXTURE0+x);gl.bindTexture(gl.TEXTURE_2D,A)}
+ gl.uniform1i(u.mode,6);gl.uniform1f(u.t,t);gl.uniform1f(u.lvl,lvl);gl.uniform1f(u.on,on);gl.uniform1f(u.glitch,glitch);gl.uniform2f(u.p,p[0],p[1]);gl.uniform3fv(u.au,au);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
+let last=0;const loop=n=>{const dt=Math.min(.05,(n-last)/1000||0);last=n;step(dt);draw();requestAnimationFrame(loop)};
+Promise.race([Promise.all([document.fonts.load('100px Caprasimo'),document.fonts.load('700 38px "Familjen Grotesk"')]),new Promise(r=>setTimeout(r,2500))]).catch(()=>{}).then(()=>bake('without-you',undefined,'#ffc46b','without')).then(x=>{A=x;requestAnimationFrame(loop);document.documentElement.dataset.ready=1}).catch(()=>how('The artwork didn\'t load. Reload the page to try again.'));
+let turned=false;$('flip').onclick=()=>{turned=!turned;$('hold').classList.toggle('turned',turned);$('flip').textContent=turned?'See the front':'Read the back'};
+MYTHIC.back($('back'),'For my dad','About my dad not being here. He died, and my starts erased. Half of the start of me is now gone.','Without You, by TH3SCR1B3.');
+$('fin').textContent='Dedicated.';$('about').textContent=MYTHIC.earned||MYTHIC.about;
+}
+}</script></body></html>

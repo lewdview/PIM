@@ -21,6 +21,8 @@ import { PackToken, MysteryPack, MYSTERY_ACCENTS } from './PackToken';
 import InvitePanel from './InvitePanel';
 import { CLAW_CREDITS_EVENT } from '../../services/inviteService';
 import { logAnalyticsEvent } from '../../services/telemetryService';
+import { usePackStock } from '../../hooks/usePackStock';
+import { packDay, toppersLeft } from '../../lib/packStock';
 import { clawPrizePacks, clawPrizeWeight, rollClawPrize, type PitPack } from './clawPits';
 import '../../styles/vaultShop.css';
 import '../../styles/clawMachine.css';
@@ -35,7 +37,9 @@ export default function BonusClawPage() {
   const user = useAuthStore(s => s.user);
   const { startReveal, addToCollection, loadVaultData } = useVaultStore();
 
-  const packs = useMemo(() => clawPrizePacks('dark'), []);
+  const { minted } = usePackStock();
+  const boxesLeft = minted && packDay() > 0 ? toppersLeft(minted).reduce((n, t) => n + t.left, 0) : 0;
+  const packs = useMemo(() => clawPrizePacks('dark', boxesLeft), [boxesLeft]);
   // Prize list with the chance of each pack, biggest packs last.
   const odds = useMemo(() => {
     const total = packs.reduce((sum, p) => sum + clawPrizeWeight(p), 0);

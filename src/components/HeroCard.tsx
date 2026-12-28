@@ -5,6 +5,9 @@ import type { VaultCard } from '../services/vaultService';
 import { useLiveClaimCount } from '../hooks/useLiveClaimCount';
 import { RARITY_CONFIG } from '../utils/rarity';
 import { getCoverUrlForRarity, useSmartCoverArt } from '../utils/rarityArtwork';
+import { useLocation } from 'wouter';
+import { isGen1Card } from '../lib/gen1';
+import Card from './Card';
 import RarityBadge from './RarityBadge';
 import AudioPreview from './AudioPreview';
 import OneOfOneOutline from './OneOfOneOutline';
@@ -27,6 +30,7 @@ export default function HeroCard({ card, hasClaimed, onClaim, day }: HeroCardPro
   const { count: realClaimedCount } = useLiveClaimCount(day);
   const { src: coverUrl, failed: imgFailed, handleError: handleImgError, isSquare } = useSmartCoverArt(card.coverUrl, card.rarity);
 
+  const [, setLocation] = useLocation();
   const rc = RARITY_CONFIG[card.rarity] || RARITY_CONFIG.common;
 
   useEffect(() => {
@@ -52,6 +56,17 @@ export default function HeroCard({ card, hasClaimed, onClaim, day }: HeroCardPro
     if ((e.target as HTMLElement).closest('.audio-preview-btn')) return;
     setIsFaceDown(!isFaceDown);
   };
+
+  if (isGen1Card(card)) {
+    return (
+      <section className="py-8 grid gap-4 justify-items-center">
+        <div className="w-full max-w-[300px]"><Card card={{ ...card, rarity: 'uncommon' }} showAudio onInfo={() => setLocation(`/day/${card.day}`)} /></div>
+        {hasClaimed
+          ? <p className="font-bold">Claimed today</p>
+          : <button type="button" onClick={onClaim} className="btn-3d" data-tone="gold" data-size="lg"><Gift size={18} /> Claim free card</button>}
+      </section>
+    );
+  }
 
   return (
     <section className="relative py-8">

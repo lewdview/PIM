@@ -1,4 +1,6 @@
 // Day calculation logic — Day 1 = January 1, 2026
+import { GEN1_SCHEDULE } from '../data/gen1Schedule.ts';
+
 const EPOCH = new Date('2026-01-01T00:00:00');
 
 const MONTHS = [
@@ -16,14 +18,21 @@ const MONTHS = [
   { name: 'december', start: 335, end: 365 },
 ] as const;
 
-/** Days since the epoch, uncapped (keeps counting past day 365). Rolls over at local midnight. */
-export function getDayIndex(): number {
-  return Math.floor((Date.now() - EPOCH.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+/** Gen 1 opens everywhere at once: 5 PM in Tucson on Dec 31, 2026. */
+export const GEN1_LAUNCH = Date.parse('2027-01-01T00:00:00Z');
+
+/**
+ * Days since the epoch, uncapped (keeps counting past day 365). Rolls over at local midnight,
+ * except into Gen 1 (day 366), which starts for everyone at the launch moment.
+ */
+export function getDayIndex(now = Date.now()): number {
+  const index = Math.floor((now - EPOCH.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+  return now < GEN1_LAUNCH ? Math.min(365, index) : Math.max(366, index);
 }
 
-/** The day whose song and card are featured. After day 365 the calendar starts over at day 1. */
+/** The day whose song and card are featured. After day 365 the songs follow the Gen 1 story. */
 export function getFeaturedDay(index = getDayIndex()): number {
-  return ((Math.max(1, index) - 1) % 365) + 1;
+  return index <= 365 ? Math.max(1, index) : GEN1_SCHEDULE[(index - 366) % 365];
 }
 
 /**
@@ -31,7 +40,7 @@ export function getFeaturedDay(index = getDayIndex()): number {
  * isn't today's. Yesterday and tomorrow count, since the server runs on UTC.
  */
 export function getDailyClaimIndex(day: number, index = getDayIndex()): number | null {
-  return [index, index - 1, index + 1].find((i) => i >= 1 && getFeaturedDay(i) === day) ?? null;
+  return [index, index - 1, index + 1].find((i) => i >= 1 && (i <= 365 || index > 365) && getFeaturedDay(i) === day) ?? null;
 }
 
 /** Newest day that is out. Stays at 365 once the year is done: for daily limits use getDayIndex. */
@@ -67,11 +76,19 @@ export function formatDate(day: number): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-export function getTimeUntilNextDay(): { hours: number; minutes: number; seconds: number } {
-  const now = new Date();
-  const tomorrow = new Date(now);
-  tomorrow.setHours(24, 0, 0, 0);
-  const diff = tomorrow.getTime() - now.getTime();
+/** When the day index next goes up. */
+function getNextDayStart(now: number): number {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  const index = getDayIndex(now);
+  if (index === 365) return GEN1_LAUNCH;
+  // Where launch falls before local midnight, that midnight is still day 1 of Gen 1.
+  if (getDayIndex(next.getTime()) === index) next.setDate(next.getDate() + 1);
+  return next.getTime();
+}
+
+export function getTimeUntilNextDay(now = Date.now()): { hours: number; minutes: number; seconds: number } {
+  const diff = getNextDayStart(now) - now;
 
   return {
     hours: Math.floor(diff / (1000 * 60 * 60)),

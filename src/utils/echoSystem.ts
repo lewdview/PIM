@@ -20,6 +20,7 @@
 import type { Rarity } from './rarity';
 import { getAdminConfig } from './adminConfig';
 import { supabase } from '../services/supabaseClient';
+import { isGen1CardId } from '../lib/gen1';
 
 // ===== ECHO CARD TYPE =====
 
@@ -244,7 +245,7 @@ export function burnCardToEcho(card: {
 
   const echo: EchoCard = {
     id: `echo-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    sourceCardId: `card-${card.day}`,
+    sourceCardId: isGen1CardId(card.id) ? card.id : `card-${card.day}`,
     sourceTitle: card.title,
     sourceDay: card.day,
     sourceMood: card.mood,

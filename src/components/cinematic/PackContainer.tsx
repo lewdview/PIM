@@ -345,7 +345,7 @@ function FoilPackShell({ meta, phase, cut }: { meta: RevealPackMeta; phase: Phas
       coverUrl={coverUrl}
       fallbackCoverUrl={isBombshell ? '/data/packs/bs_cover.png' : undefined}
       category={meta.category}
-      fullArt={isBombshell}
+      fullArt={isBombshell || meta.category === 'wax'}
       cardCount={meta.cardCount || 1}
       tagline={isBombshell ? 'Bombshell anime graffiti cards' : variant.tagline}
       active={!isTorn}
@@ -415,8 +415,14 @@ function FoilPackShell({ meta, phase, cut }: { meta: RevealPackMeta; phase: Phas
 /** Tear line for each pack design, in % from the top. */
 const CYBER_TEAR_Y = 49;
 
+/** The pack style option is for Gen 0 packs. A wax pack always opens as printed. */
+const usePackStyle = (category?: string) => {
+  const style = useVaultStore((s) => s.packDesignStyle);
+  return category === 'wax' ? 'classic_foil' : style;
+};
+
 function PackShell({ meta, phase, sampleCard, cut }: { meta: RevealPackMeta; phase: Phase; sampleCard?: OwnedCard['card']; cut: SlashCut | null }) {
-  const packDesignStyle = useVaultStore((s) => s.packDesignStyle);
+  const packDesignStyle = usePackStyle(meta.category);
   if (packDesignStyle !== 'cyber_cartridge') return <FoilPackShell meta={meta} phase={phase} cut={cut} />;
   return <CyberPackShell meta={meta} phase={phase} sampleCard={sampleCard} cut={cut} />;
 }
@@ -1208,7 +1214,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
   // opens behind the pointer along the tear line, shaped by the stroke; crossing
   // most of the pack rips it. Letting go early heals the cut.
 
-  const packDesignStyle = useVaultStore((s) => s.packDesignStyle);
+  const packDesignStyle = usePackStyle(meta.category);
   const tearY = packDesignStyle === 'cyber_cartridge' ? CYBER_TEAR_Y : FOIL_TEAR_Y;
   const tearBand = packDesignStyle === 'cyber_cartridge' ? 7 : 3.5;
   const packRef = useRef<HTMLDivElement>(null);

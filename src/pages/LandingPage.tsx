@@ -1,14 +1,18 @@
+import { songRouteId } from '../lib/gen1';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation } from 'wouter';
 import { Layers, Flame, Star, Calendar, Zap, Monitor, Clock, Play, Gift, Shield, Sparkles, AlertTriangle, Image as ImageIcon, Terminal, X } from 'lucide-react';
 import Card from '../components/Card';
 import PackShop from '../components/PackShop';
-import { useVaultStore, ownsCardForDay } from '../store/useVaultStore';
+import { Gen1WeeklySong } from '../components/Gen1WeeklySong';
+import GenShopLinks from '../components/GenShopLinks';
+import { isGen1Card } from '../lib/gen1';
+import { useVaultStore, ownsDropForDay } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
 import {
-  getCardByDay, hasClaimedToday, claimDailyCard, silentClaimGuestDailyCard,
+  getDropCard, hasClaimedToday, claimDailyCard, silentClaimGuestDailyCard,
   purchasePack, buyTokenPack, getCompletedMonths, getMonthName, getClaimedCountForDay,
   targetedPull, upgradeRarity, fuseDuplicates,
   redeemBonusCode, fetchAllCards, findCardWithFallback,
@@ -411,7 +415,7 @@ export default function LandingPage() {
   // Fetch daily card and match it with game level
   useEffect(() => {
     async function load() {
-      const card = await getCardByDay(featured);
+      const card = await getDropCard(featured);
       setDailyCard(card);
       const claimedStr = await hasClaimedToday(featured);
       setHasClaimed(claimedStr);
@@ -465,7 +469,7 @@ export default function LandingPage() {
           price: 'FREE',
           cardCount: 1,
           revealType: 'cinematic',
-          redirectPath: `/play/${owned.cardId}`,
+          redirectPath: `/play/${songRouteId(owned.cardId)}`,
         });
         setTimeout(() => {
           setIsClaimingAnimation(false);
@@ -484,7 +488,7 @@ export default function LandingPage() {
   // Direct play launcher (claim-first: today's free card is claimed silently before entering play)
   const handlePlayNow = useCallback(async () => {
     if (songId) {
-      if (!ownsCardForDay(collection, featured)) {
+      if (!ownsDropForDay(collection, featured)) {
         try {
           await useVaultStore.getState().silentClaimDailyDrop(featured);
         } catch (err) {
@@ -730,7 +734,7 @@ export default function LandingPage() {
                   style={{
                     transformStyle: 'preserve-3d',
                     width: 'min(330px, 80vw)',
-                    aspectRatio: '3 / 4',
+                    aspectRatio: isGen1Card(dailyCard) ? '5 / 7' : '3 / 4',
                     cursor: 'pointer',
                   }}
                   className="relative z-20"
@@ -744,7 +748,7 @@ export default function LandingPage() {
                     style={{ background: `${RARITY_CONFIG[dailyCard.rarity]?.color || '#ff9900'}40` }} />
                   
                   {/* actual Card element */}
-                  <div className="relative w-full h-full rounded-2xl overflow-hidden" style={{
+                  <div className="relative w-full h-full rounded-2xl overflow-hidden" style={isGen1Card(dailyCard) ? undefined : {
                     border: `2px solid rgba(255,215,0,0.42)`,
                     boxShadow: `
                       inset 0 1px 0 rgba(255,255,255,0.3),
@@ -754,10 +758,11 @@ export default function LandingPage() {
                     `,
                   }}>
                     <Card
-                      card={{ ...dailyCard, claimedCount: realClaimedCount }}
+                      card={isGen1Card(dailyCard) ? { ...dailyCard, rarity: 'uncommon', claimedCount: realClaimedCount } : { ...dailyCard, claimedCount: realClaimedCount }}
                       interactive={false}
                       showAudio
                       isDailyOrigin={false}
+                      onInfo={() => setLocation(`/day/${dailyCard.day}`)}
                     />
                   </div>
                 </motion.div>
@@ -806,7 +811,7 @@ export default function LandingPage() {
                   {/* Claim count */}
                   <div className="hw-badge">
                     <span className="hw-led" data-color="acid" />
-                    <span>{realClaimedCount}/100 CLAIMED TODAY · MYTHIC CHANCE ACTIVE</span>
+                    <span>{isGen1Card(dailyCard) ? 'Free Gen 1 card, one a day' : `${realClaimedCount}/100 CLAIMED TODAY · MYTHIC CHANCE ACTIVE`}</span>
                   </div>
                 </div>
 
@@ -905,12 +910,15 @@ export default function LandingPage() {
       {/* Hard divider */}
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
-      {/* ===== PACK SHOP ===== */}
+      {/* ===== GEN 1 ===== */}
+      <section className="px-4 md:px-8 pt-12 grid gap-5"><Gen1WeeklySong /><GenShopLinks /></section>
+
+      {/* ===== GEN 0 PACK SHOP ===== */}
       <section className="py-12">
         <div className="px-4 md:px-8 mb-6">
           <SectionLabel label="Pack Shop" accent="var(--color-neon-cyan)" />
           <h2 className="text-[40px] brutalist-xl" style={{ '--neon-accent': 'var(--color-neon-cyan)' } as any}>
-            Rip A Pack
+            Gen 0 packs
           </h2>
         </div>
         <PackShop onPurchase={handlePurchasePack} />

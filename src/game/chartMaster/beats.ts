@@ -58,9 +58,36 @@ function refineTempo(env: Float32Array, frameRate: number, bpm: number, pct: num
   return { bpm: (60 * frameRate) / (best + shift), score: bestVal };
 }
 
-export function trackBeats(an: AudioAnalysis, catalogBpm: number): BeatGrid {
+/**
+ * Straight grid through tracked beats: a robust line fit of time against beat
+ * number. For songs recorded to a click, where any drift is tracker noise.
+ */
+function straighten(beats: number[], period: number): { period: number; origin: number } {
+  let p = period;
+  let origin = beats[0];
+  for (let pass = 0; pass < 12; pass++) {
+    const pts = beats.map((t) => ({ t, k: Math.round((t - origin) / p) }));
+    const off = pts.map((q) => q.t - origin - q.k * p);
+    const med = [...off].sort((a, b) => a - b)[off.length >> 1];
+    const keep = pts.filter((_, i) => Math.abs(off[i] - med) < p * 0.12);
+    if (keep.length < 8) break;
+    const mk = keep.reduce((s, q) => s + q.k, 0) / keep.length;
+    const mt = keep.reduce((s, q) => s + q.t, 0) / keep.length;
+    const num = keep.reduce((s, q) => s + (q.k - mk) * (q.t - mt), 0);
+    const den = keep.reduce((s, q) => s + (q.k - mk) ** 2, 0);
+    p = num / den;
+    origin = mt - mk * p;
+  }
+  return { period: p, origin };
+}
+
+/**
+ * `tempo` is the song's real tempo, when it is known and steady. It replaces the
+ * estimate, which leans toward 120 BPM, and lays the beats on a straight grid.
+ */
+export function trackBeats(an: AudioAnalysis, catalogBpm: number, tempo?: number): BeatGrid {
   const { onsetEnv: env, frameRate } = an;
-  const target = foldBpm(catalogBpm);
+  const target = foldBpm(tempo ?? catalogBpm);
 
   // Catalog BPMs are unreliable — sometimes rounded by a few percent (enough
   // to drift a full beat over a song), sometimes simply wrong. Estimate the
@@ -78,7 +105,7 @@ export function trackBeats(an: AudioAnalysis, catalogBpm: number): BeatGrid {
     const v = acf * prior * (agrees ? 1.25 : 1);
     if (v > bestVal) { bestVal = v; bestBpm = b; }
   }
-  const { bpm } = refineTempo(env, frameRate, foldBpm(bestBpm), 0.025);
+  let { bpm } = tempo ? { bpm: target } : refineTempo(env, frameRate, foldBpm(bestBpm), 0.025);
   const ratio = bpm / target;
   const confidence = Math.max(0, 1 - Math.min(...[1, 0.5, 2].map((m) => Math.abs(Math.log2(ratio / m)))) * 8);
 
@@ -140,6 +167,14 @@ export function trackBeats(an: AudioAnalysis, catalogBpm: number): BeatGrid {
   }
   while (beats[0] - periodS >= an.activeStart - periodS * 0.5) beats.unshift(beats[0] - periodS);
   while (beats[beats.length - 1] + periodS <= an.activeEnd) beats.push(beats[beats.length - 1] + periodS);
+
+  if (tempo) {
+    const fit = straighten(beats, periodS);
+    bpm = 60 / fit.period;
+    const first = Math.ceil((an.activeStart - fit.period * 0.5 - fit.origin) / fit.period);
+    beats = [];
+    for (let k = first; fit.origin + k * fit.period <= an.activeEnd; k++) beats.push(fit.origin + k * fit.period);
+  }
 
   // ── Downbeat phase: beat-of-four with the strongest low-band hits ──
   const lowAt = (t: number) => {

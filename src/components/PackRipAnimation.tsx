@@ -166,7 +166,7 @@ const shakeTransition = { duration: 0.55, ease: [0.36, 0.07, 0.19, 0.97] as cons
 export default function PackRipAnimation({ meta, onComplete }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
   const packDesignStyle = useVaultStore((s) => s.packDesignStyle);
-  const isCyber = packDesignStyle === 'cyber_cartridge';
+  const isCyber = packDesignStyle === 'cyber_cartridge' && meta.category !== 'wax'; // the style option is Gen 0 only
 
   const handleTap = useCallback(() => {
     if (phase !== 'idle') return;

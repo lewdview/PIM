@@ -12,7 +12,7 @@ source = source
   .replace(/^import \{ serve \} from "https:[^\n]+;/m, 'const serve = () => {};')
   .replace(/^import \{ createClient \} from "https:[^\n]+;/m, 'const createClient = () => { throw new Error("Unexpected network client"); };')
   .replace(/^import Stripe from "https:[^\n]+;/m, 'class Stripe {}');
-source += '\nexport { generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll };';
+source += '\nexport { generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll, dailyCardId, supplyKey, newestDayFor };';
 const { code } = await transformWithEsbuild(source, 'engine.ts', { format: 'esm', target: 'node22' });
 const temp = new URL(`.engine-test-${crypto.randomUUID()}.mjs`, root);
 globalThis.Deno = { env: { get: () => undefined } };
@@ -152,8 +152,8 @@ test('daily limits keep counting past day 365 while released songs stay at 365',
   assert.equal(engine.getCurrentDay(at('2027-01-01T00:00:00Z')), 365);
   assert.equal(engine.getCurrentDay(at('2026-12-16T12:00:00Z')), 350);
   assert.equal(engine.calendarDay(365), 365);
-  assert.equal(engine.calendarDay(366), 1);
-  assert.equal(engine.calendarDay(731), 1);
+  assert.equal(engine.calendarDay(366), 77);
+  assert.equal(engine.calendarDay(731), 77);
 });
 
 test('a player who claims every day gets a new card every day through the new year', () => {
@@ -165,7 +165,7 @@ test('a player who claims every day gets a new card every day through the new ye
     last = claim;
     cards.push(engine.calendarDay(claim));
   }
-  assert.deepEqual(cards.slice(0, 5), [364, 365, 1, 2, 3]);
+  assert.deepEqual(cards.slice(0, 5), [364, 365, 77, 15, 4]);
 });
 
 test('claims accept a day either side of UTC and browsers still on the old site, nothing else', () => {
@@ -175,4 +175,178 @@ test('claims accept a day either side of UTC and browsers still on the old site,
   for (const [asked, index] of [[300, 350], [352, 350], [1, 370], ['x', 350], [349.5, 350], [0, 1]]) {
     assert.throws(() => engine.dailyClaimIndex(asked, index), /too far/);
   }
+});
+
+const { getGen1Day } = await import(new URL('gameLogic.ts', root).href);
+
+// ── Gen 1 is its own card set on the same 365 songs ──
+test('the free card turns into a Gen 1 card the day after day 365, and stays Gen 0 until then', () => {
+  assert.equal(engine.dailyCardId(350), 'card-350');
+  assert.equal(engine.dailyCardId(365), 'card-365');
+  assert.equal(engine.dailyCardId(366), 'genone-77', 'Friday, Jan 1');
+  assert.deepEqual([369, 370, 371, 372].map(engine.dailyCardId), ['genone-1', 'genone-157', 'genone-59', 'genone-13'], 'Reboot, Monday to Thursday');
+  assert.equal(new Set(Array.from({ length: 365 }, (_, i) => engine.dailyCardId(366 + i))).size, 365, 'every song once in the year');
+  assert.equal(engine.dailyCardId(731), 'genone-77');
+  assert.equal(getGen1Day(365), 0);
+  assert.equal(getGen1Day(366), 1);
+  assert.equal(getGen1Day(900), 365);
+});
+
+test('nobody gets a Gen 1 card before launch, wherever they are', () => {
+  assert.throws(() => engine.dailyClaimIndex(366, 365), /not out yet/);
+  assert.equal(engine.dailyClaimIndex(366, 366), 366);
+});
+
+test('Gen 1 print runs never touch Gen 0 ones; Gen 0 and Bombshell keys are unchanged', () => {
+  assert.equal(engine.supplyKey('card-12', 'rare'), '12-rare');
+  assert.equal(engine.supplyKey('bombshell-12', 'rare'), '12-rare');
+  assert.equal(engine.supplyKey('genone-12', 'rare'), 'genone-12-rare');
+  assert.equal(engine.supplyKey('aud-abc', 'rare', 350), '350-rare', 'upgrades of other cards fall back as before');
+  assert.equal(engine.cardDay('genone-12'), 12);
+});
+
+test('a burned Gen 1 card is gone for good: it never comes back in a pack', async (t) => {
+  const e = { ...echo('a', 4, 'rare'), card_id: 'genone-4', source_card_id: 'genone-4' };
+  t.mock.timers.enable({ apis: ['Date'], now: at('2027-02-03T12:00:00Z') });
+  assert.ok((await pull('taste', { echoes: [e] }, 365)).every((c) => !c.is_echo && !c.card_id.startsWith('genone')));
+});
+
+test('packs on sale after launch still hold Gen 0 cards', async () => {
+  for (let i = 0; i < 50; i++) {
+    for (const c of await pull('taste', { echoChance: 0 }, 365)) assert.match(c.card_id, /^card-\d+$/);
+  }
+});
+
+test('every one of the 365 Gen 1 cards is out from launch', () => {
+  const out = (id, gen1Day) => engine.isReleased(engine.cardDay(id), engine.newestDayFor(id, 365, gen1Day));
+  assert.equal(out('genone-77', 0), false);
+  assert.equal(out('genone-77', 1), true);
+  assert.equal(out('genone-1', 0), false);
+  assert.equal(out('genone-1', 1), true, 'its story day is later, its card is not');
+  assert.equal(engine.newestDayFor('card-1', 365, 34), 365, 'Gen 0 is unchanged');
+});
+
+test('the site and the server share one schedule, and it matches the episodes', async () => {
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [new URL('../../scripts/gen1_schedule.mjs', import.meta.url).pathname, '--check']);
+});
+
+// ── Gen 1 runs and weekly songs ──
+const g1 = await import(new URL('gameLogic.ts', root).href);
+
+test('Gen 1 runs are fixed, and a number is never made up', () => {
+  assert.deepEqual(g1.GEN1_SUPPLY, { common: 1000, uncommon: 400, rare: 200, legendary: 50, mythic: 0 });
+  assert.equal(g1.gen1Edition(7), 7);
+  for (const bad of [-1, 0, null, undefined]) assert.throws(() => g1.gen1Edition(bad));
+});
+
+test('a weekly song can be claimed in its own week, once it is out, and only if there is one', () => {
+  assert.throws(() => g1.assertWeeklyOpen(1, 0), /not out yet/);
+  for (const day of [1, 4, 7, 8]) assert.equal(g1.assertWeeklyOpen(1, day), 1);
+  assert.throws(() => g1.assertWeeklyOpen(1, 9), /its own week/);
+  assert.equal(g1.assertWeeklyOpen(2, 7), 2, 'already Friday further east');
+  assert.throws(() => g1.assertWeeklyOpen(2, 6), /its own week/);
+  assert.throws(() => g1.assertWeeklyOpen(30, 204), /no new song/);
+  for (const bad of [undefined, 0, 1.5, 'x']) assert.throws(() => g1.assertWeeklyOpen(bad, 1), /no new song/);
+});
+
+test('a weekly song counts from its Friday, and its card is never mistaken for one of the 365', () => {
+  assert.equal(g1.weeklyCardId(1), 'genone-901');
+  const out = (id, d) => engine.isReleased(engine.cardDay(id), engine.newestDayFor(id, 365, d));
+  assert.equal(out('genone-901', 1), true);
+  assert.equal(out('genone-902', 7), false);
+  assert.equal(out('genone-902', 8), true);
+  assert.equal(engine.supplyKey('genone-901', 'rare'), 'genone-901-rare');
+});
+
+// ── Wax packs ──
+test('a wax pack holds all 365 from day one, plus the new songs released so far', () => {
+  assert.throws(() => g1.drawWax(5, 0, new Map()), /not out yet/);
+  assert.deepEqual(g1.waxCardIds(0), []);
+  assert.equal(g1.waxCardIds(1)[0], 'genone-901');
+  assert.equal(g1.waxCardIds(1).length, 366);
+  assert.equal(g1.waxCardIds(7).length, 366);
+  assert.equal(g1.waxCardIds(8).length, 367, 'week 2 brings its new song');
+  assert.equal(g1.drawWax(g1.BOX_CARDS, 1, new Map()).length, 120);
+  assert.equal(new Set(g1.waxCardIds(365)).size, 369, 'all 365 songs and the four announced new ones');
+});
+
+test('wax odds are what is left, and a pack never holds a copy that is gone', () => {
+  const tally = {};
+  for (let i = 0; i < 20000; i++) for (const c of g1.drawWax(5, 7, new Map())) tally[c.rarity] = (tally[c.rarity] || 0) + 1;
+  const share = (r) => tally[r] / 100000 * 100;
+  assert.ok(Math.abs(share('common') - 60.6) < 1 && Math.abs(share('legendary') - 3.03) < 0.4, JSON.stringify(tally));
+  assert.equal(tally.mythic, undefined);
+
+  // Day 1 with everything gone but five Legendary copies: the pack is exactly those five.
+  const gone = new Map(g1.waxCardIds(1).flatMap((id) => ['common', 'uncommon', 'rare', 'legendary'].map((r) => [`${id}-${r}`, g1.GEN1_SUPPLY[r]])));
+  gone.set('genone-901-legendary', 45);
+  const last = g1.drawWax(5, 1, gone);
+  assert.ok(last.every((c) => c.card_id === 'genone-901' && c.rarity === 'legendary'));
+  gone.set('genone-901-legendary', 46);
+  assert.throws(() => g1.drawWax(5, 1, gone), /not enough/);
+});
+
+const mythicCounters = (...ids) => new Map(ids.flatMap((id) => Object.entries(g1.MYTHIC_FINISHES).map(([f, { from }]) => [g1.mythicKey(id, f), from])));
+
+test('Mythics turn up in about 1 wax pack in 33, and the finish says where it came from', () => {
+  const pack = () => g1.drawWax(5, 1, new Map());
+  let paid = 0, free = 0;
+  for (let i = 0; i < 40000; i++) {
+    const a = g1.addMythics(pack(), ['genone-901', 'genone-205'], mythicCounters('genone-901', 'genone-205'), { free: false, box: false });
+    assert.equal(a.length, 5);
+    for (const c of a) if (c.rarity === 'mythic') { paid++; assert.equal(c.finish, 'wax'); }
+    if (i % 4) continue;
+    for (const c of g1.addMythics(pack(), ['genone-901'], mythicCounters('genone-901'), { free: true, box: false })) if (c.rarity === 'mythic') { free++; assert.equal(c.finish, 'free'); }
+  }
+  assert.ok(Math.abs(paid / 40000 - 1 / 33) < 0.004, `${paid}`);
+  assert.ok(Math.abs(free / 10000 - 1 / 33) < 0.008, `${free}`);
+});
+
+test('a hobby box holds 24 packs worth of tries and 1 in 10 at Hobby Gold, never more copies than are left', () => {
+  let gold = 0, any = 0;
+  for (let i = 0; i < 3000; i++) {
+    const cards = g1.addMythics(g1.drawWax(120, 1, new Map()), ['genone-901'], mythicCounters('genone-901'), { free: false, box: true });
+    assert.equal(cards.length, 120);
+    if (cards.some((c) => c.finish === 'gold')) gold++;
+    if (cards.some((c) => c.finish === 'wax')) any++;
+  }
+  assert.ok(Math.abs(gold / 3000 - 0.1) < 0.025, `${gold}`);
+  assert.ok(Math.abs(any / 3000 - (1 - (32 / 33) ** 24)) < 0.04, `${any}`);
+  // Always lucky: the ten Wax Reflectors run out, then packs go back to normal cards.
+  const left = mythicCounters('genone-901');
+  const all = g1.addMythics(g1.drawWax(120, 1, new Map()), ['genone-901'], left, { free: false, box: true }, () => 0);
+  assert.equal(all.filter((c) => c.finish === 'wax').length, 10);
+  assert.equal(left.get('mythic-genone-901-wax'), 85);
+});
+
+test('no counter, no Mythic: a Dedicated-only song or a missing migration changes nothing', () => {
+  assert.equal(g1.drawMythic(['genone-9'], 'wax', new Map()), null);
+  const cards = g1.drawWax(5, 1, new Map());
+  assert.deepEqual(g1.addMythics(cards, [], new Map(), { free: false, box: false }, () => 0), cards);
+});
+
+test('a Box Topper is a new song up to four weeks early, ten of each', () => {
+  assert.deepEqual(g1.topperCardIds(0), []);
+  assert.deepEqual(g1.topperCardIds(1), ['genone-802', 'genone-803', 'genone-804']);
+  assert.deepEqual(g1.topperCardIds(8), ['genone-803', 'genone-804'], 'week 2 is out, so it is not early any more');
+  assert.equal(g1.toppersLeft(1, new Map([['genone-802-legendary', 4]])), 26);
+  assert.equal(g1.gen1Run('genone-802', 'legendary'), 10);
+  assert.equal(g1.gen1Run('genone-802', 'common'), 0);
+  assert.equal(g1.gen1Run('genone-902', 'legendary'), 50, 'its regular card keeps its own run');
+  const soldOut = new Map(['802', '803', '804'].map((n) => [`genone-${n}-legendary`, 10]));
+  soldOut.set('genone-803-legendary', 9);
+  assert.equal(g1.drawTopper(1, soldOut).card_id, 'genone-803');
+  soldOut.set('genone-803-legendary', 10);
+  assert.throws(() => g1.drawTopper(1, soldOut), /sold out/);
+  assert.equal(engine.isReleased(802, engine.newestDayFor('genone-802', 365, 1)), true);
+});
+
+test('the claw holds wax packs once Gen 1 is out, and a hobby box about 1 pull in 2,000', () => {
+  const roll = (n, gen1Day, boxes) => { const seen = {}; for (let i = 0; i < n; i++) { const p = engine.rollClawPrize(365, gen1Day, boxes); if (p.packType === 'wax') seen[p.size] = (seen[p.size] || 0) + 1; } return seen; };
+  assert.deepEqual(roll(50000, 0, 30), {});
+  assert.equal(roll(200000, 1, 0).box, undefined, 'no box without a Box Topper to put in it');
+  const n = 1000000, seen = roll(n, 1, 30);
+  assert.ok(seen.box > n / 2600 && seen.box < n / 1600, `1 in ${Math.round(n / seen.box)}`);
+  assert.ok(Math.abs(seen.single / n - 0.0267) < 0.004, `${seen.single / n}`);
 });
