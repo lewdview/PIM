@@ -52,7 +52,7 @@ as $$select v is not null and v::text not in ('false','null','','{}')$$;
 create function public.normalize_song_id(v text) returns text language sql immutable as $$
  select case when v ~* '^(day|card)-[0-9]{1,3}$' then 'day-'||lpad(split_part(v,'-',2),3,'0') else v end $$;
 create table public.gameplay_records(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users,
- song_id text, accuracy numeric, medal text, timestamp timestamptz default now(), pack_rewarded boolean default false,reward_tier text default 'none');
+ song_id text, accuracy numeric, max_combo integer, medal text, timestamp timestamptz default now(), pack_rewarded boolean default false,reward_tier text default 'none');
 create table public.campaign_clears(user_id uuid,song_id text,medal text,primary key(user_id,song_id));
 -- Mirrors production's deployed stripe_orders (checked 2026-12-13), not the repo's assumed shape.
 create table public.stripe_orders(id uuid primary key default gen_random_uuid(),stripe_session_id text not null unique,
@@ -141,6 +141,60 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(sql('select tokens from profiles where id=%s',(A,))[0][0],n['sparks']*100+n['level_up']*150+n['pick_day']*275)
         self.assertEqual(sql('select credits from claw_credits where owner_id=%s',(A,))[0][0],n['claw'])
         self.assertEqual(sql('select count(*) from wax_foils where owner_id=%s',(B,))[0][0],0)
+
+    def mythics(self, opens='1 day'):
+        sql('truncate gen1_dedicated,gen1_mythics,wax_foils')
+        sql("""insert into gen1_mythics values('genone-901',now()-%s::interval,true,'audius-timezone-kisses',280),
+            ('genone-205',now()-%s::interval,true,null,null),('genone-9',now()-%s::interval,false,'day-009',303)""",(opens,)*3)
+
+    def play(self, owner, song, combo, accuracy=97, medal='PLATINUM', age='0 minutes'):
+        sql('insert into gameplay_records(user_id,song_id,accuracy,max_combo,medal,timestamp) values(%s,%s,%s,%s,%s,now()-%s::interval)',(owner,song,accuracy,combo,medal,age))
+
+    def dedicated(self, owner, song):
+        return sql("select set_config('request.uid',%s,false); select claim_dedicated_mythic(%s)",(owner,song))[0][0]
+
+    def test_mythic_numbers_stay_inside_their_finish(self):
+        self.mythics()
+        op=stripe('cs_mythic',category='wax')
+        got=complete(op,[{**card(name='genone-901'),'rarity':'mythic','max_supply':85,'_supply_key':'mythic-genone-901-wax'} for _ in range(10)])['cards']
+        self.assertEqual([c['edition'] for c in got],list(range(76,86)))
+        op=stripe('cs_mythic2',category='wax')
+        with self.assertRaises(psycopg2.Error): complete(op,[{**card(name='genone-901'),'rarity':'mythic','max_supply':85,'_supply_key':'mythic-genone-901-wax'}])
+        self.assertEqual(sql("select count(*) from global_supply where card_id_rarity like 'mythic-genone-9-%%'")[0][0],0,'Dedicated-only songs are never in packs')
+
+    def test_dedicated_card_needs_a_full_combo_and_comes_once(self):
+        self.mythics()
+        sql("create or replace function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.uid',true),'')::uuid$$")
+        self.assertEqual(self.dedicated(A,'audius-timezone-kisses')['error'],'NO_FULL_COMBO')
+        self.play(A,'audius-timezone-kisses',279); self.play(A,'day-009',303); self.play(B,'audius-timezone-kisses',300)
+        self.play(A,'audius-timezone-kisses',300,age='2 days')
+        self.assertEqual(self.dedicated(A,'audius-timezone-kisses')['error'],'NO_FULL_COMBO','too short, another song, another player, or before it opened')
+        self.assertEqual(self.dedicated(A,'card-9')['place'],1)
+        self.assertEqual(self.dedicated(B,'audius-timezone-kisses')['place'],1)
+        self.play(A,'audius-timezone-kisses_deluxe',455)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            got=list(pool.map(lambda _: self.dedicated(A,'audius-timezone-kisses_deluxe'),range(6)))
+        self.assertEqual({g['place'] for g in got},{2})
+        self.assertEqual(sql("select count(*),max(edition) from vault_collections where card_id='genone-901' and source='dedicated'")[0],(2,1002))
+        sql("delete from vault_collections where owner_id=%s and card_id='genone-901'",(A,))
+        self.assertTrue(self.dedicated(A,'audius-timezone-kisses')['alreadyOwned'],'burning it does not earn another')
+        self.assertEqual(self.dedicated(A,'day-010')['error'],'NO_DEDICATED_CARD')
+
+    def test_unopened_mythics_cannot_be_earned_or_found(self):
+        self.mythics(opens='-1 day'); self.play(A,'day-009',400)
+        sql("create or replace function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.uid',true),'')::uuid$$")
+        self.assertEqual(self.dedicated(A,'day-009')['error'],'NO_DEDICATED_CARD')
+        sql("insert into vault_collections(owner_id,card_id,rarity,source) select %s,'genone-77','legendary','pack_wax' from generate_series(1,600)",(A,))
+        sql("select set_config('request.uid',%s,false); select open_wax_foils()",(A,))
+        self.assertEqual(sql("select count(*) from vault_collections where rarity='mythic'")[0][0],0)
+
+    def test_foils_hide_each_one_take_exactly_once(self):
+        self.mythics()
+        sql("create or replace function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.uid',true),'')::uuid$$")
+        sql("insert into vault_collections(owner_id,card_id,rarity,source) select %s,'genone-77','legendary','pack_wax' from generate_series(1,2500)",(A,))
+        prizes=list(sql("select set_config('request.uid',%s,false); select open_wax_foils()",(A,))[0][0].values())
+        self.assertEqual(prizes.count('one_take'),2)
+        self.assertEqual(sql("select card_id,edition,source from vault_collections where rarity='mythic' order by card_id"),[('genone-205',91,'wax_foil'),('genone-901',91,'wax_foil')])
 
     def test_wrong_owner_and_stale_lease_rejected(self):
         op=stripe('cs_fence')
@@ -316,7 +370,7 @@ def main():
                     sql((ROOT/'supabase/migrations'/name).read_text())
                 # Ensure the new migration can safely run twice.
                 sql((ROOT/'supabase/migrations/20261207090000_reward_payment_reconciliation.sql').read_text())
-                for name in ['20261227160000_stripe_orders_completed_status.sql','20261227170000_hobby_box_size.sql','20261227180000_wax_foil_sticks.sql']:
+                for name in ['20261227160000_stripe_orders_completed_status.sql','20261227170000_hobby_box_size.sql','20261227180000_wax_foil_sticks.sql','20261228090000_gen1_mythics.sql','20261228090000_gen1_mythics.sql']:
                     sql((ROOT/'supabase/migrations'/name).read_text())
                 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SettlementTests))
                 if not result.wasSuccessful(): raise SystemExit(1)

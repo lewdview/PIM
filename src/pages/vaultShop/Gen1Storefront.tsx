@@ -8,6 +8,7 @@ import { cardsLeft, gen1Stock, packDay, toppersLeft, waxCardIds, type Minted } f
 import { PACK_CONFIGS } from '../../utils/rarity';
 import { getPackCoverFallback } from '../../utils/cardVariants';
 import { FOIL_PRIZES } from '../../lib/waxFoils';
+import { MYTHICS, MYTHIC_ODDS } from '../../lib/gen1Mythics';
 import type { PitPack } from './clawPits';
 import Card from '../../components/Card';
 import { weeklyVaultCard } from '../../services/vaultService';
@@ -79,7 +80,8 @@ export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
           </table>
         )}
         <p className="ps-foil"><b>Foil sticks:</b> every Legendary in a wax pack comes with a foil stick to rub, and every stick wins. {(Object.values(FOIL_PRIZES)).map((p) => `${p.name[0].toUpperCase()}${p.name.slice(1)} ${p.chance}%`).join(', ')}.</p>
-        <p className="ps-note">Every number is a real copy. When a song’s run is gone, it isn’t printed again. Mythics aren’t in packs yet.</p>
+        <p className="ps-note">Every number is a real copy. When a song’s run is gone, it isn’t printed again.</p>
+        <p className="ps-foil"><b>Mythics:</b> {MYTHIC_ODDS.pack} packs has one in place of its lowest card, while any are left. {Object.values(MYTHICS).filter((m) => m.numbered && Date.parse(m.opens) <= Math.max(Date.now(), GEN1_LAUNCH)).map((m) => m.title).join(' and ')} {open ? 'are out now' : 'come first'}. Packs you buy hold Wax Reflectors, ten of each song. Packs you win hold the Free Pack finish, 25 of each.</p>
       </section>
 
       <section className="ps-box" aria-labelledby="box-title">
@@ -88,6 +90,7 @@ export default function Gen1Storefront({ minted, failed, busy, onBuy }: Props) {
           <h2 id="box-title">Gen 1 hobby box</h2>
           <p className="ps-price"><b>{box.price}</b> for 24 wax packs and a Box Topper</p>
           <p>Every box has one Box Topper: a new song’s card up to four weeks before it comes out, and it plays right away. Only ten are made for each song.</p>
+          <p>{MYTHIC_ODDS.box} boxes also has a Hobby Gold Mythic while any are left. Five of each song, found nowhere else.</p>
           {toppers && <dl className="ps-left"><div><dt>Boxes left</dt><dd>{boxes.toLocaleString()}</dd></div></dl>}
           <button type="button" className="ps-buy" disabled={!open || busy || !toppers || boxes < 1} onClick={() => onBuy(box)}>
             {!open ? `Opens ${opens}` : toppers && boxes < 1 ? 'Sold out until the next new song' : busy ? 'Opening checkout…' : `Buy a box for ${box.price}`}

@@ -155,7 +155,7 @@ export default function TrackDetail({
     return copyCoverUrl || baseCover;
   }, [previewRarity, coverMode, copyCoverUrl, activeCover, baseCover, day]);
   const { src: coverUrl, handleError: handleCoverError } = useSmartCoverArt(rawCoverUrl, displayRarity);
-  const isOneOfOne = displayRarity === 'mythic' || (!previewRarity && focused?.edition === 1 && getCardSupplyCap(focused.card) === 1);
+  const isOneOfOne = (displayRarity === 'mythic' && !(focused && !previewRarity && isGen1Card(focused))) || (!previewRarity && focused?.edition === 1 && getCardSupplyCap(focused.card) === 1);
 
   // ── Play rules (same gate PIM itself applies) ──
   const isChapter = origin.startsWith('chapter');

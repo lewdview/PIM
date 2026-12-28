@@ -10,7 +10,7 @@ import { useVaultStore, getGen0ShardsForDay, getBombshellShardsForDay, getGen1Sh
 import { PRESTIGE_POINTS, RARITY_CONFIG, getMintableCap, getSupplyCap, getCardSupplyCap, type Rarity } from '../../utils/rarity';
 import { getArtTypeForDay, OUTFIT_STYLES } from '../../utils/artTypes';
 import { isBombshellCard } from '../../utils/bombshellCards';
-import { gen1Code, gen1Label, gen1Number, gen1Run, isBoxTopper, isGen1Card } from '../../lib/gen1';
+import { copyLabel, gen1Code, gen1Label, gen1Number, gen1Run, isBoxTopper, isGen1Card } from '../../lib/gen1';
 import { getDayFromDate } from '../../utils/dayCalc';
 import RarityBadge from '../RarityBadge';
 import type { TrackDetailData } from './useTrackDetail';
@@ -120,7 +120,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
               >
                 <div className="text-[9px] font-mono font-black uppercase" style={{ color: crc.color }}>{crc.label}</div>
                 <div className="text-[10px] font-mono text-white/70">
-                  #{c.edition || '?'} · {isGen1Card(c) ? 'Gen-1' : isBombshellCard(c) ? 'Bombshell' : 'Gen-0'}
+                  {isGen1Card(c) && c.card.rarity === 'mythic' ? copyLabel(c.card, c.edition, 0) : `#${c.edition || '?'}`} · {isGen1Card(c) ? 'Gen-1' : isBombshellCard(c) ? 'Bombshell' : 'Gen-0'}
                 </div>
               </button>
             );
@@ -151,7 +151,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
         <section className="hw-well p-4">
           <div className="flex items-center gap-2 td-label mb-2"><ShieldCheck size={12} /> Vault registry</div>
           {!data.weekly && <Row label="Song day"># {String(day).padStart(3, '0')} of 365</Row>}
-          <Row label="Playable edition">{card.edition || '???'} of {supplyCap}</Row>
+          <Row label="Playable edition">{gen1 && rarity === 'mythic' ? copyLabel(card.card, card.edition, supplyCap) : `${card.edition || '???'} of ${supplyCap}`}</Row>
           <Row label="Mintable limit">{getMintableCap(rarity) > 0 ? 'Coming soon' : 'Not mintable'}</Row>
           <Row label="Blockchain">{card.blockchainStatus === 'minted' ? 'Minted' : card.blockchainStatus === 'pending' ? 'Minting…' : 'Off-chain'}</Row>
           <Row label="Card set" accent="#FF1493">{gen1 ? (isBoxTopper(day) ? 'Gen-1 Box Topper' : 'Gen-1') : bombshell ? '🔥 Bombshell Series' : 'Gen-0 Archive'}</Row>

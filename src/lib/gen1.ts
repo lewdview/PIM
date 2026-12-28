@@ -17,6 +17,7 @@ import { GEN1_SCHEDULE } from '../data/gen1Schedule';
 import type { Rarity } from '../utils/rarity';
 import { getDayIndex, getFeaturedDay } from '../utils/dayCalc';
 import { STORAGE_BASE } from '../services/supabaseClient';
+import { mythicCopy } from './gen1Mythics';
 
 export type CardSet = 'gen-0' | 'bombshell' | 'gen-1';
 
@@ -143,6 +144,12 @@ export function gen1WeeklyBpm(slug: string): number | null {
   const n = gen1WeeklyNumber(slug);
   const song = n && gen1NewSong(n.week);
   return (song?.audio && song.bpm) || null;
+}
+
+/** "12/400" for a copy, or "Wax Reflector 03/10" for a Gen 1 Mythic. */
+export function copyLabel(card: { rarity?: string } | null | undefined, edition: number | undefined, run: number): string {
+  const mythic = card?.rarity === 'mythic' && isGen1Card(card) ? mythicCopy(edition) : null;
+  return mythic ? `${mythic.name} ${mythic.text}` : `${edition || '?'}/${run}`;
 }
 
 /** "gen1/wk1/day1" */

@@ -1,0 +1,29 @@
+/* Shared by every Mythic's own page. PIM opens these full screen; each one is a single card you can play with. */
+:root{color-scheme:dark;--bg:#43106b;--ink:#fff4dc;--hot:#ff8a2b;--lime:#d8f03a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+h1{font:400 clamp(30px,5vw,52px)/1.04 Chicle,Georgia,serif;margin:0;text-wrap:balance}p{margin:0;max-width:46ch}
+button{font:600 16px Outfit,system-ui,sans-serif;color:inherit;background:none;border:2px solid;border-radius:99px;min-height:46px;padding:0 20px;cursor:pointer}
+:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+main{max-width:1120px;min-height:100svh;margin:auto;padding:68px 18px 32px;display:grid;gap:22px 64px;align-items:center;align-content:center;justify-items:center}
+#hold{width:min(86vw,60svh,470px);aspect-ratio:5/7;perspective:1200px;position:relative}
+#card{width:100%;height:100%;border-radius:4.5%;overflow:hidden;box-shadow:0 22px 50px #0009}
+canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.say{display:grid;gap:14px;width:100%;max-width:480px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.fin{font-weight:600;color:var(--lime)}
+#msg{font-weight:600;min-height:26px}
+#back{display:none;width:100%;height:100%;container-type:inline-size;animation:turn .5s ease-out}
+@keyframes turn{from{transform:rotateY(-90deg)}}
+.turned #card{display:none}.turned #back{display:block}
+.pb{width:100%;height:100%;border-radius:4.8cqw;background:url(/data/logos/gen1_back_bombshell.jpg) center/cover;box-shadow:0 22px 50px #0009}
+/* The back of a Dedicated card: who the song is for */
+.db{width:100%;height:100%;border-radius:4.8cqw;background:#1b0638;padding:4.6cqw;box-shadow:0 22px 50px #0009}
+.db>div{height:100%;background:#f6ead0;color:#2a0f33;border:1.1cqw solid #1b0638;outline:.7cqw solid #fff6dd;padding:7cqw 7cqw 5cqw;display:flex;flex-direction:column}
+.db h2{font:400 14cqw/1 Chicle,Georgia,serif;margin:0 0 5cqw;color:#b0123f}.db .st{font:500 7.6cqw/1.28 Alegreya,Georgia,serif;flex:1;max-width:none}
+.db .rec{width:46cqw;padding:3cqw 4cqw;border-radius:3cqw;background:#1b0638;object-fit:contain;align-self:center;margin-bottom:4cqw}.db .sm{font:400 3.7cqw/1.4 Outfit,sans-serif;max-width:none;border-top:.4cqw solid #2a0f3344;padding-top:3cqw}
+@media(min-width:860px){main{grid-template-columns:auto 1fr}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* A still for PIM's card lists: the card alone, edge to edge */
+.still main{display:block;padding:0;max-width:none}.still .say{display:none}.still #hold{width:500px}.still #card{border-radius:0;box-shadow:none;transform:none!important}

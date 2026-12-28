@@ -120,9 +120,10 @@ export function getSupplyCap(rarity: Rarity, cardDay?: number, today = getCurren
   }
 }
 
-/** Print run of a card, counted from when its own set released that day. */
+/** Print run of a card (no limit for a Gen 1 Mythic, whose number says its own run), counted from when its own set released that day. */
 export function getCardSupplyCap(card: { id?: string; day?: number; rarity?: string } | null | undefined): number {
   const rarity = (card?.rarity || 'common') as Rarity;
+  if (rarity === 'mythic' && isGen1Card(card)) return Infinity;
   return isGen1Card(card) ? gen1Run(card?.day ?? 0, rarity) : getSupplyCap(rarity, card?.day);
 }
 

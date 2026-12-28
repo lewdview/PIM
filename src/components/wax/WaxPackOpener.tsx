@@ -54,7 +54,7 @@ export default function WaxPackOpener({ packs, prizes, onDone }: Props) {
           <figure key={c.id} className={i === cards.length - 1 && ORDER.indexOf(c.card.rarity) >= 2 ? 'hit' : undefined}>
             <div className="in">
               <img className="bk" src="/data/logos/gen1_back_bombshell.jpg" alt="" />
-              <div><Gen1CardFront card={c.card} coverUrl={c.card.coverUrl} edition={c.edition} /></div>
+              <div><Gen1CardFront card={c.card} coverUrl={c.card.coverUrl} edition={c.edition} showOnly /></div>
               <div className="shine" />
             </div>
           </figure>

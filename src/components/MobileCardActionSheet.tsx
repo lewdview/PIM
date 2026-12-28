@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import type { OwnedCard } from '../services/vaultService';
 import { RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
-import { cardNumberText, isGen1Card } from '../lib/gen1';
+import { cardNumberText, copyLabel, isGen1Card } from '../lib/gen1';
 import { useSmartCoverArt } from '../utils/rarityArtwork';
 import RarityBadge from './RarityBadge';
 
@@ -137,7 +137,7 @@ export default function MobileCardActionSheet({
                   {card.card.title}
                 </h3>
                 <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-white/60">
-                  <span>ED. {card.edition || '?'}/{supplyCap}</span>
+                  <span>ED. {copyLabel(card.card, card.edition, supplyCap)}</span>
                   <span>•</span>
                   <span>{card.card.tempo ? `${Math.round(card.card.tempo)} BPM` : 'New song'}</span>
                   {card.proof && (

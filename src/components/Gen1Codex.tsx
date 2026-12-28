@@ -58,7 +58,8 @@ export default function Gen1Codex() {
       {list.length === 0 && <p>No cards match. Clear the search or pick All.</p>}
       <ul className="g1x-grid">
         {list.slice(page * PAGE, (page + 1) * PAGE).map(({ id, card, copies }) => {
-          const best = [...copies].sort((a, b) => TIERS.indexOf(b.card.rarity as typeof TIERS[number]) - TIERS.indexOf(a.card.rarity as typeof TIERS[number]))[0];
+          const rank = (c: OwnedCard) => (c.card.rarity === 'mythic' ? TIERS.length : TIERS.indexOf(c.card.rarity as typeof TIERS[number]));
+          const best = [...copies].sort((a, b) => rank(b) - rank(a))[0];
           const pieces = new Set(copies.filter((c) => c.card.rarity === 'legendary').map((c) => legendaryPiece(c.edition))).size;
           const play = () => setLocation(`/play/${dayRouteId(day(id))}`);
           const info = () => setLocation(`/song/${id}?from=codex`);

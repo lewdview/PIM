@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import {
-  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, getGen1Day, WAX_CARDS, BOX_CARDS, drawWax, drawTopper, toppersLeft, gen1Run, weeklyCardId, assertWeeklyOpen, newestDayFor, supplyKey, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
+  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, MYTHIC_CHANCE, MYTHIC_FINISHES, addMythics, mythicCap, mythicKey, mythicLeft, type MythicFinish, type WaxCard, getGen1Day, WAX_CARDS, BOX_CARDS, drawWax, drawTopper, toppersLeft, gen1Run, weeklyCardId, assertWeeklyOpen, newestDayFor, supplyKey, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
   degradeRarity, upgradeRarity, getEchoSpawnChance, getEffectiveBurnYield,
   getPityFloor, TOKEN_PACK_COST, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
   RC1_DAILY_STANDARD_LIMIT, RC1_DAILY_PREMIUM_LIMIT, DEFAULT_DAILY_TOKEN_LIMIT,
@@ -487,6 +487,37 @@ async function gen1Minted(svc: any): Promise<Map<string, number>> {
   }
 }
 
+/**
+ * Mythics that are out, and their counters. Only ever a bonus: if this can't be read (or its migration isn't in
+ * yet), packs and claims go on without them.
+ */
+async function openMythics(svc: any): Promise<{ ids: string[]; minted: Map<string, number> }> {
+  const none = { ids: [], minted: new Map<string, number>() };
+  if (getGen1Day() < 1) return none;
+  try {
+    const { data, error } = await svc.from('gen1_mythics').select('card_id').eq('numbered', true).lte('opens_at', new Date().toISOString());
+    if (error) throw error;
+    const ids = (data ?? []).map((m: any) => m.card_id as string);
+    if (!ids.length) return none;
+    const { data: rows, error: countErr } = await svc.from('global_supply').select('card_id_rarity, supply')
+      .in('card_id_rarity', ids.flatMap((id: string) => (Object.keys(MYTHIC_FINISHES) as MythicFinish[]).map((f) => mythicKey(id, f))));
+    if (countErr) throw countErr;
+    return { ids, minted: new Map((rows ?? []).map((r: any) => [r.card_id_rarity, r.supply])) };
+  } catch (err) {
+    console.warn('Mythics could not be read:', err);
+    return none;
+  }
+}
+
+/** A daily or weekly claim's chance at that song's Daily Mythic: its number, or null for a normal card. */
+async function rollDailyMythic(svc: any, cardId: string): Promise<number | null> {
+  if (!isGen1Card(cardId) || Math.random() >= MYTHIC_CHANCE.daily) return null;
+  const { ids, minted } = await openMythics(svc);
+  if (!ids.includes(cardId) || !mythicLeft(cardId, 'daily', minted)) return null;
+  const { data } = await svc.rpc('increment_supply', { p_card_id_rarity: mythicKey(cardId, 'daily'), p_max_supply: mythicCap('daily') });
+  return typeof data === 'number' && data > 0 ? data : null;
+}
+
 /** Hobby boxes that can still be opened. Ones being paid for right now count as taken. */
 async function hobbyBoxesLeft(svc: any, minted: Map<string, number>): Promise<number> {
   const { count, error } = await svc.from('stripe_orders').select('id', { count: 'exact', head: true })
@@ -496,15 +527,20 @@ async function hobbyBoxesLeft(svc: any, minted: Map<string, number>): Promise<nu
   return toppersLeft(getGen1Day(), minted) - (count ?? 0);
 }
 
-async function generateWax(svc: any, userId: string, count: number, settlement?: Fulfillment & { result?: any }) {
+async function generateWax(svc: any, userId: string, count: number, settlement?: Fulfillment & { result?: any; paid?: boolean }) {
   const cards: any[] = [];
   const day = getGen1Day();
   const minted = await gen1Minted(svc);
   // One card over a full box is its Box Topper.
-  const drawn = count > BOX_CARDS ? [drawTopper(day, minted), ...drawWax(BOX_CARDS, day, minted)] : drawWax(count, day, minted);
-  for (const { card_id, rarity } of drawn) {
-    const max_supply = gen1Run(card_id, rarity);
-    const key = supplyKey(card_id, rarity);
+  const isBox = count > BOX_CARDS;
+  const topper = isBox ? [drawTopper(day, minted)] : [];
+  const mythics = await openMythics(svc);
+  const packs = addMythics(drawWax(isBox ? BOX_CARDS : count, day, minted), mythics.ids, mythics.minted, { free: !settlement?.paid, box: isBox });
+  const drawn: WaxCard[] = [...topper, ...packs];
+  for (const { card_id, rarity, finish } of drawn) {
+    // A Mythic counts inside its finish's range, so the number itself says which finish it is.
+    const max_supply = finish ? mythicCap(finish) : gen1Run(card_id, rarity);
+    const key = finish ? mythicKey(card_id, finish) : supplyKey(card_id, rarity);
     // A Stripe order takes its numbers inside the settlement transaction instead.
     const edition = settlement ? 1 : gen1Edition((await svc.rpc('increment_supply', { p_card_id_rarity: key, p_max_supply: max_supply })).data);
     cards.push({ ...(settlement ? { _supply_key: key } : {}), owner_id: userId, card_id, rarity, source: 'pack_wax',
@@ -519,7 +555,7 @@ async function generateWax(svc: any, userId: string, count: number, settlement?:
   return data;
 }
 
-async function generateCards(svc: any, userId: string, packType: string, count: number, today: number, ctx: ModifierContext, settlement?: Fulfillment & { result?: any }) {
+async function generateCards(svc: any, userId: string, packType: string, count: number, today: number, ctx: ModifierContext, settlement?: Fulfillment & { result?: any; paid?: boolean }) {
   if (packType === 'wax') return generateWax(svc, userId, count, settlement);
   let missedDays: number[] = [];
   if (packType === 'miss_out') {
@@ -739,7 +775,7 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
 async function mintReceipt(svc: any, spec: any, today: number): Promise<any> {
   const reserved = await beginFulfillment(svc, spec);
   if (reserved.status === 'completed') return reserved.result;
-  const op: Fulfillment & { result?: any } = { key: reserved.key, lease: reserved.lease };
+  const op: Fulfillment & { result?: any; paid?: boolean } = { key: reserved.key, lease: reserved.lease, paid: spec.kind === 'stripe' };
   try {
     const category = reserved.category;
     const size = reserved.size;
@@ -1073,7 +1109,10 @@ serve(async (req) => {
         let edition = 1;
         let downgradeAttempts = 0;
 
-        while (downgradeAttempts < 5) {
+        const mythicNumber = await rollDailyMythic(svc, claimCardId);
+        if (mythicNumber) { rarityRoll = 'mythic'; edition = mythicNumber; max_supply = mythicCap('daily'); }
+
+        while (!mythicNumber && downgradeAttempts < 5) {
           // Check current supply first
           const { data: supplyRow } = await svc.from('global_supply').select('supply').eq('card_id_rarity', card_id_rarity).maybeSingle();
           const currentSupply = supplyRow?.supply || 0;
@@ -1134,7 +1173,8 @@ serve(async (req) => {
 
         // Start at the rolled rarity and step down past any run that is sold out.
         let rarity = rollDailyClaimRarity(adminConfig) as Rarity;
-        let edition = 0;
+        let edition = (await rollDailyMythic(svc, cardId)) ?? 0;
+        if (edition) rarity = 'mythic';
         while (!edition) {
           const run = GEN1_SUPPLY[rarity];
           const { data } = run > 0 ? await svc.rpc('increment_supply', { p_card_id_rarity: supplyKey(cardId, rarity), p_max_supply: run }) : { data: -1 };
@@ -1145,7 +1185,7 @@ serve(async (req) => {
         // A second request at the same moment is stopped by the vault_weekly_once index.
         const { data: card, error: insErr } = await svc.from('vault_collections').insert({
           owner_id: user.id, card_id: cardId, rarity, source: 'weekly_claim', is_echo: false,
-          edition, max_supply: GEN1_SUPPLY[rarity], claimed_at: new Date().toISOString(),
+          edition, max_supply: rarity === 'mythic' ? mythicCap('daily') : GEN1_SUPPLY[rarity], claimed_at: new Date().toISOString(),
         }).select('*').single();
         if (insErr) throw new Error(insErr.code === '23505' ? 'Already claimed this song' : `Failed to save the card: ${insErr.message}`);
         await logTelemetry(svc, 'weekly_claim', user.id, { week, cardId, rarity, edition });

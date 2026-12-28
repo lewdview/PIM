@@ -220,7 +220,7 @@ const draw=()=>{gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUF
  if(mode!='prize'){const w=mode=='lift'?Math.max(0,peel-.5)*4:0;drawFoil({fit,rot,off:[off[0]-w*k*2,off[1]+w*k*1.6,0],size,L:peel<.004?9:L})}};
 let was=0,raf=0,off=false;const loop=t=>{if(off)return;const dt=Math.min(.05,(t-was)/1000||0);was=t;step(dt);draw();raf=requestAnimationFrame(loop)};
 let ro:ResizeObserver|null=null;
-Promise.all([load(ART+'crumple.png',true).then(t=>crumpleT=t),load(ART+'sheet.jpg').then(t=>printT=t),load(BACK).then(t=>backT=t),...[0,1,2,3].flatMap(i=>[load(`${ART}p${i}.jpg`).then(t=>cT[i]=t),load(`${ART}r${i}.jpg`).then(t=>rT[i]=t)])]).then(()=>{
+Promise.all([load(ART+'crumple.png',true).then(t=>crumpleT=t),load(ART+'sheet.jpg').then(t=>printT=t),load(BACK).then(t=>backT=t),...[0,1,2,3,4].flatMap(i=>[load(`${ART}p${i}.jpg`).then(t=>cT[i]=t),load(`${ART}r${i}.jpg`).then(t=>rT[i]=t)])]).then(()=>{
  if(off)return;size();fresh();ro=new ResizeObserver(size);ro.observe(root.querySelector('footer'));raf=requestAnimationFrame(loop)}).catch(()=>{if(!off)opts.onFail()});
 return()=>{off=true;cancelAnimationFrame(raf);ro?.disconnect();removeEventListener('resize',size);stopSong();ac?.close().catch(()=>{});gl.getExtension('WEBGL_lose_context')?.loseContext()};
 }

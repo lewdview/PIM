@@ -17,7 +17,7 @@ import { useLoadingToast } from '../store/useLoadingToast';
 import { RARITIES, RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
 import { getCoverUrlForRarity } from '../utils/rarityArtwork';
 import { isBombshellCard } from '../utils/bombshellCards';
-import { cardNumberText, dayRouteId, gen1Number, isGen1Card, isGen1Live } from '../lib/gen1';
+import { copyLabel, cardNumberText, dayRouteId, gen1Number, isGen1Card, isGen1Live } from '../lib/gen1';
 import { primeGameCover } from '../utils/gameCover';
 
 type SortBy = 'day' | 'rarity' | 'recent';
@@ -754,7 +754,7 @@ export default function CollectionPage() {
                       {gen1No ? `GEN 1 · WK ${gen1No.week} · DAY ${gen1No.day}${gen1No.side.toUpperCase()}` : `DAY ${mainCard.card.day}`}
                     </span>
                     <span className="text-[8px] font-mono opacity-30">
-                      ED. {mainCard.edition || '?'}/{getCardSupplyCap(mainCard.card)}
+                      ED. {copyLabel(mainCard.card, mainCard.edition, getCardSupplyCap(mainCard.card))}
                     </span>
                     </>)}
                   </div>

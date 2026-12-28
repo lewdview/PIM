@@ -648,7 +648,7 @@ export default memo(function Card({
 
 
   // ── 1-of-1 / Only One outline — scrolling perimeter marquee replacing old center stamp ──
-  const onlyOneOutline = (isOnlyOne || card.rarity === 'mythic') && (
+  const onlyOneOutline = !gen1 && (isOnlyOne || card.rarity === 'mythic') && (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}

@@ -54,7 +54,7 @@ export function Gen1WeeklySong() {
         <p className="text-sm font-bold">New song, week {week}</p>
         <h2 id="weekly-title" className="text-4xl sm:text-5xl leading-tight m-0" style={{ fontFamily: 'Anton, Impact, sans-serif' }}>{song.title}</h2>
         {number && <p className="text-xs opacity-90 break-words">{gen1Label(song.title, number)}</p>}
-        <p className="text-base">{owned ? 'This one is in your vault.' : 'One free card for every player, this week only. Your rarity is a surprise.'}</p>
+        <p className="text-base">{owned ? 'This one is in your vault.' : 'One free card for every player, this week only. Your rarity is a surprise, and 1 in 20 is a Daily Mythic while they last.'}</p>
         <div className="flex flex-wrap gap-3">
           {!owned && (
             <button type="button" onClick={claim} disabled={busy} className="min-h-[48px] px-6 rounded-md font-bold text-black cursor-pointer disabled:opacity-60" style={{ background: '#ffe11c' }}>

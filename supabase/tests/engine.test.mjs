@@ -287,6 +287,45 @@ test('wax odds are what is left, and a pack never holds a copy that is gone', ()
   assert.throws(() => g1.drawWax(5, 1, gone), /not enough/);
 });
 
+const mythicCounters = (...ids) => new Map(ids.flatMap((id) => Object.entries(g1.MYTHIC_FINISHES).map(([f, { from }]) => [g1.mythicKey(id, f), from])));
+
+test('Mythics turn up in about 1 wax pack in 33, and the finish says where it came from', () => {
+  const pack = () => g1.drawWax(5, 1, new Map());
+  let paid = 0, free = 0;
+  for (let i = 0; i < 40000; i++) {
+    const a = g1.addMythics(pack(), ['genone-901', 'genone-205'], mythicCounters('genone-901', 'genone-205'), { free: false, box: false });
+    assert.equal(a.length, 5);
+    for (const c of a) if (c.rarity === 'mythic') { paid++; assert.equal(c.finish, 'wax'); }
+    if (i % 4) continue;
+    for (const c of g1.addMythics(pack(), ['genone-901'], mythicCounters('genone-901'), { free: true, box: false })) if (c.rarity === 'mythic') { free++; assert.equal(c.finish, 'free'); }
+  }
+  assert.ok(Math.abs(paid / 40000 - 1 / 33) < 0.004, `${paid}`);
+  assert.ok(Math.abs(free / 10000 - 1 / 33) < 0.008, `${free}`);
+});
+
+test('a hobby box holds 24 packs worth of tries and 1 in 10 at Hobby Gold, never more copies than are left', () => {
+  let gold = 0, any = 0;
+  for (let i = 0; i < 3000; i++) {
+    const cards = g1.addMythics(g1.drawWax(120, 1, new Map()), ['genone-901'], mythicCounters('genone-901'), { free: false, box: true });
+    assert.equal(cards.length, 120);
+    if (cards.some((c) => c.finish === 'gold')) gold++;
+    if (cards.some((c) => c.finish === 'wax')) any++;
+  }
+  assert.ok(Math.abs(gold / 3000 - 0.1) < 0.025, `${gold}`);
+  assert.ok(Math.abs(any / 3000 - (1 - (32 / 33) ** 24)) < 0.04, `${any}`);
+  // Always lucky: the ten Wax Reflectors run out, then packs go back to normal cards.
+  const left = mythicCounters('genone-901');
+  const all = g1.addMythics(g1.drawWax(120, 1, new Map()), ['genone-901'], left, { free: false, box: true }, () => 0);
+  assert.equal(all.filter((c) => c.finish === 'wax').length, 10);
+  assert.equal(left.get('mythic-genone-901-wax'), 85);
+});
+
+test('no counter, no Mythic: a Dedicated-only song or a missing migration changes nothing', () => {
+  assert.equal(g1.drawMythic(['genone-9'], 'wax', new Map()), null);
+  const cards = g1.drawWax(5, 1, new Map());
+  assert.deepEqual(g1.addMythics(cards, [], new Map(), { free: false, box: false }, () => 0), cards);
+});
+
 test('a Box Topper is a new song up to four weeks early, ten of each', () => {
   assert.deepEqual(g1.topperCardIds(0), []);
   assert.deepEqual(g1.topperCardIds(1), ['genone-802', 'genone-803', 'genone-804']);

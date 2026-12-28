@@ -376,7 +376,7 @@ export function assertWeeklyOpen(week: unknown, gen1Day = getGen1Day()): number 
 
 // ── Gen 1 print runs ──
 // Fixed for good, unlike Gen 0 runs, which grow with age. Legendary is ten pieces, five of each: copy 7
-// is piece 7, copy 17 is piece 7 again. Mythics are made one by one, so nothing hands them out yet.
+// is piece 7, copy 17 is piece 7 again. Mythics have their own numbers, below, so no roll or upgrade can make one.
 export const GEN1_SUPPLY: Record<string, number> = { common: 1000, uncommon: 400, rare: 200, legendary: 50, mythic: 0 };
 
 // ── Gen 1 wax packs ──
@@ -407,6 +407,60 @@ export function drawWax(count: number, gen1Day: number, minted: Map<string, numb
     pick.left--; total--;
     return { card_id: pick.card_id, rarity: pick.rarity };
   });
+}
+
+// ── Gen 1 Mythics ──
+// Which songs have one, and from when, is the gen1_mythics table. Each comes in five numbered finishes that say
+// where it was found. The copy number tells them apart, so no two copies of a card ever share a number.
+// Keep in step with 20261228090000_gen1_mythics.sql and src/lib/gen1Mythics.ts.
+export const MYTHIC_FINISHES = {
+  daily: { from: 0, run: 50 }, free: { from: 50, run: 25 }, wax: { from: 75, run: 10 }, gold: { from: 85, run: 5 }, one_take: { from: 90, run: 1 },
+} as const;
+export type MythicFinish = keyof typeof MYTHIC_FINISHES;
+/** Chance per wax pack, bought or free; per hobby box, on top of its 24 packs; and per claim of a song that has one. */
+export const MYTHIC_CHANCE = { pack: 1 / 33, box: 1 / 10, daily: 1 / 20 };
+
+/** Counter of one finish. It counts up inside the finish's own range: Wax Reflector goes 76 to 85. */
+export const mythicKey = (cardId: string, finish: MythicFinish) => `mythic-${cardId}-${finish}`;
+export const mythicCap = (finish: MythicFinish) => MYTHIC_FINISHES[finish].from + MYTHIC_FINISHES[finish].run;
+
+/** Copies of this finish still out there. A song with no counter has no Mythic. */
+export function mythicLeft(cardId: string, finish: MythicFinish, minted: Map<string, number>): number {
+  const at = minted.get(mythicKey(cardId, finish));
+  return at === undefined ? 0 : Math.max(0, mythicCap(finish) - at);
+}
+
+/** Pick one of the copies left, every copy equally likely, and take it off `minted`. Null when there are none. */
+export function drawMythic(ids: string[], finish: MythicFinish, minted: Map<string, number>, random = Math.random): string | null {
+  let r = random() * ids.reduce((n, id) => n + mythicLeft(id, finish, minted), 0);
+  for (const id of ids) {
+    const left = mythicLeft(id, finish, minted);
+    if (left > 0 && (r -= left) < 0) {
+      minted.set(mythicKey(id, finish), minted.get(mythicKey(id, finish))! + 1);
+      return id;
+    }
+  }
+  return null;
+}
+
+export type WaxCard = { card_id: string; rarity: Rarity; finish?: MythicFinish };
+/**
+ * Turn the lowest card of lucky packs into a Mythic. `cards` is whole packs of five; a box also gets one try at
+ * Hobby Gold. A pack someone paid for holds Wax Reflectors, and one they won holds the Free Pack finish.
+ */
+export function addMythics(cards: WaxCard[], ids: string[], minted: Map<string, number>, opts: { free: boolean; box: boolean }, random = Math.random): WaxCard[] {
+  const out = [...cards];
+  const tiers = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
+  const put = (from: number, to: number, finish: MythicFinish) => {
+    const id = drawMythic(ids, finish, minted, random);
+    if (!id) return;
+    let at = from;
+    for (let i = from; i < to; i++) if (tiers.indexOf(out[i].rarity) < tiers.indexOf(out[at].rarity)) at = i;
+    out[at] = { card_id: id, rarity: 'mythic', finish };
+  };
+  for (let p = 0; p + WAX_CARDS <= out.length; p += WAX_CARDS) if (random() < MYTHIC_CHANCE.pack) put(p, p + WAX_CARDS, opts.free ? 'free' : 'wax');
+  if (opts.box && random() < MYTHIC_CHANCE.box) put(0, out.length, 'gold');
+  return out;
 }
 
 /** The fixed run of a Gen 1 card. A Box Topper only comes as a Legendary, ten to a song. */

@@ -41,3 +41,11 @@
 /* Box Topper: gold all the way round */
 .g1.topper{background:linear-gradient(135deg,#8a5a10,#ffe9a0 22%,#c98a1c 42%,#fff6cf 58%,#b87412 76%,#ffdf7a)}
 .g1.topper .foot{color:#14041f}
+/* Mythic: the still of that finish, edge to edge, with its number. Picking it up opens the real thing. */
+.g1.mythic{background:#14041f}
+.g1.mythic .still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.g1.mythic .no{position:absolute;left:0;bottom:4cqw;background:#ffe11c;color:#14041f;padding:1.6cqw 6cqw 1.6cqw 4cqw;font:400 6.4cqw/1.2 Anton,Impact,sans-serif;clip-path:polygon(0 0,100% 0,calc(100% - 3cqw) 100%,0 100%);max-width:92cqw;white-space:nowrap}
+.g1.mythic .mx{position:absolute;left:3cqw;right:3cqw;bottom:17cqw;z-index:2}
+.g1.mythic .mx>:not(.acts){background:#14041fe0!important}
+.g1.mythic .acts{margin:2cqw 0 0;padding:0;flex-wrap:wrap}
+.g1.mythic .acts .up{background:#ff1b5e}
