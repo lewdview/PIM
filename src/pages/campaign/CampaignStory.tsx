@@ -69,7 +69,7 @@ export default function CampaignStory() {
       <header className="cs-head ca-head">
         <ArcadeBackdrop />
         <div className="ca-hud">
-          <span className="ca-chip" data-tone="hot">1P</span>
+          <span className="ca-chip" data-tone="hot">Gen 0</span>
           <span className="ca-chip">365 tracks</span>
           <span className="ca-chip">12 chapters</span>
         </div>

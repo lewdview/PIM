@@ -74,6 +74,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
 const GiftPage = lazyWithRetry(() => import('./pages/GiftPage'));
 const VaultShopPage = lazyWithRetry(() => import('./pages/vaultShop/VaultShopPage'));
+const StoryPage = lazyWithRetry(() => import('./pages/story/StoryPage'));
 const BonusClawPage = lazyWithRetry(() => import('./pages/vaultShop/BonusClawPage'));
 const ClawLandingPage = lazyWithRetry(() => import('./pages/vaultShop/ClawLandingPage'));
 const HeroLandingPage = lazyWithRetry(() => import('./pages/HeroLandingPage'));
@@ -423,6 +424,8 @@ export default function App() {
                 <Route path="/play/:songId" component={GamePlay} />
                 <Route path="/results/:songId" component={GameResults} />
                 <Route path="/chain" component={WordChain} />
+                <Route path="/story" component={StoryPage} />
+                <Route path="/story/:week" component={StoryPage} />
                 <Route path="/campaign" component={Campaign} />
                 <Route path="/campaign/map" component={CampaignMap} />
                 <Route path="/chapter/:month" component={Chapter} />

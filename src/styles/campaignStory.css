@@ -317,9 +317,6 @@
   -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
 }
-@media (max-width: 767px) {
-  body.pim-has-dock .cs-playbar { bottom: calc(var(--shell-dock-h) + 22px + var(--pim-dock-lift, 0px) + var(--fc-safe-area-bottom, 0px) + env(safe-area-inset-bottom, 0px)); }
-}
 .cs-playbar img, .cs-playbar .cs-pb-ph { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--shell-raise); }
 .cs-pb-text { display: grid; gap: 3px; min-width: 0; }
 .cs-pb-text small { font: 600 10px/1 var(--shell-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ch); }

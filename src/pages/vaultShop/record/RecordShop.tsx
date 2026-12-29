@@ -266,7 +266,7 @@ export default function RecordShop(p: RecordShopProps) {
           <nav aria-label="Shop">
             <button type="button" onClick={p.onSparks}>{n(tokens)} V⚡</button>
             <button type="button" onClick={() => go('/bonus-claw')}>Bonus claw</button>
-            <button type="button" onClick={() => go('/arcade')}>Arcade</button>
+            <button type="button" onClick={() => go(gen ? '/story' : '/campaign')}>{gen ? 'This week’s story' : 'Campaign'}</button>
           </nav>
           <h1 ref={title}><span>Your</span><span>record</span></h1>
           <p>Every song has a groove. Color means you own the card. The deeper the wobble, the better you’ve played it. Spin it to find a song.</p>

@@ -1,7 +1,7 @@
 import { songRouteId } from '../../lib/gen1';
 import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useLocation } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 import PaymentSelectModal from '../../components/PaymentSelectModal';
 import { useVaultStore } from '../../store/useVaultStore';
 import { useLoadingToast } from '../../store/useLoadingToast';
@@ -50,6 +50,12 @@ export default function VaultShopPage() {
     const asked = new URLSearchParams(window.location.search).get('gen');
     return asked === '0' ? 0 : asked === '1' || gen1Out ? 1 : 0;
   });
+  // The menu links to each side, also while this page is open.
+  const query = useSearch();
+  useEffect(() => {
+    const asked = new URLSearchParams(query).get('gen');
+    if (asked === '0' || asked === '1') setGen(asked === '1' ? 1 : 0);
+  }, [query]);
   const { minted, failed: stockFailed } = usePackStock();
 
   const [songId, setSongId] = useState<string | null>(null);
