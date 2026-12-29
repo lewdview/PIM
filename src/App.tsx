@@ -72,7 +72,9 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 
 // ── Lazy-loaded Route Components (Chunk-split for instant initial load) ─────
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
+const GiftPage = lazyWithRetry(() => import('./pages/GiftPage'));
 const VaultShopPage = lazyWithRetry(() => import('./pages/vaultShop/VaultShopPage'));
+const StoryPage = lazyWithRetry(() => import('./pages/story/StoryPage'));
 const BonusClawPage = lazyWithRetry(() => import('./pages/vaultShop/BonusClawPage'));
 const ClawLandingPage = lazyWithRetry(() => import('./pages/vaultShop/ClawLandingPage'));
 const HeroLandingPage = lazyWithRetry(() => import('./pages/HeroLandingPage'));
@@ -82,7 +84,7 @@ const GamePlay = lazyWithRetry(() => import('./pages/GamePlay'));
 const GameResults = lazyWithRetry(() => import('./pages/GameResults'));
 const Campaign = lazyWithRetry(() => import('./pages/campaign/CampaignStory'));
 const Chapter = lazyWithRetry(() => import('./pages/campaign/ChapterStory'));
-const WordChain = lazyWithRetry(() => import('./pages/WordChain'));
+const PoemPage = lazyWithRetry(() => import('./pages/poem/PoemPage'));
 // Previous map-style campaign screens, kept reachable while the story screens settle in.
 const CampaignMap = lazyWithRetry(() => import('./pages/Campaign'));
 const ChapterMap = lazyWithRetry(() => import('./pages/Chapter'));
@@ -228,6 +230,8 @@ export default function App() {
     location === '/pitch-deck' ||
     // The claw funnel hands /claw visitors straight to the machine; don't detour them to the tutorial.
     location === '/bonus-claw' ||
+    // Someone opening a friend's pack sees the pack first.
+    location.startsWith('/gift/') || location === '/vault/reveal' ||
     isVRRoute ||
     isLaunchRoute ||
     (location.startsWith('/play/') &&
@@ -397,6 +401,7 @@ export default function App() {
                 {/* 1. Primary Public Landing & PIM Rhythm Routes */}
                 <Route path="/" component={LandingPage} />
                 <Route path="/next-vault" component={VaultShopPage} />
+                <Route path="/gift/:code" component={GiftPage} />
                 <Route path="/bonus-claw" component={BonusClawPage} />
                 <Route path="/claw" component={ClawLandingPage} />
                 <Route path="/claw-bot" component={ClawLandingPage} />
@@ -418,7 +423,10 @@ export default function App() {
                 <Route path="/songs" component={SongSelect} />
                 <Route path="/play/:songId" component={GamePlay} />
                 <Route path="/results/:songId" component={GameResults} />
-                <Route path="/chain" component={WordChain} />
+                <Route path="/chain" component={PoemPage} />
+                <Route path="/poem" component={PoemPage} />
+                <Route path="/story" component={StoryPage} />
+                <Route path="/story/:week" component={StoryPage} />
                 <Route path="/campaign" component={Campaign} />
                 <Route path="/campaign/map" component={CampaignMap} />
                 <Route path="/chapter/:month" component={Chapter} />

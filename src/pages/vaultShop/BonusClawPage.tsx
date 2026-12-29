@@ -18,6 +18,7 @@ import { LilyClaw, PosterText } from './claw/ClawArt';
 import { Vine, useWatchers } from './claw/ClawMotion';
 import { INK, PULL_INKS, inkVars } from './claw/clawInks';
 import { PackToken, MysteryPack, MYSTERY_ACCENTS } from './PackToken';
+import GiftPanel from './GiftPanel';
 import InvitePanel from './InvitePanel';
 import { CLAW_CREDITS_EVENT } from '../../services/inviteService';
 import { logAnalyticsEvent } from '../../services/telemetryService';
@@ -181,7 +182,7 @@ export default function BonusClawPage() {
 
         <div className="cm-top">
           <button type="button" className="cm-chip" onClick={() => setLocation('/next-vault')}>
-            <ArrowLeft size={16} /> Vending machine
+            <ArrowLeft size={16} /> Shop
           </button>
           <span className="cm-chip cm-chip-pulls" aria-live="polite"><Ticket size={16} /> {pulls}</span>
         </div>
@@ -233,6 +234,7 @@ export default function BonusClawPage() {
           </ul>
         </section>
 
+        <GiftPanel onMessage={setToast} />
         <InvitePanel onMessage={setToast} />
       </main>
 

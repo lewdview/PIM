@@ -20,7 +20,6 @@ import { useVaultStore } from '../store/useVaultStore';
 import { useLocation } from 'wouter';
 import { useAuthStore } from '../store/useAuthStore';
 import { RARITY_CONFIG } from '../utils/rarity';
-import { getAdminConfig } from '../utils/adminConfig';
 import { getCurrentDay } from '../utils/dayCalc';
 import { logAnalyticsEvent } from '../services/telemetryService';
 import { audioManager } from '../game/audio';
@@ -605,7 +604,7 @@ const EXPLAINER_STEPS = [
   },
   {
     title: 'COLLECT · SELL · EARN',
-    body: 'Sell duplicates for V⚡ tokens. Use tokens to buy Vault Packs with boosted odds. Climb the leaderboard.',
+    body: 'Sell duplicates for V⚡ tokens. Spend them on Foil, Bombshell and Set Completer packs. Climb the leaderboard.',
     accent: '#ff9900',
   },
   {
@@ -781,21 +780,6 @@ function ExplainerOverlay({ cards, onDone }: { cards: OwnedCard[]; onDone: () =>
                   <p style={{ margin: '4px 0 0', fontFamily: '"JetBrains Mono", monospace', fontSize: '9.5px', color: 'rgba(255,255,255,0.6)', lineHeight: 1.4 }}>
                     Each card has a 0.3% chance of a gold foil back. Redeem it for physical 1-of-1s and custom prizes.
                   </p>
-                </div>
-                <div style={{ width: '100%', height: '1px', background: 'rgba(255,255,255,0.05)' }} />
-                <div>
-                  <span style={{ color: '#00d4aa', fontFamily: '"JetBrains Mono", monospace', fontSize: '10px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Forge Buffs</span>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
-                    {getAdminConfig().modifiers.filter(m => m.enabled).map(mod => (
-                      <div key={mod.id}>
-                        <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '9px', fontWeight: 700, color: '#fff', textTransform: 'uppercase' }}>{mod.name}</div>
-                        <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '8.5px', color: 'rgba(255,255,255,0.4)' }}>{mod.description}</div>
-                      </div>
-                    ))}
-                    {getAdminConfig().modifiers.filter(m => m.enabled).length === 0 && (
-                      <div style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '9px', color: 'rgba(255,255,255,0.4)' }}>No active buffs.</div>
-                    )}
-                  </div>
                 </div>
               </div>
             )}

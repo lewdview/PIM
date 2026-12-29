@@ -1,8 +1,7 @@
 import { PACK_CONFIGS, isPackOnSale, type PackCategory, type PackSize } from '../../utils/rarity';
-import { getTokenPackCost } from '../../services/vaultService';
 import { getPackCoverFallback } from '../../utils/cardVariants';
 
-/** One pack in a machine: a vending coil or the bonus claw's pile. */
+/** One pack for sale in the shop, or in the bonus claw's pile. */
 export interface PitPack {
   id: string;
   category: PackCategory;
@@ -18,6 +17,9 @@ export interface PitPack {
   /** 'usd' goes through PaymentSelectModal, 'spark' spends V⚡, 'free' is the daily free pack. */
   currency: 'usd' | 'spark' | 'free';
   coverImage?: string;
+  /** Price in sparks, when they can buy it. */
+  sparks?: number;
+  clawOnly?: boolean;
 }
 
 export interface ClawPit {
@@ -39,7 +41,6 @@ export function packsForPit(pit: ClawPit, bombshellArt: 'dark' | 'light'): PitPa
     const cfg = PACK_CONFIGS[category];
     const tier = cfg?.tiers.find(t => t.size === size);
     if (!cfg || !tier) return [];
-    const isSpark = category === 'vault_token' || category === 'bombshell_token';
     const t = tier as typeof tier & { coverImage?: string; darkCoverImage?: string; lightCoverImage?: string };
     const c = cfg as typeof cfg & { coverImage?: string };
     // Same art the pack shop's cartridges use: bombshell tiers have their own covers,
@@ -56,54 +57,35 @@ export function packsForPit(pit: ClawPit, bombshellArt: 'dark' | 'light'): PitPa
       accent: cfg.accent,
       gradient: cfg.gradient,
       cardCount: tier.cardCount,
-      // Vault Pack cost is admin-configurable; the packs.json label is only the default.
-      price: category === 'vault_token' ? `${getTokenPackCost()} V⚡` : tier.price,
+      price: tier.price,
       priceValue: tier.priceValue,
-      currency: isSpark ? 'spark' : (tier.price === 'FREE' || tier.priceValue <= 0 ? 'free' : 'usd'),
+      currency: tier.priceValue > 0 ? 'usd' : 'free',
+      sparks: tier.sparks,
+      clawOnly: tier.clawOnly,
       coverImage: cover,
     } satisfies PitPack];
   });
 }
 
-/** V⚡ cost of a spark pack, read from its price label ("275 V⚡"). */
-export function sparkCost(pack: PitPack): number {
-  return parseInt(pack.price.replace(/[^0-9]/g, ''), 10) || 0;
-}
+/** The same pack, paid for in sparks. */
+export const withSparks = (pack: PitPack): PitPack => ({ ...pack, price: `${pack.sparks} V⚡`, currency: 'spark' });
+
+/** Every size of a pack that the shop sells. */
+export const packsForSale = (category: PackCategory, bombshellArt: 'dark' | 'light' = 'dark'): PitPack[] =>
+  packsForPit({ id: category, name: '', icon: '', accent: '', blurb: '', category }, bombshellArt).filter((p) => !p.clawOnly);
 
 /**
- * Vending machine layout: five shelves of six coils (A1–E6).
- * Each entry is a [category, size]; null leaves a coil empty.
- */
-export const VENDING_ROWS: Array<Array<[PackCategory, PackSize] | null>> = [
-  [['bombshell', 'single'], ['bombshell', 'double'], ['bombshell', 'five' as PackSize], ['bombshell', 'ten'], ['bombshell', 'twentyfive'], ['bombshell', 'fifty']],
-  [['taste', 'single'], ['taste', 'triple'], ['taste', 'bulk'], ['light', 'single'], ['light', 'triple'], ['light', 'bulk']],
-  [['dark', 'single'], ['dark', 'triple'], ['dark', 'bulk'], ['miss_out', 'single'], ['miss_out', 'triple'], ['free', 'single']],
-  [['month', 'single'], ['month', 'triple'], ['special_picks', 'single'], ['special_picks', 'triple'], ['prophecy', 'single'], ['alpha', 'single']],
-  [['vault_token', 'single'], ['bombshell_token', 'single'], ['bombshell_token', 'double'], ['bombshell_token', 'five' as PackSize], ['bombshell_token', 'ten'], null],
-];
-
-export interface VendSlot { code: string; pack: PitPack | null }
-
-export function vendingSlots(bombshellArt: 'dark' | 'light'): VendSlot[][] {
-  const pit: ClawPit = { id: 'vending', name: 'Vending', icon: '', accent: '', blurb: '' };
-  return VENDING_ROWS.map((row, r) => row.map((pick, c) => {
-    const code = `${'ABCDE'[r]}${c + 1}`;
-    if (!pick || !isPackOnSale(pick[0])) return { code, pack: null };
-    const [pack] = packsForPit({ ...pit, picks: [pick] }, bombshellArt);
-    return { code, pack: pack ?? null };
-  }));
-}
-
-/**
- * Every pack the bonus claw can award: the vending machine except the daily free pack.
- * The V⚡ bombshell coils are the same packs as the paid bombshell row, so they're left out
- * (vault-engine awards them as 'bombshell'). Gen 1 wax packs join once Gen 1 is out, and a hobby box
+ * Every pack the bonus claw can award. Gen 1 wax packs join once Gen 1 is out, and a hobby box
  * while any are left. Must match CLAW_PRIZES in vault-engine.
  */
 export function clawPrizePacks(bombshellArt: 'dark' | 'light', boxesLeft = 0): PitPack[] {
-  const wax: Array<[PackCategory, PackSize]> = isPackOnSale('wax') ? [['wax', 'single'], ...(boxesLeft > 0 ? [['wax', 'box'] as [PackCategory, PackSize]] : [])] : [];
-  const all = [...vendingSlots(bombshellArt).flat().map(s => s.pack), ...packsForPit({ id: 'wax', name: '', icon: '', accent: '', blurb: '', picks: wax }, bombshellArt)]
-    .filter((p): p is PitPack => !!p && p.category !== 'free' && p.category !== 'bombshell_token');
+  const picks: Array<[PackCategory, PackSize]> = [
+    ['foil', 'double'], ['foil', 'single'], ['foil', 'bulk'],
+    ['bombshell', 'single'], ['bombshell', 'double'], ['bombshell', 'five' as PackSize], ['bombshell', 'ten'], ['bombshell', 'twentyfive'],
+    ['completer', 'single'], ['elite', 'single'],
+    ...(isPackOnSale('wax') ? [['wax', 'single'], ...(boxesLeft > 0 ? [['wax', 'box']] : [])] as Array<[PackCategory, PackSize]> : []),
+  ];
+  const all = packsForPit({ id: 'claw', name: '', icon: '', accent: '', blurb: '', picks }, bombshellArt);
   // Deterministic interleave: alternate from the front and back of the machine.
   const out: PitPack[] = [];
   for (let i = 0, j = all.length - 1; i <= j; i++, j--) {
@@ -119,15 +101,13 @@ export function clawPrizePacks(bombshellArt: 'dark' | 'light', boxesLeft = 0): P
  * (CLAW_WEIGHT_BY_CARDS and CLAW_WEIGHT_BY_PACK); this copy only matters against an older vault-engine that still
  * takes the client's pick.
  */
-const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [
-  [1, 40], [2, 30], [3, 20], [5, 10], [10, 4], [15, 3], [25, 1], [50, 0.5],
-];
+const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [[1, 40], [2, 30], [5, 10], [10, 4], [15, 3], [25, 1]];
 
-/** Single cards priced far above a 25¢ pack: weighted like the bundles at the same price. */
-const CLAW_WEIGHT_BY_PACK: Record<string, number> = { prophecy: 1, alpha: 10 };
+/** Three cards that sell for more than their count says: weighted like the bundles at the same price. */
+const CLAW_WEIGHT_BY_PACK: Record<string, number> = { elite: 1, completer: 4 };
 
 /** A hobby box: the rarest prize, about 1 pull in 2,000. */
-const CLAW_BOX_WEIGHT = 0.18;
+const CLAW_BOX_WEIGHT = 0.07;
 
 export function clawPrizeWeight({ category, cardCount }: Pick<PitPack, 'category' | 'cardCount'>): number {
   if (category === 'wax' && cardCount > 100) return CLAW_BOX_WEIGHT;

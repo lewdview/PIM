@@ -1,0 +1,10 @@
+.gift{min-height:100dvh;box-sizing:border-box;padding:96px 20px 140px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,460px);gap:48px;align-content:center;justify-content:center;align-items:center;color:#fff;font-family:'Space Grotesk',system-ui,sans-serif}
+.gift-pack{position:relative;aspect-ratio:5/7;width:100%}
+.gift-info{display:grid;gap:18px;justify-items:start;font-size:18px;line-height:1.5}
+.gift h1{margin:0;font:400 clamp(38px,6vw,60px)/1.05 Anton,Impact,sans-serif;overflow-wrap:anywhere}
+.gift p{margin:0}
+.gift button{min-height:58px;padding:12px 30px;border:0;border-radius:6px;background:#ffe11c;color:#14041f;font:700 20px/1.2 'Space Grotesk',system-ui,sans-serif;cursor:pointer}
+.gift button:disabled{background:#3a3447;color:#fff;cursor:default}
+.gift button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.gift-note{font-size:15px;color:#cfc8dc}
+@media(max-width:760px){.gift{grid-template-columns:minmax(0,1fr);gap:28px;padding-top:84px;align-content:start}.gift-pack{max-width:210px;justify-self:center}}

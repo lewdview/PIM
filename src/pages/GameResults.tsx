@@ -121,6 +121,7 @@ function QuickReturnGrid({ onNavigate }: { onNavigate: (path: string) => void })
     { label: 'Shop', path: '/vault/earn', iconType: 'shop', color: '#39FF14' },
     { label: 'Arcade', path: '/arcade', iconType: 'arcade', color: '#00E5FF' },
     { label: 'Award Play', path: '/songs', iconType: 'songs', color: '#FF007F' },
+    { label: 'Weekly story', path: '/story', iconType: 'songs', color: '#7d9bff' },
     { label: 'Campaign', path: '/campaign', iconType: 'campaign', color: '#9D8DF1' },
   ];
 
@@ -735,6 +736,7 @@ export default function Results() {
   const onDemandBackLabel = gameOrigin === 'songs' ? 'AWARD PLAY'
     : gameOrigin.includes('collection') ? 'COLLECTION'
     : gameOrigin.includes('codex') || gameOrigin.startsWith('song') ? 'CODEX'
+    : gameOrigin.startsWith('story') ? 'STORY'
     : gameOrigin.startsWith('chapter/') ? 'CHAPTER'
     : 'VAULT';
 

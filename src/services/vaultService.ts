@@ -7,9 +7,6 @@ import { getCoverUrlForRarity } from '../utils/rarityArtwork';
 import {
   getBombshellCoverUrl, pickBombshellArtwork, isBombshellCard, getOwnBombshellCoverFile,
 } from '../utils/bombshellCards';
-import {
-  getAdminConfig,
-} from '../utils/adminConfig';
 import { type BurnResult, addEchoToPool, burnCardToEcho } from '../utils/echoSystem';
 import { supabase, STORAGE_BASE } from './supabaseClient';
 import dayFileMap from '../game/day_file_map.json';
@@ -724,7 +721,7 @@ export async function purchasePack(category: PackCategory, size: PackSize = 'sin
 }
 
 /** Map vault_collections rows returned by vault-engine into OwnedCards. */
-async function mapEdgeCards(rawCards: any[]): Promise<OwnedCard[]> {
+export async function mapEdgeCards(rawCards: any[]): Promise<OwnedCard[]> {
   const pool = await fetchAllCards();
   return rawCards.map((c: any) => {
     const isBombshell = isBombshellCard(c);
@@ -973,7 +970,7 @@ export async function verifyStripeSession(
   return res.cards;
 }
 
-async function extractDetailedError(error: any) {
+export async function extractDetailedError(error: any) {
   if (!error) return null;
   if (typeof error === 'object' && 'context' in error) {
     try {
@@ -1092,25 +1089,18 @@ export async function sellCards(
   return { results, totalTokens, totalEchoes, failed };
 }
 
-/** Buy a Vault Pack (or Bombshell Pack) using tokens (cost from admin config) */
-export async function buyTokenPack(packType: 'vault_token' | 'bombshell_token' = 'vault_token', size: PackSize = 'single'): Promise<OwnedCard[] | 'insufficient'> {
+/** Buy a pack with V⚡ sparks. The server knows which packs take them and what they cost. Throws with the reason if it says no. */
+export async function buyWithSparks(packType: PackCategory, size: PackSize = 'single'): Promise<OwnedCard[] | 'insufficient'> {
   try {
-    // Map 'bombshell_token' to 'bombshell' for edge function compatibility.
-    // The deployed edge function expects 'bombshell' (without sessionId) to evaluate multi-card tier counts and token deductions (100 * count).
-    const edgePackType = packType === 'bombshell_token' ? 'bombshell' : packType;
     const { data, error } = await supabase.functions.invoke('vault-engine', {
-      body: { action: 'purchasePack', payload: { packType: edgePackType, size } }
+      body: { action: 'purchasePack', payload: { packType, size } }
     });
 
     if (error || !data?.success) {
       const detailedError = await extractDetailedError(error) || data?.error;
       if (detailedError === 'Insufficient V⚡' || detailedError?.includes?.('Insufficient')) return 'insufficient';
 
-      console.error('================================================');
-      console.error(`🔥 TOKEN PACK ERROR [${packType}] 🔥`);
-      console.error(detailedError || 'Unknown error');
-      console.error('================================================');
-      return [];
+      throw new Error(detailedError || 'That didn’t go through. Try again.');
     }
 
     if (typeof data?.remainingTokens === 'number') {
@@ -1122,11 +1112,10 @@ export async function buyTokenPack(packType: 'vault_token' | 'bombshell_token' =
     }
 
     const rawCards = data.cards || [];
-    console.log(`[buyTokenPack] Received ${rawCards.length} cards for packType=${packType} (edgePackType=${edgePackType}), size=${size}`);
     const pool = await fetchAllCards();
 
     return rawCards.map((c: any) => {
-      const isBombshell = isBombshellCard(c) || packType === 'bombshell_token' || packType === 'bombshell';
+      const isBombshell = isBombshellCard(c) || packType === 'bombshell';
       const coverArtwork = c.cover_artwork || c.coverArtwork || c.fingerprint || (c.proof && typeof c.proof === 'object' ? c.proof.cover_artwork : undefined);
       const parent = findCardWithFallback(pool, c.card_id, c.rarity, isBombshell, coverArtwork);
       const sanitizedProof = (typeof c.proof === 'string' && (c.proof === 'proof_of_first' || c.proof === 'proof_of_listen')) ? c.proof : null;
@@ -1151,22 +1140,8 @@ export async function buyTokenPack(packType: 'vault_token' | 'bombshell_token' =
     });
   } catch (e) {
     console.error('Purchase error:', e);
-    return [];
+    throw e;
   }
-}
-
-/** Buy Bombshell Pull using tokens (100 V⚡ per card) */
-export async function buyBombshellTokenPack(size: PackSize = 'single'): Promise<OwnedCard[] | 'insufficient'> {
-  return buyTokenPack('bombshell_token', size);
-}
-
-export function getBombshellTokenPackCost(size: PackSize = 'single'): number {
-  const mult = size === 'fifty' ? 50 : size === 'twentyfive' ? 25 : size === 'ten' ? 10 : size === 'five' ? 5 : size === 'double' ? 2 : 1;
-  return 100 * mult;
-}
-
-export function getTokenPackCost(): number {
-  return getAdminConfig().tokenPackCost ?? 275;
 }
 
 /** Purchase a V⚡ Token Bundle via Coinbase Smart Wallet / Base crypto */
@@ -1204,7 +1179,7 @@ export async function buyTokenBundleWithCrypto(
 export async function targetedPull(day: number): Promise<OwnedCard | null> {
   const currentWorldDay = getCurrentDay();
   if (day > currentWorldDay) {
-    alert(`Day ${day} hasn't dropped yet. Targeted Pull covers Day 1–${currentWorldDay}. Future days need a Prophecy Pull.`);
+    alert(`Day ${day} hasn't dropped yet. Targeted Pull covers Day 1–${currentWorldDay}.`);
     return null;
   }
   try {

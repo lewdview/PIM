@@ -65,6 +65,9 @@ export function get365CardVariantStyle(dayOrId: number | string): CardVariantCon
   const CATEGORY_TAGLINES: Record<string, string> = {
     free: 'DAILY 365 RELEASES • DAY 1 TO 365',
     bombshell: '365 DAYS OF LIGHT & DARK • BOMBSHELL',
+    foil: '365 DAYS OF MUSIC • GEN 0',
+    elite: 'ONE LEGENDARY OR MYTHIC INSIDE',
+    completer: 'ONLY SONGS YOU’RE MISSING',
     taste: '365 DAYS OF MUSIC • ALL TRACKS',
     light: '365 DAYS OF LIGHT • SUNLIGHT MOOD',
     dark: '365 DAYS OF DARK • NIGHTFALL MOOD',
@@ -151,6 +154,9 @@ export function getPackCoverFallback(dayOrCategory: number | string): string {
     const CATEGORY_DAY_MAP: Record<string, number> = {
       free: 1,
       bombshell: 50,
+      foil: 100,
+      elite: 77,
+      completer: 222,
       taste: 100,
       light: 180,
       dark: 250,

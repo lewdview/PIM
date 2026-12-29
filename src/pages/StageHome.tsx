@@ -11,7 +11,7 @@ import { Flame, Gift, Headphones, Package, Play, Zap } from 'lucide-react';
 import { useVaultStore } from '../store/useVaultStore';
 import { getCurrentDay, getFeaturedDay, formatDate, getTimeUntilNextDay } from '../utils/dayCalc';
 import staticSongCatalog from '../data/song_catalog.json';
-import { NAV_SECTIONS } from '../components/nav/navConfig';
+import { navItem } from '../components/nav/navConfig';
 import { useDailyRewards, sparksForStreakDay } from '../hooks/useDailyRewards';
 import '../styles/stageShell.css';
 import '../styles/stageHome.css';
@@ -85,7 +85,7 @@ export default function StageHome() {
     return [...played.sort((a, b) => b.day - a.day), ...rest.sort((a, b) => b.day - a.day)].slice(0, 10);
   }, [currentDay, featuredDay, highScores, medals]);
 
-  const modes = NAV_SECTIONS[0].items.filter((i) => ['arcade', 'campaign', 'timeline', 'awards'].includes(i.id));
+  const modes = ['story', 'campaign', 'arcade', 'awards'].map(navItem);
 
   // Spark streak: the dry run reports the streak today's check-in would make (or
   // the banked one once collected). Show the 7-day stretch that contains today.

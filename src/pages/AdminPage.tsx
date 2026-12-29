@@ -7,11 +7,9 @@ import {
   exportAdminConfig,
   importAdminConfig,
   simulatePulls,
-  getStreak,
   getConfigHistory,
   type AdminConfig,
-  type ConditionalModifier,
-} from '../utils/adminConfig';
+  } from '../utils/adminConfig';
 import type { Rarity } from '../utils/rarity';
 import { ROLL_RATES } from '../utils/rarity';
 import { getEchoPoolStats, flushEchoPool, fetchLiveEchoPool, type EchoCard } from '../utils/echoSystem';
@@ -19,9 +17,9 @@ import '../styles/AdminStyles.css';
 import { supabase } from '../services/supabaseClient';
 import { parseSongId } from '../lib/songId';
 import { fetchAllCards, createStripeCheckoutSession, redirectToStripeCheckout, type VaultCard } from '../services/vaultService';
-import { Users, BarChart3, RefreshCw, Filter, Calendar, Zap, Flame, ShieldCheck, Database, Trash2, Copy, Check, AlertTriangle, Sparkles, Layers, Megaphone, Radio, Send, Bell, Eye, EyeOff, CreditCard, DollarSign, ExternalLink } from 'lucide-react';
-import { GEN0_RESET_SQL, purgeClientGen0State, getClientGen0Health } from '../utils/gen0Reset';
+import { Users, BarChart3, RefreshCw, Filter, Calendar, Zap, Flame, Trash2, AlertTriangle, Megaphone, Radio, Send, Bell, Eye, EyeOff, CreditCard, DollarSign, ExternalLink } from 'lucide-react';
 import type { AnnouncementCategory, AnnouncementPriority, SystemAnnouncement } from '../store/useNotificationStore';
+import Gen1Dashboard from '../components/admin/Gen1Dashboard';
 import AdminDropAnimationsSection from '../components/admin/AdminDropAnimationsSection';
 
 // ===== RARITY DISPLAY HELPERS =====
@@ -34,7 +32,8 @@ const RARITY_COLORS: Record<Rarity, string> = {
   mythic: '#ffd700',
 };
 
-const PACK_KEYS = Object.keys(ROLL_RATES);
+// Shop packs print their odds, so only the ones players earn can be tuned here.
+const PACK_KEYS = ['free', 'taste', 'special_picks', 'alpha', 'prophecy', 'light', 'dark', 'targeted_pull'].filter((k) => ROLL_RATES[k]);
 const PACK_LABELS: Record<string, string> = {
   free: 'FREE', taste: 'TASTE', light: 'LIGHT', dark: 'DARK',
   month: 'MONTH', miss_out: 'MISS OUT', special_picks: 'SPECIAL',
@@ -221,172 +220,6 @@ function Toggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   );
 }
 
-// ===== MODIFIER CARD =====
-function ModifierCard({
-  modifier,
-  onToggle,
-  onUpdateThreshold,
-  onUpdateTimeRange,
-}: {
-  modifier: ConditionalModifier;
-  onToggle: () => void;
-  onUpdateThreshold: (val: number) => void;
-  onUpdateTimeRange?: (start: string, end: string) => void;
-}) {
-  const EFFECT_LABELS: Record<string, string> = {
-    rate_boost: '↑ Rate Boost',
-    rate_nerf: '↓ Rate Nerf',
-    guaranteed_floor: '🛡 Guaranteed Floor',
-    bonus_card: '+ Bonus Card',
-    token_multiplier: '× Token Multiplier',
-  };
-
-  const CONDITION_LABELS: Record<string, string> = {
-    streak: '🔥 Login Streak',
-    collection_size: '📦 Collection Size',
-    time_of_day: '🕐 Time of Day',
-    rarity_drought: '🏜 Drought Protection',
-    first_pack: '🆕 First Pack',
-    milestone: '🏆 Milestone',
-    day_range: '📅 Day Range',
-  };
-
-  return (
-    <div className={`modifier-card ${modifier.enabled ? 'active' : ''}`}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-        <div>
-          <div style={{
-            fontFamily: '"Impact", "Arial Black", sans-serif',
-            fontSize: '16px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.02em',
-          }}>
-            {modifier.name}
-          </div>
-          <div style={{
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: '9px',
-            opacity: 0.5,
-            marginTop: '2px',
-          }}>
-            {modifier.description}
-          </div>
-        </div>
-        <Toggle on={modifier.enabled} onToggle={onToggle} />
-      </div>
-
-      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-        {/* Condition */}
-        <div style={{
-          flex: 1,
-          minWidth: '120px',
-          padding: '8px',
-          background: 'rgba(0,0,0,0.3)',
-          border: '1px solid rgba(255,255,255,0.05)',
-        }}>
-          <div style={{
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: '8px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.1em',
-            opacity: 0.4,
-            marginBottom: '6px',
-          }}>
-            Condition
-          </div>
-          <div style={{
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: '11px',
-            color: '#00d4aa',
-            marginBottom: '6px',
-          }}>
-            {CONDITION_LABELS[modifier.condition.type] || modifier.condition.type}
-          </div>
-          {modifier.condition.type !== 'first_pack' && modifier.condition.type !== 'time_of_day' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '9px', opacity: 0.5 }}>≥</span>
-              <input
-                type="number"
-                className="admin-input"
-                value={modifier.condition.threshold}
-                onChange={(e) => onUpdateThreshold(Number(e.target.value))}
-                min={1}
-                style={{ width: '60px' }}
-              />
-            </div>
-          )}
-          {modifier.condition.type === 'time_of_day' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <input
-                type="time"
-                className="admin-input"
-                value={modifier.condition.timeStart || '00:00'}
-                onChange={(e) => onUpdateTimeRange?.(e.target.value, modifier.condition.timeEnd || '02:00')}
-                style={{ width: '80px', fontSize: '10px' }}
-              />
-              <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '9px', opacity: 0.5 }}>→</span>
-              <input
-                type="time"
-                className="admin-input"
-                value={modifier.condition.timeEnd || '02:00'}
-                onChange={(e) => onUpdateTimeRange?.(modifier.condition.timeStart || '00:00', e.target.value)}
-                style={{ width: '80px', fontSize: '10px' }}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Effect */}
-        <div style={{
-          flex: 1,
-          minWidth: '120px',
-          padding: '8px',
-          background: 'rgba(0,0,0,0.3)',
-          border: '1px solid rgba(255,255,255,0.05)',
-        }}>
-          <div style={{
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: '8px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.1em',
-            opacity: 0.4,
-            marginBottom: '6px',
-          }}>
-            Effect
-          </div>
-          <div style={{
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: '11px',
-            color: '#ff3800',
-          }}>
-            {EFFECT_LABELS[modifier.effect.type] || modifier.effect.type}
-          </div>
-          {modifier.effect.target && (
-            <div style={{
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: '9px',
-              marginTop: '2px',
-              color: RARITY_COLORS[modifier.effect.target],
-            }}>
-              Target: {modifier.effect.target.toUpperCase()}
-            </div>
-          )}
-          {modifier.effect.type !== 'guaranteed_floor' && (
-            <div style={{
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: '9px',
-              marginTop: '2px',
-              opacity: 0.6,
-            }}>
-              Value: ×{modifier.effect.value}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ===== MAIN ADMIN PAGE =====
 export default function AdminPage() {
   const [authenticated, setAuthenticated] = useState(() =>
@@ -401,16 +234,16 @@ export default function AdminPage() {
   const [showImport, setShowImport] = useState(false);
   const [saveFlash, setSaveFlash] = useState(false);
   const [pushStatus, setPushStatus] = useState<'idle' | 'pushing' | 'success' | 'error'>('idle');
-  const [activeSection, setActiveSection] = useState<'rates' | 'modifiers' | 'economy' | 'echo' | 'simulation' | 'config' | 'analytics' | 'gen0_reset' | 'broadcast' | 'stripe' | 'drop_animations'>(() => {
+  const [activeSection, setActiveSection] = useState<'gen1' | 'rates' | 'economy' | 'echo' | 'simulation' | 'config' | 'analytics' | 'broadcast' | 'stripe' | 'drop_animations'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const s = params.get('section');
       if (s === 'drop_animations' || s === 'animations' || s === 'drops') return 'drop_animations';
-      if (s && ['rates', 'modifiers', 'economy', 'echo', 'simulation', 'config', 'analytics', 'gen0_reset', 'broadcast', 'stripe', 'drop_animations'].includes(s)) {
+      if (s && ['gen1', 'rates', 'economy', 'echo', 'simulation', 'config', 'analytics', 'broadcast', 'stripe', 'drop_animations'].includes(s)) {
         return s as any;
       }
     }
-    return 'rates';
+    return 'gen1';
   });
 
   // Live Echo Pool State
@@ -462,27 +295,6 @@ export default function AdminPage() {
   const [broadcastList, setBroadcastList] = useState<SystemAnnouncement[]>([]);
   const [loadingBroadcastList, setLoadingBroadcastList] = useState(false);
 
-  // Gen 0 Reset State
-  const [gen0Stats, setGen0Stats] = useState<{
-    profilesCount: number;
-    vaultCardsCount: number;
-    gameplayRecordsCount: number;
-    globalSupplyCount: number;
-    releasesCount: number;
-    echoPoolCount: number;
-    loading: boolean;
-  }>({
-    profilesCount: 0,
-    vaultCardsCount: 0,
-    gameplayRecordsCount: 0,
-    globalSupplyCount: 0,
-    releasesCount: 0,
-    echoPoolCount: 0,
-    loading: false,
-  });
-  const [clientHealth, setClientHealth] = useState<{ isClean: boolean; testKeys: string[] }>(getClientGen0Health());
-  const [copiedGen0Sql, setCopiedGen0Sql] = useState(false);
-  const [clientPurgeFeedback, setClientPurgeFeedback] = useState<string | null>(null);
 
   // Analytics States
   const [catalog, setCatalog] = useState<VaultCard[]>([]);
@@ -510,8 +322,6 @@ export default function AdminPage() {
     fetchAllCards().then(cards => setCatalog(cards));
   }, []);
 
-  // Track streak for display
-  const streak = useMemo(() => getStreak(), []);
   const history = useMemo(() => getConfigHistory(), [config.version]);
 
   // Update config and mark as changed
@@ -719,47 +529,6 @@ export default function AdminPage() {
       loadAnalyticsData();
     }
   }, [activeSection, loadAnalyticsData]);
-
-  const loadGen0Stats = useCallback(async () => {
-    setGen0Stats(prev => ({ ...prev, loading: true }));
-    try {
-      const [
-        { count: profilesCount },
-        { count: vaultCardsCount },
-        { count: gameplayRecordsCount },
-        { count: globalSupplyCount },
-        { count: releasesCount },
-        { count: echoPoolCount },
-      ] = await Promise.all([
-        supabase.from('profiles').select('*', { count: 'exact', head: true }),
-        supabase.from('vault_collections').select('*', { count: 'exact', head: true }),
-        supabase.from('gameplay_records').select('*', { count: 'exact', head: true }),
-        supabase.from('global_supply').select('*', { count: 'exact', head: true }),
-        supabase.from('releases').select('*', { count: 'exact', head: true }),
-        supabase.from('echo_pool').select('*', { count: 'exact', head: true }),
-      ]);
-
-      setGen0Stats({
-        profilesCount: profilesCount || 0,
-        vaultCardsCount: vaultCardsCount || 0,
-        gameplayRecordsCount: gameplayRecordsCount || 0,
-        globalSupplyCount: globalSupplyCount || 0,
-        releasesCount: releasesCount || 0,
-        echoPoolCount: echoPoolCount || 0,
-        loading: false,
-      });
-    } catch (err) {
-      console.error('Failed to load Gen 0 boundary stats:', err);
-      setGen0Stats(prev => ({ ...prev, loading: false }));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (activeSection === 'gen0_reset') {
-      loadGen0Stats();
-      setClientHealth(getClientGen0Health());
-    }
-  }, [activeSection, loadGen0Stats]);
 
   // Broadcast Station Handlers
   const loadBroadcastList = useCallback(async () => {
@@ -1070,142 +839,23 @@ export default function AdminPage() {
 
   return (
     <div className="admin-page">
-      {/* Header */}
-      <div style={{ marginBottom: '24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '8px' }}>
-          <div style={{
-            fontFamily: '"Impact", "Arial Black", sans-serif',
-            fontSize: '36px',
-            textTransform: 'uppercase',
-            letterSpacing: '-0.02em',
-            color: '#ff3800',
-            textShadow: '0 0 20px rgba(255, 56, 0, 0.3)',
-          }}>
-            ADMIN DASHBOARD
-          </div>
-          <div className="status-dot active" />
-          <span style={{
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: '9px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.1em',
-            color: '#00d4aa',
-          }}>
-            LIVE
-          </span>
-        </div>
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px',
-          marginTop: '6px',
-        }}>
-          <div style={{
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: '9px',
-            opacity: 0.5,
-            display: 'flex',
-            gap: '16px',
-          }}>
-            <span>Config v{config.version}</span>
-            <span>·</span>
-            <span>Last modified: {new Date(config.lastModified).toLocaleString()}</span>
-            <span>·</span>
-            <span>Streak: {streak} days</span>
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              onClick={() => setActiveSection('drop_animations')}
-              style={{
-                background: 'rgba(255,0,127,0.15)',
-                border: '1px solid rgba(255,0,127,0.4)',
-                color: '#ff007f',
-                padding: '4px 10px',
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '9px',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.1em',
-                cursor: 'pointer',
-              }}
-            >
-              🎬 DROP ANIMATIONS LAB
-            </button>
-            <a
-              href="/admin/card-designs"
-              style={{
-                background: 'rgba(255,255,255,0.05)',
-                border: '1px solid rgba(255,255,255,0.15)',
-                color: '#ccc',
-                padding: '4px 10px',
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '9px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.1em',
-                textDecoration: 'none',
-              }}
-            >
-              🃏 CARD DESIGNS
-            </a>
-            <a
-              href="/admin/editor"
-              style={{
-                background: 'rgba(255,255,255,0.05)',
-                border: '1px solid rgba(255,255,255,0.15)',
-                color: '#ccc',
-                padding: '4px 10px',
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '9px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.1em',
-                textDecoration: 'none',
-              }}
-            >
-              🎛️ BEATMAP EDITOR
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div style={{ display: 'flex', gap: '2px', marginBottom: '24px', flexWrap: 'wrap' }}>
+      <h1 className="admin-title">PIM admin</h1>
+      <nav className="admin-nav" aria-label="Admin">
         {([
-          { key: 'rates', label: '📊 DROP RATES', color: '#ff3800' },
-          { key: 'modifiers', label: '⚡ MODIFIERS', color: '#00d4aa' },
-          { key: 'economy', label: '💰 ECONOMY', color: '#ffb800' },
-          { key: 'echo', label: '◎ ECHO SYSTEM', color: '#00d4aa' },
-          { key: 'simulation', label: '🎲 SIMULATION', color: '#4d8fff' },
-          { key: 'config', label: '⚙️ CONFIG', color: '#c44dff' },
-          { key: 'analytics', label: '📈 ANALYTICS & USERS', color: '#00ffff' },
-          { key: 'stripe', label: '💳 STRIPE LEDGER', color: '#635bff' },
-          { key: 'gen0_reset', label: '🚀 GEN 0 RESET', color: '#ff1493' },
-          { key: 'broadcast', label: '📢 BROADCAST STATION', color: '#00e5ff' },
-          { key: 'drop_animations', label: '🎬 DROP ANIMATIONS', color: '#ff007f' },
-        ] as const).map(tab => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveSection(tab.key)}
-            style={{
-              padding: '10px 20px',
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: '10px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.08em',
-              background: activeSection === tab.key ? `${tab.color}15` : 'transparent',
-              border: `1px solid ${activeSection === tab.key ? `${tab.color}55` : 'rgba(255,255,255,0.08)'}`,
-              color: activeSection === tab.key ? tab.color : 'var(--color-text-muted)',
-              cursor: 'pointer',
-              transition: 'all 0.15s',
-            }}
-          >
-            {tab.label}
-          </button>
+          ['Gen 1', [['gen1', 'Overview'], ['stripe', 'Orders'], ['analytics', 'Players'], ['broadcast', 'Announce']]],
+          ['Settings', [['rates', 'Reward odds'], ['economy', 'Sparks'], ['echo', 'Echoes'], ['simulation', 'Simulator'], ['config', 'Backup'], ['drop_animations', 'Animations']]],
+        ] as const).map(([group, tabs]) => (
+          <div key={group}>
+            <span>{group}</span>
+            {tabs.map(([key, label]) => (
+              <button key={key} type="button" aria-current={activeSection === key ? 'page' : undefined} onClick={() => setActiveSection(key)}>{label}</button>
+            ))}
+            {group === 'Settings' && <><a href="/admin/editor">Chart editor</a><a href="/admin/card-designs">Card designs</a></>}
+          </div>
         ))}
-      </div>
+      </nav>
+
+      {activeSection === 'gen1' && <Gen1Dashboard passphrase={sessionStorage.getItem('th3vault_admin_pass')} />}
 
       {/* ===== SECTION: DROP RATES ===== */}
       {activeSection === 'rates' && (
@@ -1423,48 +1073,6 @@ export default function AdminPage() {
                   ))}
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ===== SECTION: MODIFIERS ===== */}
-      {activeSection === 'modifiers' && (
-        <div className="admin-panel" style={{ '--panel-accent': '#00d4aa' } as React.CSSProperties}>
-          <div className="admin-panel-header">
-            <h2>Conditional Modifiers</h2>
-            <span style={{
-              marginLeft: 'auto',
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: '9px',
-              color: '#00d4aa',
-            }}>
-              {config.modifiers.filter(m => m.enabled).length} / {config.modifiers.length} ACTIVE
-            </span>
-          </div>
-          <div className="admin-panel-body">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {config.modifiers.map((mod, idx) => (
-                <ModifierCard
-                  key={mod.id}
-                  modifier={mod}
-                  onToggle={() => updateConfig(c => {
-                    const mods = [...c.modifiers];
-                    mods[idx] = { ...mods[idx], enabled: !mods[idx].enabled };
-                    return { ...c, modifiers: mods };
-                  })}
-                  onUpdateThreshold={(val) => updateConfig(c => {
-                    const mods = [...c.modifiers];
-                    mods[idx] = { ...mods[idx], condition: { ...mods[idx].condition, threshold: val } };
-                    return { ...c, modifiers: mods };
-                  })}
-                  onUpdateTimeRange={(start, end) => updateConfig(c => {
-                    const mods = [...c.modifiers];
-                    mods[idx] = { ...mods[idx], condition: { ...mods[idx].condition, timeStart: start, timeEnd: end } };
-                    return { ...c, modifiers: mods };
-                  })}
-                />
-              ))}
             </div>
           </div>
         </div>
@@ -2700,291 +2308,6 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* ===== SECTION: PUBLIC GEN 0 RESET BOUNDARY ===== */}
-      {activeSection === 'gen0_reset' && (
-        <div className="admin-panel" style={{ '--panel-accent': '#ff1493' } as React.CSSProperties}>
-          <div className="admin-panel-header">
-            <div>
-              <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <ShieldCheck size={20} color="#ff1493" />
-                Public Gen 0 Reset Boundary & Launch Diagnostics
-              </h2>
-              <p style={{
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '11px',
-                color: 'var(--color-text-muted)',
-                marginTop: '4px',
-              }}>
-                PIM : th3v4ult — Sovereign clean boundary between immutable game assets and zeroed player state.
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                loadGen0Stats();
-                setClientHealth(getClientGen0Health());
-              }}
-              className="config-btn"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-            >
-              <RefreshCw size={12} className={gen0Stats.loading ? 'spin' : ''} />
-              Refresh Boundary State
-            </button>
-          </div>
-
-          {/* Core Boundary Architecture Overview */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: '16px',
-            marginBottom: '24px',
-          }}>
-            {/* KEEP BOX */}
-            <div style={{
-              background: 'rgba(0, 212, 170, 0.04)',
-              border: '1px solid rgba(0, 212, 170, 0.25)',
-              padding: '20px',
-              borderRadius: '2px',
-            }}>
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                color: '#00d4aa',
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '13px',
-                fontWeight: 700,
-                letterSpacing: '0.05em',
-                marginBottom: '12px',
-              }}>
-                <Sparkles size={16} />
-                KEEP — IMMUTABLE CONTENT & RULES
-              </div>
-              <ul style={{
-                listSetStyle: 'none',
-                padding: 0,
-                margin: 0,
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '11px',
-                lineHeight: '1.8',
-                color: 'rgba(255,255,255,0.85)',
-              }}>
-                <li>✓ <strong>Music Catalog:</strong> 365 songs, stems, audio offsets, BPM cues</li>
-                <li>✓ <strong>Card Catalog:</strong> 365 card definitions, rarity tiers, lore</li>
-                <li>✓ <strong>Pack Definitions:</strong> Taste, Daily, Light/Dark, drop rate tables</li>
-                <li>✓ <strong>Rhythm Engine:</strong> 5-Stage Canvas, POV modes, Web Audio DSP</li>
-                <li>✓ <strong>Identity Architecture:</strong> Magic Link, GitHub, Smart Wallet, Merge</li>
-                <li>✓ <strong>Stripe Billing:</strong> Fiat checkout webhooks & SKUs preserved</li>
-                <li>✓ <strong>Smart Contracts:</strong> Dormant in repo (Off-chain Gen 0 launch)</li>
-              </ul>
-            </div>
-
-            {/* RESET BOX */}
-            <div style={{
-              background: 'rgba(255, 56, 0, 0.04)',
-              border: '1px solid rgba(255, 56, 0, 0.25)',
-              padding: '20px',
-              borderRadius: '2px',
-            }}>
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                color: '#ff3800',
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '13px',
-                fontWeight: 700,
-                letterSpacing: '0.05em',
-                marginBottom: '12px',
-              }}>
-                <Trash2 size={16} />
-                RESET — ZERO FOR PUBLIC GEN 0
-              </div>
-              <ul style={{
-                listSetStyle: 'none',
-                padding: 0,
-                margin: 0,
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '11px',
-                lineHeight: '1.8',
-                color: 'rgba(255,255,255,0.85)',
-              }}>
-                <li>⚡ <strong>Player Balances:</strong> Tokens ($V⚡), Shards & Fragments → 0</li>
-                <li>⚡ <strong>Card Ownership:</strong> Truncate vault_collections (Nobody owns yet)</li>
-                <li>⚡ <strong>Global Editions:</strong> Reset global_supply → First drop = Edition #1</li>
-                <li>⚡ <strong>Gameplay Records:</strong> Scores, accuracy & medals wiped (No QA runs)</li>
-                <li>⚡ <strong>Leaderboards:</strong> Completely blank baseline for Reddit user #1</li>
-                <li>⚡ <strong>Daily Streaks:</strong> Login streaks, claim days & pity reset to Day 1</li>
-                <li>⚡ <strong>Developer Accounts:</strong> Tagged [ALPHA] / Archived from rankings</li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Database Live Telemetry Cards */}
-          <div className="admin-grid" style={{ marginBottom: '24px' }}>
-            <div className="stat-card" style={{ borderColor: 'rgba(255, 20, 147, 0.3)' }}>
-              <div className="stat-card-title">LIVE PROFILES IN DB</div>
-              <div className="stat-card-value" style={{ color: '#ff1493' }}>
-                {gen0Stats.loading ? '...' : gen0Stats.profilesCount}
-              </div>
-              <div className="stat-card-sub">Auth & Guest Profiles</div>
-            </div>
-
-            <div className="stat-card" style={{ borderColor: gen0Stats.vaultCardsCount > 0 ? 'rgba(255, 56, 0, 0.4)' : 'rgba(0, 212, 170, 0.3)' }}>
-              <div className="stat-card-title">OWNED CARD INSTANCES</div>
-              <div className="stat-card-value" style={{ color: gen0Stats.vaultCardsCount > 0 ? '#ff3800' : '#00d4aa' }}>
-                {gen0Stats.loading ? '...' : gen0Stats.vaultCardsCount}
-              </div>
-              <div className="stat-card-sub">
-                {gen0Stats.vaultCardsCount === 0 ? '✓ PRISTINE (0 Cards Owned)' : '⚠ CONTAINS TEST CARDS'}
-              </div>
-            </div>
-
-            <div className="stat-card" style={{ borderColor: gen0Stats.gameplayRecordsCount > 0 ? 'rgba(255, 56, 0, 0.4)' : 'rgba(0, 212, 170, 0.3)' }}>
-              <div className="stat-card-title">GAMEPLAY RECORDS</div>
-              <div className="stat-card-value" style={{ color: gen0Stats.gameplayRecordsCount > 0 ? '#ff3800' : '#00d4aa' }}>
-                {gen0Stats.loading ? '...' : gen0Stats.gameplayRecordsCount}
-              </div>
-              <div className="stat-card-sub">
-                {gen0Stats.gameplayRecordsCount === 0 ? '✓ PRISTINE (0 Scores)' : '⚠ CONTAINS QA RUNS'}
-              </div>
-            </div>
-
-            <div className="stat-card" style={{ borderColor: 'rgba(0, 212, 170, 0.3)' }}>
-              <div className="stat-card-title">PRESERVED RELEASES</div>
-              <div className="stat-card-value" style={{ color: '#00d4aa' }}>
-                {gen0Stats.loading ? '...' : (gen0Stats.releasesCount || 365)}
-              </div>
-              <div className="stat-card-sub">Full Music Catalog</div>
-            </div>
-          </div>
-
-          {/* Client LocalStorage Health & Purge Action */}
-          <div style={{
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            padding: '20px',
-            borderRadius: '2px',
-            marginBottom: '24px',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Layers size={16} color="#00d4aa" />
-                <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '12px', fontWeight: 700 }}>
-                  CLIENT LOCALSTORAGE DIAGNOSTICS (THIS BROWSER)
-                </span>
-              </div>
-              <span style={{
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '11px',
-                color: clientHealth.isClean ? '#00d4aa' : '#ff3800',
-                background: clientHealth.isClean ? 'rgba(0, 212, 170, 0.1)' : 'rgba(255, 56, 0, 0.1)',
-                padding: '4px 8px',
-                border: `1px solid ${clientHealth.isClean ? '#00d4aa' : '#ff3800'}`,
-              }}>
-                {clientHealth.isClean ? '✓ CLEAN STATE' : `⚠ ${clientHealth.testKeys.length} TEST KEYS DETECTED`}
-              </span>
-            </div>
-
-            <p style={{
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: '11px',
-              color: 'var(--color-text-muted)',
-              marginBottom: '16px',
-            }}>
-              Purges local test wallets, guest collection caches, tutorial flags, and synthetic high scores while strictly preserving audio offset, custom key bindings, volume, and graphics settings.
-            </p>
-
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-              <button
-                className="config-btn primary"
-                onClick={() => {
-                  const res = purgeClientGen0State();
-                  setClientPurgeFeedback(`Purged ${res.cleanedKeys} test keys. Preserved ${res.preservedKeys} user preferences.`);
-                  setClientHealth(getClientGen0Health());
-                  setTimeout(() => setClientPurgeFeedback(null), 4000);
-                }}
-                style={{
-                  background: '#ff1493',
-                  borderColor: '#ff1493',
-                  color: '#fff',
-                }}
-              >
-                <Trash2 size={12} style={{ display: 'inline', marginRight: '6px' }} />
-                Purge Client Test State
-              </button>
-
-              {clientPurgeFeedback && (
-                <span style={{
-                  fontFamily: '"JetBrains Mono", monospace',
-                  fontSize: '11px',
-                  color: '#00d4aa',
-                }}>
-                  ✓ {clientPurgeFeedback}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Database Reset SQL Script Generator & Copy */}
-          <div style={{
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            padding: '20px',
-            borderRadius: '2px',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Database size={16} color="#c44dff" />
-                <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '12px', fontWeight: 700 }}>
-                  PRODUCTION DATABASE RESET SCRIPT (gen0_economy_reset.sql)
-                </span>
-              </div>
-              <button
-                className="config-btn"
-                onClick={() => {
-                  navigator.clipboard.writeText(GEN0_RESET_SQL);
-                  setCopiedGen0Sql(true);
-                  setTimeout(() => setCopiedGen0Sql(false), 2500);
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  color: copiedGen0Sql ? '#00d4aa' : '#c44dff',
-                  borderColor: copiedGen0Sql ? '#00d4aa' : '#c44dff',
-                }}
-              >
-                {copiedGen0Sql ? <Check size={12} /> : <Copy size={12} />}
-                {copiedGen0Sql ? 'COPIED TO CLIPBOARD' : 'COPY SQL SCRIPT'}
-              </button>
-            </div>
-
-            <p style={{
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: '11px',
-              color: 'var(--color-text-muted)',
-              marginBottom: '12px',
-            }}>
-              Execute this script in the Supabase SQL Editor to wipe test ownership and QA runs while preserving the music catalog, card metadata, and pack configurations.
-            </p>
-
-            <pre style={{
-              background: '#08080c',
-              border: '1px solid rgba(255,255,255,0.08)',
-              padding: '16px',
-              fontSize: '10px',
-              fontFamily: '"JetBrains Mono", monospace',
-              color: '#00d4aa',
-              maxHeight: '260px',
-              overflowY: 'auto',
-              whiteSpace: 'pre-wrap',
-            }}>
-              {GEN0_RESET_SQL}
-            </pre>
-          </div>
-        </div>
-      )}
-
       {/* ===== SECTION: BROADCAST STATION ===== */}
       {activeSection === 'broadcast' && (
         <div className="admin-panel" style={{ '--panel-accent': '#00e5ff' } as React.CSSProperties}>
@@ -3756,18 +3079,18 @@ export default function AdminPage() {
               <button
                 type="button"
                 className="config-btn"
-                onClick={() => handleTestCheckout('month', 'single')}
+                onClick={() => handleTestCheckout('foil', 'single')}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <ExternalLink size={10} /> Month Quick Buy ($0.50)
+                <ExternalLink size={10} /> Foil Pack ($1.00)
               </button>
               <button
                 type="button"
                 className="config-btn"
-                onClick={() => handleTestCheckout('taste', 'triple')}
+                onClick={() => handleTestCheckout('elite', 'single')}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <ExternalLink size={10} /> Taste Triple ($1.00)
+                <ExternalLink size={10} /> Elite Pack ($5.00)
               </button>
               <button
                 type="button"
@@ -3780,18 +3103,18 @@ export default function AdminPage() {
               <button
                 type="button"
                 className="config-btn"
-                onClick={() => handleTestCheckout('alpha', 'single')}
+                onClick={() => handleTestCheckout('completer', 'single')}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <ExternalLink size={10} /> Alpha Roll ($1.00)
+                <ExternalLink size={10} /> Set Completer ($2.00)
               </button>
               <button
                 type="button"
                 className="config-btn"
-                onClick={() => handleTestCheckout('prophecy', 'single')}
+                onClick={() => handleTestCheckout('wax', 'single')}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
               >
-                <ExternalLink size={10} /> Prophecy Pull ($5.00)
+                <ExternalLink size={10} /> Wax Pack ($1.00)
               </button>
               <button
                 type="button"

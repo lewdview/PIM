@@ -127,6 +127,57 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(sql('select count(*),count(distinct edition),max(edition) from vault_collections')[0],(120,120,120))
         self.assertEqual(sql("select status from stripe_orders where stripe_session_id='cs_box'")[0][0],'completed')
 
+    # ── Friend packs ──
+    def gift(self, sender=A):
+        sql("create or replace function auth.uid() returns uuid language sql stable as $$select '%s'::uuid$$" % sender)
+        return sql('select get_my_gift()')[0][0]
+
+    def friends(self):
+        sql('truncate pack_gifts')
+        sql("update auth.users set email=case when id=%s then 'sender@gmail.com' else 'friend@gmail.com' end,email_confirmed_at=now(),is_anonymous=false",(A,))
+
+    def open_gift(self, code, owner=B):
+        op=begin('gift:'+code,'gift','wax',{'code':code},owner)
+        return op if op['status']!='reserved' else complete(op,[{**card(owner,name='genone-77'),'_supply_key':'genone-77-common'} for _ in range(5)])
+
+    def test_a_friend_pack_opens_once_for_one_friend(self):
+        self.friends(); code=self.gift()['code']
+        self.assertEqual(self.gift()['code'],code,'one link a day')
+        with self.assertRaisesRegex(psycopg2.Error,'for a friend'): self.open_gift(code,A)
+        self.assertEqual(len(self.open_gift(code)['cards']),5)
+        self.assertEqual(self.open_gift(code)['status'],'completed','a second tap shows the same cards')
+        self.assertEqual(sql('select count(*) from vault_collections')[0][0],5)
+        self.assertEqual(sql('select peek_gift(%s)',(code,))[0][0]['opened'],True)
+
+    def test_an_inbox_opens_one_friend_pack_a_week_and_links_run_out(self):
+        self.friends()
+        for i,day in enumerate(('1','2','3')): sql("insert into pack_gifts(code,sender_id,sender_key,sent_on) values(%s,%s,'s',current_date-%s::int)",(f'aaaaaaaaaaa{i}',A,day))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            def attempt(c):
+                try: self.open_gift(c); return 'ok'
+                except psycopg2.Error as e: return str(e)
+            got=sorted(pool.map(attempt,('aaaaaaaaaaa0','aaaaaaaaaaa1')))
+        self.assertEqual(got.count('ok'),1,got); self.assertIn('one friend pack a week',''.join(got))
+        sql("update pack_gifts set opened_at=opened_at-interval '8 days' where opened_at is not null; update pack_gifts set created_at=now()-interval '15 days' where code='aaaaaaaaaaa2'")
+        with self.assertRaisesRegex(psycopg2.Error,'run out'): self.open_gift('aaaaaaaaaaa2')
+
+    def test_friend_packs_need_a_real_email(self):
+        self.friends(); code=self.gift()['code']
+        for change in ("is_anonymous=true","email_confirmed_at=null","email='x@wallet.th3vault.art'"):
+            sql("update auth.users set is_anonymous=false,email_confirmed_at=now(),email='friend@gmail.com' where id=%s",(B,)); sql(f"update auth.users set {change} where id=%s",(B,))
+            with self.assertRaisesRegex(psycopg2.Error,'Sign in with your email'): self.open_gift(code)
+        sql("update auth.users set is_anonymous=false,email_confirmed_at=now(),email='Sen.der+2@gmail.com' where id=%s",(B,))
+        with self.assertRaisesRegex(psycopg2.Error,'for a friend'): self.open_gift(code)
+
+    def test_admin_page_counts_sales_mythics_and_stuck_packs(self):
+        self.friends(); self.mythics(); complete(stripe('cs_dash',category='wax'),[card()])
+        stripe('cs_stuck'); sql("update vault_fulfillments set started_at=now()-interval '1 hour' where completed_at is null")
+        d=sql('select admin_gen1_dashboard()')[0][0]
+        self.assertEqual((d['sales'][0]['category'],d['sales'][0]['paid'],d['sales'][0]['cents']),('wax',1,99))
+        self.assertEqual([x['operation_key'] for x in d['stuck']],['stripe:cs_stuck'])
+        tk=next(m for m in d['mythics'] if m['cardId']=='genone-901')
+        self.assertEqual(tk['counters'].get('wax'),75); self.assertEqual(len(d['days']),14); self.assertEqual(d['days'][-1]['cents'],99)
+
     def test_every_wax_legendary_pays_one_foil_prize_once(self):
         sql('truncate wax_foils')
         sql("insert into vault_collections(owner_id,card_id,rarity,source) select %s,'genone-77','legendary','pack_wax' from generate_series(1,400)",(A,))
@@ -371,6 +422,13 @@ def main():
                 # Ensure the new migration can safely run twice.
                 sql((ROOT/'supabase/migrations/20261207090000_reward_payment_reconciliation.sql').read_text())
                 for name in ['20261227160000_stripe_orders_completed_status.sql','20261227170000_hobby_box_size.sql','20261227180000_wax_foil_sticks.sql','20261228090000_gen1_mythics.sql','20261228090000_gen1_mythics.sql']:
+                    sql((ROOT/'supabase/migrations'/name).read_text())
+                # What friend packs and the admin page read, as deployed. Runs twice, like the ones above.
+                sql("""alter table auth.users add column if not exists email text, add column if not exists email_confirmed_at timestamptz,
+                    add column if not exists is_anonymous boolean default false, add column if not exists created_at timestamptz default now();
+                    alter table profiles add column if not exists display_name text, add column if not exists username text;
+                    alter table stripe_orders add column if not exists pack_size text, add column if not exists currency text, add column if not exists completed_at timestamptz;""")
+                for name in ['20261217160000_player_invites.sql','20261229120000_friend_packs_and_gen1_dashboard.sql','20261229120000_friend_packs_and_gen1_dashboard.sql']:
                     sql((ROOT/'supabase/migrations'/name).read_text())
                 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SettlementTests))
                 if not result.wasSuccessful(): raise SystemExit(1)

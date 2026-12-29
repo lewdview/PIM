@@ -180,7 +180,7 @@ export default function RC1WelcomeModal() {
               { icon: Gift, color: '#ffd700', label: 'DAILY DROPS', desc: 'Claim a free card every day. Full song unlocked on every daily claim.' },
               { icon: Flame, color: '#ff3800', label: 'THE FORGE', desc: 'Burn cards for V⚡ tokens. Upgrade rarities. Fuse duplicates.' },
               { icon: BookOpen, color: '#b44dff', label: 'THE CODEX', desc: 'Track your complete 365-day card checklist. Play every song.' },
-              { icon: Zap, color: '#ff9900', label: 'V⚡ ECONOMY', desc: 'Earn tokens from burns. Spend on targeted pulls, upgrades, and vault packs.' },
+              { icon: Zap, color: '#ff9900', label: 'V⚡ ECONOMY', desc: 'Earn tokens from burns. Spend on packs, targeted pulls and upgrades.' },
             ].map(({ icon: Icon, color, label, desc }) => (
               <div key={label} style={{
                 display: 'flex',

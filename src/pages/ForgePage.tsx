@@ -1,116 +1,28 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Zap, Info, Flame, Shield, Star, Clock, Target, Award, ChevronDown, ChevronUp } from 'lucide-react';
+import { Zap, Info, Flame, Star, Target, ChevronDown, ChevronUp } from 'lucide-react';
 import { useVaultStore } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useLocation } from 'wouter';
 import {
   sellCard, sellCards,
-  getTokenPackCost, buyTokenPack,
   targetedPull, upgradeRarity, fuseDuplicates,
   type OwnedCard,
 } from '../services/vaultService';
 import { audioManager } from '../game/audio';
 import {
-  getAdminConfig, initAdminConfig, buildModifierContext, isModifierActive,
-  type ConditionalModifier, type ModifierContext,
+  getAdminConfig, initAdminConfig,
 } from '../utils/adminConfig';
 import {
   canProduceEcho,
 } from '../utils/echoSystem';
-import { RARITY_CONFIG, type Rarity, type PackSize } from '../utils/rarity';
+import { RARITY_CONFIG, type Rarity } from '../utils/rarity';
 import { cardNumberText } from '../lib/gen1';
-import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { getCurrentDay } from '../utils/dayCalc';
 import Card from '../components/Card';
 import FusionAnimation from '../components/FusionAnimation';
 import TitleSpacer from '../components/TitleSpacer';
 import TokenBundleShelf from '../components/TokenBundleShelf';
-
-// ═══════════════════════════════════════════════════════════════
-// HELPER: Condition progress for each modifier
-// ═══════════════════════════════════════════════════════════════
-
-interface ModifierProgress {
-  modifier: ConditionalModifier;
-  current: number;
-  target: number;
-  progress: number; // 0–1
-  isActive: boolean;
-  icon: React.ElementType;
-  accentColor: string;
-  progressLabel: string;
-}
-
-function getModifierProgress(mod: ConditionalModifier, ctx: ModifierContext): ModifierProgress {
-  const c = mod.condition;
-  let current = 0;
-  let target = c.threshold;
-  let icon: React.ElementType = Star;
-  let accentColor = '#00d4aa';
-  let progressLabel = '';
-
-  switch (c.type) {
-    case 'streak':
-      current = ctx.streak;
-      icon = Flame;
-      accentColor = '#ff6b00';
-      progressLabel = `${current} / ${target} day streak`;
-      break;
-    case 'collection_size':
-      current = ctx.collectionSize;
-      icon = Target;
-      accentColor = '#4d8fff';
-      progressLabel = `${current} / ${target} unique cards`;
-      break;
-    case 'rarity_drought':
-      current = ctx.pullsSinceRarePlus;
-      icon = Shield;
-      accentColor = '#c44dff';
-      progressLabel = `${current} / ${target} pulls since Rare+`;
-      break;
-    case 'first_pack':
-      current = ctx.isFirstPack ? 1 : 0;
-      target = 1;
-      icon = Award;
-      accentColor = '#ffd700';
-      progressLabel = ctx.isFirstPack ? 'Active — first pack!' : 'Already used';
-      break;
-    case 'time_of_day': {
-      current = 0;
-      target = 1;
-      icon = Clock;
-      accentColor = '#00d4aa';
-      const now = new Date();
-      const nowMin = now.getHours() * 60 + now.getMinutes();
-      if (c.timeStart && c.timeEnd) {
-        const [sh, sm] = c.timeStart.split(':').map(Number);
-        const [eh, em] = c.timeEnd.split(':').map(Number);
-        const startMin = sh * 60 + sm;
-        const endMin = eh * 60 + em;
-        const inWindow = startMin <= endMin
-          ? (nowMin >= startMin && nowMin < endMin)
-          : (nowMin >= startMin || nowMin < endMin);
-        current = inWindow ? 1 : 0;
-        progressLabel = inWindow ? `Active now (${c.timeStart}–${c.timeEnd})` : `Available ${c.timeStart}–${c.timeEnd}`;
-      }
-      break;
-    }
-    case 'milestone':
-      current = ctx.collectionSize;
-      icon = Award;
-      accentColor = '#ffd700';
-      progressLabel = `${current} / ${target} unique cards`;
-      break;
-    default:
-      progressLabel = 'Unknown condition';
-  }
-
-  const progress = target > 0 ? Math.min(1, current / target) : 0;
-  const isActive = isModifierActive(mod, ctx);
-
-  return { modifier: mod, current, target, progress, isActive, icon, accentColor, progressLabel };
-}
 
 // ═══════════════════════════════════════════════════════════════
 // INFO TOOLTIP
@@ -173,114 +85,6 @@ function InfoTooltip({ text }: { text: string }) {
 
 function SectionLabel({ label, accent = '#ff3800' }: { label: string; accent?: string }) {
   return <TitleSpacer label={label} accent={accent} />;
-}
-
-// ═══════════════════════════════════════════════════════════════
-// MODIFIER PROGRESS BAR
-// ═══════════════════════════════════════════════════════════════
-
-function ModifierProgressBar({ prog }: { prog: ModifierProgress }) {
-  const { modifier, progress, isActive, icon: Icon, accentColor, progressLabel } = prog;
-  const EFFECT_SHORT: Record<string, string> = {
-    rate_boost: '↑ Rates',
-    rate_nerf: '↓ Nerf',
-    guaranteed_floor: '🛡 Floor',
-    bonus_card: '+ Card',
-    token_multiplier: '× Tokens',
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -8 }}
-      animate={{ opacity: 1, x: 0 }}
-      style={{
-        padding: '14px 16px',
-        border: `1px solid ${isActive ? `${accentColor}40` : 'rgba(255,255,255,0.05)'}`,
-        background: isActive ? `${accentColor}08` : 'rgba(255,255,255,0.01)',
-        transition: 'all 0.3s ease',
-        position: 'relative',
-        overflow: 'hidden',
-      }}
-    >
-      {/* Active glow pulse */}
-      {isActive && (
-        <motion.div
-          animate={{ opacity: [0.3, 0.6, 0.3] }}
-          transition={{ repeat: Infinity, duration: 2 }}
-          style={{
-            position: 'absolute', top: 0, left: 0, right: 0, height: '2px',
-            background: `linear-gradient(90deg, transparent, ${accentColor}, transparent)`,
-          }}
-        />
-      )}
-
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Icon size={14} style={{ color: isActive ? accentColor : 'rgba(255,255,255,0.3)' }} />
-          <span style={{
-            fontFamily: '"Impact", "Arial Black", sans-serif', fontSize: '14px',
-            textTransform: 'uppercase', letterSpacing: '0.02em',
-            color: isActive ? '#fff' : 'rgba(255,255,255,0.5)',
-          }}>
-            {modifier.name}
-          </span>
-          <InfoTooltip text={modifier.description} />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          {isActive && (
-            <motion.span
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              style={{
-                fontFamily: '"JetBrains Mono", monospace', fontSize: '8px',
-                fontWeight: 700, letterSpacing: '0.1em',
-                padding: '2px 8px', background: `${accentColor}20`,
-                border: `1px solid ${accentColor}50`, color: accentColor,
-                textTransform: 'uppercase',
-              }}
-            >
-              ACTIVE
-            </motion.span>
-          )}
-          <span style={{
-            fontFamily: '"JetBrains Mono", monospace', fontSize: '9px',
-            color: isActive ? accentColor : 'rgba(255,255,255,0.3)',
-          }}>
-            {EFFECT_SHORT[modifier.effect.type] || modifier.effect.type}
-            {modifier.effect.target && ` → ${modifier.effect.target.toUpperCase()}`}
-          </span>
-        </div>
-      </div>
-
-      {/* Progress bar */}
-      <div style={{
-        height: '6px', borderRadius: '1px', overflow: 'hidden',
-        background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.04)',
-      }}>
-        <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${progress * 100}%` }}
-          transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-          style={{
-            height: '100%',
-            background: isActive
-              ? `linear-gradient(90deg, ${accentColor}88, ${accentColor})`
-              : `linear-gradient(90deg, ${accentColor}33, ${accentColor}66)`,
-            boxShadow: isActive ? `0 0 12px ${accentColor}44` : 'none',
-          }}
-        />
-      </div>
-
-      <div style={{
-        display: 'flex', justifyContent: 'space-between', marginTop: '5px',
-        fontFamily: '"JetBrains Mono", monospace', fontSize: '8px',
-        opacity: 0.4,
-      }}>
-        <span>{progressLabel}</span>
-        <span>{Math.round(progress * 100)}%</span>
-      </div>
-    </motion.div>
-  );
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -437,15 +241,10 @@ export default function ForgePage() {
     loadVaultData,
     addToCollection,
     startReveal,
-    streakCount,
-    totalPulls,
-    pullsSinceRarePlus,
-    adminConfig,
   } = useVaultStore();
 
   const [confirmSell, setConfirmSell] = useState<OwnedCard | null>(null);
   const [lastBurnResult, setLastBurnResult] = useState<{ tokens: number; echoCreated: boolean; echoGen?: number } | null>(null);
-  const [modifiersOpen, setModifiersOpen] = useState(true);
   const [echoOpen, setEchoOpen] = useState(true);
   const [sinksOpen, setSinksOpen] = useState(true);
   const [echoRefreshTrigger, setEchoRefreshTrigger] = useState(0);
@@ -474,17 +273,6 @@ export default function ForgePage() {
   const [batchResult, setBatchResult] = useState<{ totalTokens: number; totalEchoes: number; failed: number } | null>(null);
   const [confirmBatch, setConfirmBatch] = useState<OwnedCard[] | null>(null);
 
-  const config = adminConfig || getAdminConfig();
-  const ctx = useMemo(() => buildModifierContext(), [streakCount, totalPulls, pullsSinceRarePlus, collection.length]);
-
-  const modifierProgress = useMemo(() =>
-    config.modifiers
-      .filter(m => m.enabled)
-      .map(m => getModifierProgress(m, ctx)),
-    [config.modifiers, ctx],
-  );
-
-  const activeCount = modifierProgress.filter(p => p.isActive).length;
 
   const sortedCollection = useMemo(() => {
     const rarityIdx: Record<string, number> = { mythic: 0, legendary: 1, rare: 2, uncommon: 3, common: 4 };
@@ -506,8 +294,6 @@ export default function ForgePage() {
     return counts;
   }, [collection]);
 
-  const packCost = getTokenPackCost();
-  const canAfford = tokenBalance >= packCost;
 
   const handleSell = useCallback((card: OwnedCard) => {
     setConfirmSell(card);
@@ -602,62 +388,13 @@ export default function ForgePage() {
     setTimeout(() => setBatchResult(null), 5000);
   }, [confirmBatch, removeFromCollection, loadVaultData]);
 
-  const handleBuyTokenPack = useCallback(async (packType: 'vault_token' | 'bombshell_token' = 'vault_token', size: PackSize = 'single') => {
-    const isBombshell = packType === 'bombshell_token';
-    const mult = size === 'fifty' ? 50 : size === 'twentyfive' ? 25 : size === 'ten' ? 10 : size === 'five' ? 5 : size === 'double' ? 2 : 1;
-    const cost = isBombshell ? (100 * mult) : packCost;
-    if (tokenBalance < cost) {
-      alert(`Not enough V⚡ sparks. This costs ${cost} V⚡.`);
-      return;
-    }
-    try {
-      useLoadingToast.getState().show('Opening pack…');
-      const cards = await buyTokenPack(packType, size);
-      useLoadingToast.getState().hide();
-      if (cards === 'insufficient') {
-        alert('Not enough V⚡ sparks for this pack.');
-        await loadVaultData();
-        return;
-      }
-      if (cards.length === 0) {
-        alert('Purchase didn\'t go through. Try again.');
-        await loadVaultData();
-        return;
-      }
-      addToCollection(cards);
-      await loadVaultData();
-      audioManager.playSfx('open_chest', 0.9);
-      const chosenCover = isBombshell ? getRandomBombshellPackCover(cards.length) : undefined;
-      startReveal(cards, {
-        category: packType,
-        size,
-        label: isBombshell ? 'Bombshell Pull' : 'Vault Pack',
-        icon: isBombshell ? '💖' : '⚡',
-        accent: isBombshell ? '#ff1493' : '#ff9900',
-        gradient: isBombshell
-          ? 'linear-gradient(160deg, #300a1e 0%, #501234 40%, #200816 100%)'
-          : 'linear-gradient(145deg, #1a1000, #0a0800)',
-        price: `${cost} V⚡`,
-        cardCount: cards.length,
-        coverImage: chosenCover,
-        revealType: 'cinematic',
-        showRipAnother: true,
-      });
-      setLocation('/vault/reveal');
-    } catch (e) {
-      console.error('Token pack purchase error:', e);
-      useLoadingToast.getState().hide();
-      alert('Purchase didn\'t go through. Try again.');
-      await loadVaultData();
-    }
-  }, [tokenBalance, packCost, addToCollection, loadVaultData, startReveal, setLocation]);
 
   // ── TARGETED PULL ──────────────────────────────────────────────
   const handleTargetedPull = useCallback(async () => {
     const day = parseInt(targetDay, 10);
     if (!day || day < 1 || day > today || tokenBalance < 275) {
       if (day > today) {
-        alert(`Day ${day} hasn't dropped yet. Targeted Pull covers Day 1–${today}. Future days need a Prophecy Pull.`);
+        alert(`Day ${day} hasn't dropped yet. Targeted Pull covers Day 1–${today}.`);
       }
       return;
     }
@@ -820,54 +557,22 @@ export default function ForgePage() {
               <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '10px', opacity: 0.3, marginLeft: '4px' }}>V⚡</span>
             </div>
 
-            {/* Buy Vault Pack button */}
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => handleBuyTokenPack('vault_token')}
-              disabled={!canAfford}
+              onClick={() => setLocation('/next-vault?gen=0')}
               style={{
-                padding: '12px 24px',
-                minHeight: '48px',
-                background: canAfford ? 'linear-gradient(135deg, #ff9900, #ffb800)' : 'rgba(255,255,255,0.04)',
-                color: canAfford ? '#000' : 'rgba(255,255,255,0.2)',
-                border: '2px solid #000',
+                padding: '12px 24px', minHeight: '48px',
+                background: 'linear-gradient(135deg, #ff9900, #ffb800)', color: '#000',
+                border: '2px solid #000', boxShadow: '4px 4px 0 #000',
                 fontFamily: '"Impact", "Arial Black", sans-serif', fontSize: '16px',
-                textTransform: 'uppercase', letterSpacing: '0.04em',
-                cursor: canAfford ? 'pointer' : 'not-allowed',
-                boxShadow: canAfford ? '4px 4px 0 #000, 0 0 20px rgba(255,153,0,0.3)' : '2px 2px 0 #000',
+                textTransform: 'uppercase', letterSpacing: '0.04em', cursor: 'pointer',
                 clipPath: 'polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%)',
                 display: 'flex', alignItems: 'center', gap: '8px',
-                transition: 'all 0.2s',
               }}
             >
               <Zap size={16} />
-              Vault Pack ({packCost} V⚡)
-            </motion.button>
-
-            {/* Buy Bombshell Pull button */}
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => handleBuyTokenPack('bombshell_token')}
-              disabled={tokenBalance < 100}
-              style={{
-                padding: '12px 24px',
-                minHeight: '48px',
-                background: tokenBalance >= 100 ? 'linear-gradient(135deg, #ff1493, #ff69b4)' : 'rgba(255,255,255,0.04)',
-                color: tokenBalance >= 100 ? '#fff' : 'rgba(255,255,255,0.2)',
-                border: '2px solid #000',
-                fontFamily: '"Impact", "Arial Black", sans-serif', fontSize: '16px',
-                textTransform: 'uppercase', letterSpacing: '0.04em',
-                cursor: tokenBalance >= 100 ? 'pointer' : 'not-allowed',
-                boxShadow: tokenBalance >= 100 ? '4px 4px 0 #000, 0 0 20px rgba(255,20,147,0.3)' : '2px 2px 0 #000',
-                clipPath: 'polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%)',
-                display: 'flex', alignItems: 'center', gap: '8px',
-                transition: 'all 0.2s',
-              }}
-            >
-              <span>💖</span>
-              Bombshell Pull (100 V⚡)
+              Spend V⚡ on packs
             </motion.button>
           </motion.div>
         </div>
@@ -906,57 +611,6 @@ export default function ForgePage() {
             </motion.div>
           )}
         </AnimatePresence>
-
-        {/* ═══ CONDITIONAL UPGRADES ═══ */}
-        <section style={{ marginBottom: '32px' }}>
-          <div
-            onClick={() => setModifiersOpen(!modifiersOpen)}
-            style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
-          >
-            <SectionLabel label="Conditional Upgrades" accent="#00d4aa" />
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-              {activeCount > 0 && (
-                <span style={{
-                  fontFamily: '"JetBrains Mono", monospace', fontSize: '9px',
-                  fontWeight: 700, color: '#00d4aa',
-                  padding: '2px 8px', background: 'rgba(0,212,170,0.1)',
-                  border: '1px solid rgba(0,212,170,0.3)',
-                }}>
-                  {activeCount} ACTIVE
-                </span>
-              )}
-              {modifiersOpen ? <ChevronUp size={14} style={{ opacity: 0.4 }} /> : <ChevronDown size={14} style={{ opacity: 0.4 }} />}
-            </div>
-          </div>
-
-          <AnimatePresence>
-            {modifiersOpen && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                style={{ overflow: 'hidden' }}
-              >
-                {modifierProgress.length === 0 ? (
-                  <div style={{
-                    padding: '24px', textAlign: 'center',
-                    border: '1px solid rgba(255,255,255,0.04)',
-                    background: 'rgba(255,255,255,0.01)',
-                    fontFamily: '"JetBrains Mono", monospace', fontSize: '10px', opacity: 0.4,
-                  }}>
-                    No upgrades active right now
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {modifierProgress.map((prog) => (
-                      <ModifierProgressBar key={prog.modifier.id} prog={prog} />
-                    ))}
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </section>
 
         {/* ═══ V2 TOKEN SINKS ═══ */}
         <section style={{ marginBottom: '32px' }}>
@@ -997,7 +651,7 @@ export default function ForgePage() {
                     fontFamily: '"JetBrains Mono", monospace', fontSize: '10px',
                     color: 'rgba(255,255,255,0.4)', marginBottom: '12px', lineHeight: 1.5,
                   }}>
-                    Choose a specific released day (1–{today}) to pull a card from. Future days are locked to preserve Prophecy value.
+                    Choose a specific released day (1–{today}) to pull a card from.
                   </p>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                     <input

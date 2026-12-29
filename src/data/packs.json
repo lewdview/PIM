@@ -21,26 +21,64 @@
     "coverImage": "/data/gen1/wax-pack.jpg",
     "rates": [60, 25, 12, 3, 0],
     "tiers": [
-      { "size": "single", "cardCount": 5, "price": "$1.00", "priceValue": 1.00, "coverImage": "/data/gen1/wax-pack.jpg" },
-      { "size": "box", "cardCount": 121, "price": "$20.00", "priceValue": 20.00, "label": "GEN 1 HOBBY BOX", "coverImage": "/data/gen1/hobby-box-cover.jpg" }
+      { "size": "single", "cardCount": 5, "price": "$1.00", "priceValue": 1.0, "coverImage": "/data/gen1/wax-pack.jpg" },
+      { "size": "box", "cardCount": 121, "price": "$20.00", "priceValue": 20.0, "label": "GEN 1 HOBBY BOX", "coverImage": "/data/gen1/hobby-box-cover.jpg" }
+    ]
+  },
+  "foil": {
+    "category": "foil",
+    "label": "GEN 0 FOIL PACK",
+    "description": "Any of the 365 Gen 0 songs",
+    "icon": "✦",
+    "accent": "#22c7ff",
+    "gradient": "linear-gradient(150deg, #062a4a, #0d6fa8 38%, #8fe9ff 52%, #0b4f86 68%, #04182c)",
+    "rates": [60, 25, 12, 3, 0],
+    "tiers": [
+      { "size": "single", "cardCount": 5, "price": "$1.00", "priceValue": 1.0, "sparks": 275 },
+      { "size": "bulk", "cardCount": 15, "price": "$2.50", "priceValue": 2.5 },
+      { "size": "double", "cardCount": 2, "price": "Claw only", "priceValue": 0, "clawOnly": true }
     ]
   },
   "bombshell": {
     "category": "bombshell",
-    "label": "BOMBSHELL PACK",
-    "description": "Exclusive 365 Days of Light & Dark artwork collector series",
+    "label": "BOMBSHELL FOIL PACK",
+    "description": "Bombshell art of the Gen 0 songs",
     "icon": "💖",
     "accent": "#FF1493",
     "gradient": "linear-gradient(160deg, #2b0417 0%, #4f082c 40%, #1a020e 100%)",
     "coverImage": "/data/packs/bombshell_dark_1card.jpg",
     "rates": [60, 25, 12, 3, 0],
     "tiers": [
-      { "size": "single", "cardCount": 1, "price": "$0.25", "priceValue": 0.25, "coverImage": "/data/packs/bombshell_dark_1card.jpg", "darkCoverImage": "/data/packs/bombshell_dark_1card.jpg", "lightCoverImage": "/data/packs/bombshell_light_1card.jpg" },
-      { "size": "double", "cardCount": 2, "price": "$0.50", "priceValue": 0.50, "coverImage": "/data/packs/bombshell_dark_2cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_2cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_2cards.jpg" },
-      { "size": "five", "cardCount": 5, "price": "$1.00", "priceValue": 1.00, "coverImage": "/data/packs/bombshell_dark_5cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_5cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_5cards.jpg" },
-      { "size": "ten", "cardCount": 10, "price": "$2.00", "priceValue": 2.00, "coverImage": "/data/packs/bombshell_dark_10cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_10cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_10cards.jpg" },
-      { "size": "twentyfive", "cardCount": 25, "price": "$5.00", "priceValue": 5.00, "coverImage": "/data/packs/bombshell_dark_25cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_25cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_25cards.jpg" },
-      { "size": "fifty", "cardCount": 50, "price": "$10.00", "priceValue": 10.00, "coverImage": "/data/packs/bombshell_dark_50cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_50cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_50cards.jpg" }
+      { "size": "five", "cardCount": 5, "price": "$1.00", "priceValue": 1.0, "coverImage": "/data/packs/bombshell_dark_5cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_5cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_5cards.jpg", "sparks": 500 },
+      { "size": "ten", "cardCount": 10, "price": "$2.00", "priceValue": 2.0, "coverImage": "/data/packs/bombshell_dark_10cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_10cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_10cards.jpg" },
+      { "size": "twentyfive", "cardCount": 25, "price": "$5.00", "priceValue": 5.0, "coverImage": "/data/packs/bombshell_dark_25cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_25cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_25cards.jpg" },
+      { "size": "single", "cardCount": 1, "price": "Claw only", "priceValue": 0, "coverImage": "/data/packs/bombshell_dark_1card.jpg", "darkCoverImage": "/data/packs/bombshell_dark_1card.jpg", "lightCoverImage": "/data/packs/bombshell_light_1card.jpg", "clawOnly": true },
+      { "size": "double", "cardCount": 2, "price": "Claw only", "priceValue": 0, "coverImage": "/data/packs/bombshell_dark_2cards.jpg", "darkCoverImage": "/data/packs/bombshell_dark_2cards.jpg", "lightCoverImage": "/data/packs/bombshell_light_2cards.jpg", "clawOnly": true }
+    ]
+  },
+  "elite": {
+    "category": "elite",
+    "label": "GEN 0 ELITE PACK",
+    "description": "One guaranteed Legendary or Mythic, and two Rare or better",
+    "icon": "♛",
+    "accent": "#ffb800",
+    "gradient": "linear-gradient(150deg, #1a0f00, #7a4a00 34%, #ffe38a 50%, #a86a00 66%, #1a0f00)",
+    "rates": [0, 0, 93, 7, 0],
+    "hitRates": [0, 0, 0, 90, 10],
+    "tiers": [
+      { "size": "single", "cardCount": 3, "price": "$5.00", "priceValue": 5.0 }
+    ]
+  },
+  "completer": {
+    "category": "completer",
+    "label": "GEN 0 SET COMPLETER",
+    "description": "Only songs you don’t own yet, never the same one twice",
+    "icon": "◎",
+    "accent": "#39e614",
+    "gradient": "linear-gradient(150deg, #04210a, #0f7a2a 36%, #b6ffb0 51%, #0c5f22 66%, #03180a)",
+    "rates": [60, 25, 12, 3, 0],
+    "tiers": [
+      { "size": "single", "cardCount": 3, "price": "$2.00", "priceValue": 2.0, "sparks": 400 }
     ]
   },
   "taste": {
@@ -53,8 +91,8 @@
     "rates": [60, 25, 12, 3, 0],
     "tiers": [
       { "size": "single", "cardCount": 2, "price": "$0.25", "priceValue": 0.25 },
-      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.00 },
-      { "size": "bulk", "cardCount": 15, "price": "$2.50", "priceValue": 2.50 }
+      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.0 },
+      { "size": "bulk", "cardCount": 15, "price": "$2.50", "priceValue": 2.5 }
     ]
   },
   "light": {
@@ -68,8 +106,8 @@
     "rates": [60, 25, 12, 3, 0],
     "tiers": [
       { "size": "single", "cardCount": 2, "price": "$0.25", "priceValue": 0.25 },
-      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.00 },
-      { "size": "bulk", "cardCount": 15, "price": "$2.50", "priceValue": 2.50 }
+      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.0 },
+      { "size": "bulk", "cardCount": 15, "price": "$2.50", "priceValue": 2.5 }
     ]
   },
   "dark": {
@@ -83,8 +121,8 @@
     "rates": [60, 25, 12, 3, 0],
     "tiers": [
       { "size": "single", "cardCount": 2, "price": "$0.25", "priceValue": 0.25 },
-      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.00 },
-      { "size": "bulk", "cardCount": 15, "price": "$2.50", "priceValue": 2.50 }
+      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.0 },
+      { "size": "bulk", "cardCount": 15, "price": "$2.50", "priceValue": 2.5 }
     ]
   },
   "miss_out": {
@@ -97,8 +135,8 @@
     "filter": "past_unclaimed",
     "rates": [55, 25, 14, 6, 0],
     "tiers": [
-      { "size": "single", "cardCount": 2, "price": "$1.00", "priceValue": 1.00 },
-      { "size": "triple", "cardCount": 5, "price": "$2.00", "priceValue": 2.00 }
+      { "size": "single", "cardCount": 2, "price": "$1.00", "priceValue": 1.0 },
+      { "size": "triple", "cardCount": 5, "price": "$2.00", "priceValue": 2.0 }
     ]
   },
   "month": {
@@ -110,8 +148,8 @@
     "gradient": "linear-gradient(160deg, #0a2030 0%, #1a3848 40%, #0d2838 100%)",
     "rates": [60, 25, 12, 3, 0],
     "tiers": [
-      { "size": "single", "cardCount": 2, "price": "$0.50", "priceValue": 0.50 },
-      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.00 }
+      { "size": "single", "cardCount": 2, "price": "$0.50", "priceValue": 0.5 },
+      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.0 }
     ]
   },
   "special_picks": {
@@ -124,7 +162,7 @@
     "rates": [0, 0, 93, 7, 0],
     "tiers": [
       { "size": "single", "cardCount": 2, "price": "$0.25", "priceValue": 0.25 },
-      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.00 }
+      { "size": "triple", "cardCount": 5, "price": "$1.00", "priceValue": 1.0 }
     ]
   },
   "prophecy": {
@@ -137,7 +175,7 @@
     "filter": "future",
     "rates": [63, 22, 10, 5, 0],
     "tiers": [
-      { "size": "single", "cardCount": 1, "price": "$5.00", "priceValue": 5.00 }
+      { "size": "single", "cardCount": 1, "price": "$5.00", "priceValue": 5.0 }
     ]
   },
   "alpha": {
@@ -150,7 +188,7 @@
     "filter": "past",
     "rates": [43, 30, 20, 5, 2],
     "tiers": [
-      { "size": "single", "cardCount": 1, "price": "$1.00", "priceValue": 1.00 }
+      { "size": "single", "cardCount": 1, "price": "$1.00", "priceValue": 1.0 }
     ]
   },
   "vault_token": {
@@ -211,16 +249,16 @@
   "token_bundle": {
     "category": "token_bundle",
     "label": "VAULT SPARKS",
-    "description": "V⚡ sparks to unlock Vault Packs (3% Mythic rate), Targeted Pulls, and Tier Upgrades",
+    "description": "V⚡ sparks for Foil, Bombshell and Set Completer packs, Targeted Pulls and Rarity Upgrades",
     "icon": "⚡",
     "accent": "#ffb800",
     "gradient": "linear-gradient(160deg, #1c1400 0%, #382800 40%, #1a1200 100%)",
     "rates": [0, 0, 0, 0, 0],
     "tiers": [
-      { "size": "pouch", "cardCount": 0, "tokenAmount": 200, "bonus": 0, "price": "$0.99", "priceValue": 0.99, "label": "Pouch of Sparks", "packsUnlocked": 0, "bombshellPulls": 2, "pullsLabel": "2 Bombshell Pulls", "crateImage": "/data/crates/pouch_of_sparks.svg" },
-      { "size": "crate", "cardCount": 0, "tokenAmount": 1150, "bonus": 150, "price": "$4.99", "priceValue": 4.99, "label": "Cipher Crate", "packsUnlocked": 4, "bombshellPulls": 11, "pullsLabel": "4× Vault Packs (12 Cards)", "popular": true, "crateImage": "/data/crates/cipher_crate.svg" },
-      { "size": "stash", "cardCount": 0, "tokenAmount": 2500, "bonus": 500, "price": "$9.99", "priceValue": 9.99, "label": "Vault Stash", "packsUnlocked": 9, "bombshellPulls": 25, "pullsLabel": "9× Vault Packs (27 Cards)", "bestValue": true, "crateImage": "/data/crates/vault_stash.svg" },
-      { "size": "hoard", "cardCount": 0, "tokenAmount": 7000, "bonus": 2000, "price": "$24.99", "priceValue": 24.99, "label": "Archon Hoard", "packsUnlocked": 25, "bombshellPulls": 70, "pullsLabel": "25× Vault Packs (75 Cards)", "whale": true, "crateImage": "/data/crates/archon_hoard.svg" }
+      { "size": "pouch", "cardCount": 0, "tokenAmount": 200, "bonus": 0, "price": "$0.99", "priceValue": 0.99, "label": "Pouch of Sparks", "packsUnlocked": 0, "pullsLabel": "A Rarity Upgrade", "crateImage": "/data/crates/pouch_of_sparks.svg" },
+      { "size": "crate", "cardCount": 0, "tokenAmount": 1150, "bonus": 150, "price": "$4.99", "priceValue": 4.99, "label": "Cipher Crate", "packsUnlocked": 4, "pullsLabel": "4× Foil Packs (20 cards)", "popular": true, "crateImage": "/data/crates/cipher_crate.svg" },
+      { "size": "stash", "cardCount": 0, "tokenAmount": 2500, "bonus": 500, "price": "$9.99", "priceValue": 9.99, "label": "Vault Stash", "packsUnlocked": 9, "pullsLabel": "9× Foil Packs (45 cards)", "bestValue": true, "crateImage": "/data/crates/vault_stash.svg" },
+      { "size": "hoard", "cardCount": 0, "tokenAmount": 7000, "bonus": 2000, "price": "$24.99", "priceValue": 24.99, "label": "Archon Hoard", "packsUnlocked": 25, "pullsLabel": "25× Foil Packs (125 cards)", "whale": true, "crateImage": "/data/crates/archon_hoard.svg" }
     ]
   }
 }
