@@ -11,7 +11,7 @@ import UltraRewardModal from '../components/UltraRewardModal';
 import PackRipAnimation from '../components/PackRipAnimation';
 import PackContainer from '../components/cinematic/PackContainer';
 
-import { purchasePack, buyTokenPack, getBombshellTokenPackCost, sellCard, getTokenPackCost, verifyStripeSessionDetailed, type OwnedCard } from '../services/vaultService';
+import { buyWithSparks, sellCard, verifyStripeSessionDetailed, type OwnedCard } from '../services/vaultService';
 import { PACK_CONFIGS, type PackCategory, type PackSize } from '../utils/rarity';
 import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { audioManager } from '../game/audio';
@@ -120,9 +120,9 @@ export default function PackRevealPage() {
                 gradient: category === 'bombshell' 
                   ? 'linear-gradient(160deg, #300a1e 0%, #501234 40%, #200816 100%)'
                   : 'linear-gradient(160deg, #0a1020 0%, #152540 40%, #081018 100%)',
-                tiers: [{ size: size || 'single', cardCount: cards.length, price: '$0.25' }]
+                tiers: [{ size: size || 'single', cardCount: cards.length, price: '' }]
               };
-              const tier = cfg?.tiers?.find(t => t.size === size) ?? cfg?.tiers?.[0] ?? { size: (size || 'single') as PackSize, cardCount: cards.length, price: '$0.25' };
+              const tier = cfg?.tiers?.find(t => t.size === size) ?? cfg?.tiers?.[0] ?? { size: (size || 'single') as PackSize, cardCount: cards.length, price: '' };
               setRipDone(false);
               setRevealedIndex(0);
               setShowSummary(false);
@@ -132,10 +132,11 @@ export default function PackRevealPage() {
                 size: (tier.size || size) as PackSize,
                 label: ('label' in tier && tier.label) || cfg.label || 'BOMBSHELL PACK',
                 coverImage: category === 'wax' ? (tier as { coverImage?: string }).coverImage : undefined,
+                redirectPath: `/next-vault?gen=${category === 'wax' ? 1 : 0}`,
                 icon: cfg.icon || '💖',
                 accent: cfg.accent || '#FF1493',
                 gradient: cfg.gradient || 'linear-gradient(160deg, #300a1e 0%, #501234 40%, #200816 100%)',
-                price: tier.price || '$0.25',
+                price: tier.price || '',
                 cardCount: cards.length,
                 revealType: 'cinematic',
               });
@@ -212,9 +213,9 @@ export default function PackRevealPage() {
     }
     const { category, size } = revealPackMeta;
 
-    // Client-side balance guard for token packs
-    const reqCost = category === 'bombshell_token' ? getBombshellTokenPackCost(size as any) : getTokenPackCost();
-    if ((category === 'vault_token' || category === 'bombshell_token') && tokenBalance < reqCost) {
+    const reqCost = revealPackMeta.sparkCost ?? 0;
+    if (!reqCost) { endReveal(); setLocation(revealPackMeta.redirectPath || '/next-vault'); return; }
+    if (tokenBalance < reqCost) {
       alert(`Not enough V⚡ sparks. You need ${reqCost} V⚡ and have ${tokenBalance}.`);
       return;
     }
@@ -223,9 +224,7 @@ export default function PackRevealPage() {
     isRepurchaseRef.current = true;
 
     try {
-      const cards = (category === 'vault_token' || category === 'bombshell_token')
-        ? await buyTokenPack(category, size as any)
-        : await purchasePack(category as any, size as any);
+      const cards = await buyWithSparks(category as PackCategory, size as PackSize);
 
       if (cards === 'insufficient') {
         alert(`Not enough V⚡ sparks. You need ${reqCost} V⚡ and have ${tokenBalance}.`);
@@ -253,6 +252,7 @@ export default function PackRevealPage() {
       }
     } catch (e) {
       console.error('Repurchase error:', e);
+      alert(e instanceof Error ? e.message : 'That didn’t go through. Try again.');
       isRepurchaseRef.current = false;
     } finally {
       setIsRepurchasing(false);
@@ -372,14 +372,14 @@ export default function PackRevealPage() {
               +{tokenReward.tokenAmount} V⚡ SPARKS
             </h2>
             <p className="text-xs font-mono text-zinc-400 leading-relaxed">
-              Your sparks are in your vault. Spend them on Vault Packs (3% Mythic chance), Targeted Pulls or upgrades in the Forge.
+              Your sparks are in your vault. Spend them on Foil, Bombshell and Set Completer packs, or on Targeted Pulls and Rarity Upgrades.
             </p>
           </div>
 
           <div className="p-4 rounded-xl bg-black/60 border border-amber-500/20 text-left space-y-2 text-xs font-mono">
             <div className="flex justify-between">
-              <span className="text-zinc-500">Vault Packs Unlocked</span>
-              <span className="text-amber-400 font-bold">~{Math.floor(tokenReward.tokenAmount / 275)} Packs ({Math.floor(tokenReward.tokenAmount / 275) * 3} Cards)</span>
+              <span className="text-zinc-500">Foil Packs you can open</span>
+              <span className="text-amber-400 font-bold">{Math.floor(tokenBalance / 275)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-zinc-500">Current Balance</span>
@@ -391,7 +391,7 @@ export default function PackRevealPage() {
             <button
               onClick={() => {
                 setTokenReward(null);
-                setLocation('/vault');
+                setLocation('/next-vault?gen=0');
               }}
               className="w-full py-4 text-black font-black uppercase text-xs tracking-wider transition-all active:scale-[0.98] cursor-pointer"
               style={{
@@ -402,7 +402,7 @@ export default function PackRevealPage() {
                 clipPath: 'polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%)',
               }}
             >
-              ✦ RIP VAULT PACKS NOW (3% MYTHIC)
+              Open the shop
             </button>
             <button
               onClick={() => {
@@ -655,14 +655,14 @@ export default function PackRevealPage() {
               ←
             </button>
             {revealPackMeta?.showRipAnother && (() => {
-              const isTokenPack = revealPackMeta?.category === 'vault_token';
-              const cantAfford = isTokenPack && tokenBalance < getTokenPackCost();
+              const cost = revealPackMeta.sparkCost ?? 0;
+              const cantAfford = tokenBalance < cost;
               const isDisabled = isRepurchasing || !revealPackMeta?.size || cantAfford;
               return (
                 <button
                   onClick={handleBuyAnother}
                   disabled={isDisabled}
-                  title={cantAfford ? `Need ${getTokenPackCost()} V⚡ (you have ${tokenBalance})` : undefined}
+                  title={cantAfford ? `Need ${cost} V⚡ (you have ${tokenBalance})` : undefined}
                   className="flex-1 py-3 font-bold text-sm tracking-wider uppercase flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99]"
                   style={{
                     minHeight: '48px',
@@ -674,7 +674,7 @@ export default function PackRevealPage() {
                     cursor: isDisabled ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  {isRepurchasing ? 'RIPPING...' : cantAfford ? `NEED ${getTokenPackCost()} V⚡` : 'RIP ANOTHER'}
+                  {isRepurchasing ? 'RIPPING...' : cantAfford ? `NEED ${cost} V⚡` : 'RIP ANOTHER'}
                 </button>
               );
             })()}

@@ -14,7 +14,7 @@ const TILTS = [-10, 6, -4, 9, -7, 3, -9];
 
 /** Bonus claw on autoplay: one drop wins a real pack. */
 export default function ClawScene({ active }: SceneProps) {
-  const prize = useMemo(() => clawPrizePacks('dark').find(p => p.category === 'dark' && p.size === 'triple') ?? clawPrizePacks('dark')[0], []);
+  const prize = useMemo(() => clawPrizePacks('dark').find(p => p.category === 'foil' && p.size === 'single') ?? clawPrizePacks('dark')[0], []);
   const glassRef = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0.62);
   const drop = useMotionValue(0);

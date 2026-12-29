@@ -1,32 +1,24 @@
 import { songRouteId } from '../lib/gen1';
-import { useEffect, useState, useCallback, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Layers, Flame, Star, Calendar, Zap, Gift } from 'lucide-react';
+import { useEffect, useState, useCallback } from 'react';
+import { motion } from 'framer-motion';
+import { Layers, Flame, Star, Zap, Gift } from 'lucide-react';
 import HeroCard from '../components/HeroCard';
-import PackShop from '../components/PackShop';
+import Gen0Shelf from '../components/Gen0Shelf';
 import GenShopLinks from '../components/GenShopLinks';
 import SolitaireCanvas from '../components/SolitaireCanvas';
-// TokenShop imported no longer since replaced with Forge
 import { useVaultStore } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
 import {
   getDropCard, hasClaimedToday, claimDailyCard,
-  purchasePack, buyTokenPack, getCompletedMonths, getMonthName,
-  targetedPull, upgradeRarity, fuseDuplicates,
-  createStripeCheckoutSession, verifyStripeSession, redirectToStripeCheckout,
   type OwnedCard,
 } from '../services/vaultService';
-import { getRandomBombshellPackCover } from '../utils/bombshellCards';
 import { audioManager } from '../game/audio';
 import { getCurrentDay, getFeaturedDay } from '../utils/dayCalc';
-import { type PackCategory, type PackSize, RARITY_CONFIG, PACK_CONFIGS, isPackOnSale, type Rarity, RARITIES } from '../utils/rarity';
+import { RARITY_CONFIG, type Rarity } from '../utils/rarity';
 import { useLocation } from 'wouter';
-import PaymentSelectModal from '../components/PaymentSelectModal';
-import { payWithCrypto } from '../services/coinbaseService';
 import TitleSpacer from '../components/TitleSpacer';
 import TokenBundleShelf from '../components/TokenBundleShelf';
-import ShopConsole from '../components/ShopConsole';
 
 // ===== BRUTALIST TICKER =====
 const TICKER_TEXT = 'PIM : TH3V4ULT — 365 DAYS OF DARK AND LIGHT — GEN 0 ARCHIVE — COLLECT. SELL. EARN. — DAILY DROPS — V⚡ TOKEN ECONOMY — RARITY PULLS — MYTHIC POSSIBLE — CLAIM NOW — ';
@@ -115,7 +107,7 @@ export default function HomePage() {
   const [showSolitaire, setShowSolitaire] = useState(false);
   const {
     dailyCard, hasClaimed, tokenBalance, loadVaultData, setDailyCard, setHasClaimed,
-    setCollection, startReveal, addToCollection, removeFromCollection, echoPrestigeScore, collection, setOptionsModalOpen
+    setCollection, startReveal, addToCollection, echoPrestigeScore, collection, setOptionsModalOpen
   } = useVaultStore();
   const user = useAuthStore(s => s.user);
   const [selectedCardForAction, setSelectedCardForAction] = useState<OwnedCard | null>(null);
@@ -201,137 +193,25 @@ export default function HomePage() {
   }, []);
 
   const [isClaimingAnimation, setIsClaimingAnimation] = useState(false);
-  const [isPurchasing, setIsPurchasing] = useState(false);
-  const [checkoutInfo, setCheckoutInfo] = useState<{ category: PackCategory; size: PackSize; label: string; price: string; priceValue: number; accent: string } | null>(null);
   const today = getCurrentDay();        // newest day that's out
   const featured = getFeaturedDay();    // today's free card
-  const completedMonths = getCompletedMonths();
 
-  // Token sinks states
-  const [targetDay, setTargetDay] = useState('');
-  const [targetLoading, setTargetLoading] = useState(false);
-  const [upgradeCardId, setUpgradeCardId] = useState('');
-  const [upgradeLoading, setUpgradeLoading] = useState(false);
-  const [fusionLoading, setFusionLoading] = useState(false);
-  const [showTargetedPullModal, setShowTargetedPullModal] = useState(false);
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
-  // Upgradeable cards (not legendary or mythic)
-  const upgradeableCards = useMemo(() =>
-    collection.filter(c => c && c.card && !['legendary', 'mythic'].includes(c.card.rarity)),
-    [collection]
-  );
 
-  // Find fusable groups (3+ identical card_id + rarity)
-  const fusableGroups = useMemo(() => {
-    const groups: Record<string, OwnedCard[]> = {};
-    for (const c of collection) {
-      if (!c || !c.card) continue;
-      const key = `${c.cardId}-${c.card.rarity}`;
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(c);
-    }
-    return Object.entries(groups).filter(([, cards]) => cards.length >= 3);
-  }, [collection]);
 
-  // Callbacks for sinks
-  const handleTargetedPull = useCallback(async (dayNum: number) => {
-    if (!dayNum || dayNum < 1 || dayNum > today || tokenBalance < 275) {
-      if (dayNum > today) {
-        alert(`Day ${dayNum} hasn't dropped yet. Targeted Pull covers Day 1–${today}. Future days need a Prophecy Pull.`);
-      }
-      return;
-    }
-    setTargetLoading(true);
-    useLoadingToast.getState().show(`Pulling Day ${dayNum}…`);
-    try {
-      const card = await targetedPull(dayNum);
-      if (card) {
-        addToCollection([card]);
-        audioManager.playSfx('open_chest', 0.9);
-        startReveal([card], {
-          category: 'targeted', label: `Targeted Pull: Day ${dayNum}`, icon: '🎯',
-          accent: '#ff9900', gradient: 'linear-gradient(145deg, #1a1000, #0a0800)',
-          price: '275 V⚡', cardCount: 1, revealType: 'cinematic',
-        });
-        setLocation('/vault/reveal');
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      useLoadingToast.getState().hide();
-      await loadVaultData(true);
-      setTargetLoading(false);
-      setTargetDay('');
-    }
-  }, [today, tokenBalance, addToCollection, startReveal, setLocation, loadVaultData]);
 
-  const handleUpgrade = useCallback(async (cardOwnedId: string) => {
-    if (!cardOwnedId || tokenBalance < 150) return;
-    setUpgradeLoading(true);
-    useLoadingToast.getState().show('Upgrading rarity…');
-    try {
-      const result = await upgradeRarity(cardOwnedId);
-      if (result.success) {
-        audioManager.playSfx('upgrade', 0.9);
-        alert(`Card upgraded to ${result.newRarity?.toUpperCase()}.`);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      useLoadingToast.getState().hide();
-      await loadVaultData(true);
-      setUpgradeLoading(false);
-      setUpgradeCardId('');
-    }
-  }, [tokenBalance, loadVaultData]);
 
-  const handleFusion = useCallback(async (cardsToFuse: OwnedCard[]) => {
-    if (cardsToFuse.length !== 3) return;
-    setFusionLoading(true);
-    useLoadingToast.getState().show('Fusing cards…');
-    try {
-      const card = await fuseDuplicates(cardsToFuse.map(c => c.id));
-      if (card) {
-        cardsToFuse.forEach(c => removeFromCollection(c.id));
-        addToCollection([card]);
-        audioManager.playSfx('fusion', 0.9);
-        startReveal([card], {
-          category: 'fusion', label: `Duplicate Fusion`, icon: '🔥',
-          accent: '#ff3800', gradient: 'linear-gradient(145deg, #1a0500, #0a0200)',
-          price: 'FREE', cardCount: 1, revealType: 'cinematic',
-        });
-        setLocation('/vault/reveal');
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      useLoadingToast.getState().hide();
-      await loadVaultData(true);
-      setFusionLoading(false);
-    }
-  }, [addToCollection, removeFromCollection, startReveal, setLocation, loadVaultData]);
 
   // Load daily card + sync token balance
   useEffect(() => {
+    // Checkouts opened before the shop moved come back to this page.
+    if (window.location.search.includes('session_id=')) { setLocation(`/vault/reveal${window.location.search}`); return; }
     async function load() {
       const card = await getDropCard(featured);
       setDailyCard(card);
       const claimedStr = await hasClaimedToday(featured);
       setHasClaimed(claimedStr);
       await loadVaultData();
-
-      // Check for Stripe success redirect
-      const params = new URLSearchParams(window.location.search);
-      const sessionId = params.get('session_id');
-      const category = params.get('category') as PackCategory;
-      const size = params.get('size') as PackSize;
-
-      if (sessionId && category && size) {
-        // Clear params to prevent re-trigger on refresh
-        window.history.replaceState({}, '', '/');
-        handlePurchasePack(category, size, sessionId);
-      }
     }
     load();
   }, [featured, setDailyCard, setHasClaimed, setCollection, loadVaultData]);
@@ -379,128 +259,7 @@ export default function HomePage() {
     }
   }, [featured, hasClaimed, setHasClaimed, addToCollection, startReveal, setLocation, user]);
 
-  const handlePurchasePack = useCallback(async (category: PackCategory, size: PackSize, sessionId?: string) => {
-    if (category === 'targeted_pull') {
-      setShowTargetedPullModal(true);
-      return;
-    }
-    if (category === 'rarity_upgrade') {
-      setShowUpgradeModal(true);
-      return;
-    }
 
-    const cfg = PACK_CONFIGS[category];
-    const tier = cfg?.tiers.find(t => t.size === size) ?? cfg?.tiers[0];
-
-    // ── INTERCEPT FOR USD PACKS (REQUIRES CLEARANCE OPTION) ─────────
-    if (tier && tier.priceValue > 0 && category !== 'vault_token' && category !== 'bombshell_token' && tier.price !== 'FREE' && !sessionId) {
-      setCheckoutInfo({
-        category,
-        size,
-        label: cfg.label,
-        price: tier.price,
-        priceValue: tier.priceValue,
-        accent: cfg.accent,
-      });
-      return;
-    }
-
-    setIsPurchasing(true);
-    try {
-      useLoadingToast.getState().show('Opening pack…');
-      const cards = (category === 'vault_token' || category === 'bombshell_token')
-        ? await buyTokenPack(category, size)
-        : await purchasePack(category, size, sessionId);
-      useLoadingToast.getState().hide();
-      if (cards === 'insufficient') {
-        alert('Not enough V⚡ sparks for this pack.');
-        await loadVaultData();
-        return;
-      }
-      if (cards.length > 0) {
-        addToCollection(cards);
-        await loadVaultData();
-        const revealType = 'cinematic' as const;
-        audioManager.playSfx('open_chest', 0.9);
-        const isBombshell = category === 'bombshell_token' || category === 'bombshell';
-        const chosenCover = isBombshell ? getRandomBombshellPackCover(cards.length) : tier?.coverImage;
-        startReveal(cards, cfg && tier ? {
-          category,
-          size,
-          label: cfg.label,
-          icon: cfg.icon,
-          accent: cfg.accent,
-          gradient: cfg.gradient,
-          price: tier.price,
-          cardCount: cards.length,
-          coverImage: chosenCover,
-          revealType,
-          showRipAnother: true,
-        } : undefined);
-        setLocation('/vault/reveal');
-      }
-    } catch (err) {
-      console.error('Pack purchase failed:', err);
-      useLoadingToast.getState().hide();
-    } finally {
-      setIsPurchasing(false);
-    }
-  }, [startReveal, setLocation, addToCollection, loadVaultData]);
-
-  const handlePaymentSelect = useCallback(async (method: 'crypto' | 'stripe') => {
-    if (!checkoutInfo) return;
-    const { category, size, priceValue, label, price, accent } = checkoutInfo;
-    setCheckoutInfo(null);
-
-    const cfg = PACK_CONFIGS[category];
-    const tier = cfg?.tiers.find(t => t.size === size) ?? cfg?.tiers[0];
-
-    if (method === 'crypto') {
-      try {
-        if (!isPackOnSale(category)) throw new Error('This pack is no longer on sale.');
-        useLoadingToast.getState().show('Confirm in your wallet…');
-        
-        const txHash = await payWithCrypto(priceValue);
-        
-        if (txHash) {
-          useLoadingToast.getState().show('Verifying transaction…');
-          const cards = await purchasePack(category, size, undefined, txHash);
-          if (cards.length > 0) {
-            addToCollection(cards);
-            await loadVaultData();
-            const revealType = 'cinematic' as const;
-            startReveal(cards, cfg && tier ? {
-              category, size, label: cfg.label, icon: cfg.icon,
-              accent: cfg.accent, gradient: cfg.gradient,
-              price: tier.price, cardCount: tier.cardCount, revealType,
-            } : undefined);
-            setLocation('/vault/reveal');
-          }
-        }
-      } catch (err: any) {
-        console.error('Crypto payment failed:', err);
-        useLoadingToast.getState().hide();
-        alert(err.message || 'Payment failed');
-      }
-    } else {
-      // Live Stripe Checkout session redirect
-      try {
-        useLoadingToast.getState().show('Opening checkout…');
-        const res = await createStripeCheckoutSession(category, size);
-        useLoadingToast.getState().hide();
-
-        if (res.success && res.checkoutUrl) {
-          await redirectToStripeCheckout(res.checkoutUrl);
-        } else {
-          alert(`Checkout didn't open. ${res.error || 'Try again.'}`);
-        }
-      } catch (err: any) {
-        console.error('Stripe redirect failed:', err);
-        useLoadingToast.getState().hide();
-        alert(err.message || 'Checkout didn\'t open. Try again.');
-      }
-    }
-  }, [checkoutInfo, startReveal, setLocation, addToCollection, loadVaultData]);
 
   const uniqueCards = new Set(collection.map(c => c.cardId)).size;
   const totalScore = collection.reduce((sum, c) => sum + (RARITY_CONFIG[c.card.rarity]?.points || 1), 0);
@@ -611,7 +370,7 @@ export default function HomePage() {
                     <span className="hw-badge">V⚡ SPARKS</span>
                   </div>
                   <p className="text-[9.5px] font-mono text-white/50 mt-2.5 uppercase tracking-wider">
-                    Burn duplicates for V⚡ sparks. Spend them on Vault Packs.
+                    Burn duplicates for V⚡ sparks. Spend them on packs.
                   </p>
                 </div>
               </div>
@@ -651,22 +410,7 @@ export default function HomePage() {
 
       <section className="px-4 md:px-8 pt-6"><GenShopLinks /></section>
 
-      {/* ===== GEN 0 PACK SHOP ===== */}
-      <section className="py-6">
-        <div className="px-4 md:px-8 mb-4">
-          <SectionLabel label="Pack Shop" accent="var(--color-neon-cyan)" />
-          <h2 className="text-[40px] brutalist-xl" style={{ '--neon-accent': 'var(--color-neon-cyan)' } as any}>
-            Gen 0 packs
-          </h2>
-        </div>
-        <PackShop onPurchase={handlePurchasePack} />
-      </section>
-
-      {/* ===== V⚡ TOKEN ECONOMY CONSOLE ===== */}
-      <section className="py-8 px-4 md:px-8">
-        <SectionLabel label="Economy Deck" accent="var(--color-neon-gold)" />
-        <ShopConsole onPurchasePack={handlePurchasePack} className="mt-4" />
-      </section>
+      <Gen0Shelf />
 
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
@@ -749,45 +493,6 @@ export default function HomePage() {
         </motion.div>
       </section>
 
-      {/* ===== MONTH PACKS shelf ===== */}
-      {completedMonths.length > 0 && (
-        <section className="px-4 md:px-8 py-8">
-          <SectionLabel label="Archive Months" accent="var(--color-neon-cyan)" />
-          <h2 className="text-[32px] brutalist-xl mb-5" style={{ '--neon-accent': 'var(--color-neon-cyan)' } as any}>
-            Month Packs
-          </h2>
-          <div className="flex gap-4 overflow-x-auto pb-3" style={{ scrollbarWidth: 'none' }}>
-            {completedMonths.map((month, i) => (
-              <motion.button
-                key={month}
-                whileHover={{ scale: 1.06, y: -3 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => handlePurchasePack('month', 'single')}
-                className="sticker-gun-tag sticker-slits flex-shrink-0"
-                style={{
-                  transform: `rotate(${i % 2 === 0 ? -1.5 : 1.8}deg)`,
-                  padding: '10px 20px',
-                  minWidth: '110px',
-                  background: '#ffffff',
-                  '--slit-color': 'rgba(0,0,0,0.08)',
-                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.8), 4px 4px 0 #050308',
-                } as any}
-              >
-                <div className="flex flex-col items-center">
-                  <Calendar size={10} className="opacity-40 mb-1" style={{ color: '#000' }} />
-                  <div className="text-2xl font-black italic uppercase tracking-tighter" style={{ color: '#000', fontFamily: '"Impact", "Arial Black", sans-serif', transform: 'scaleY(1.2)' }}>
-                    {getMonthName(month)}
-                  </div>
-                  <div className="text-[7px] font-black opacity-45 mt-0.5 uppercase tracking-widest" style={{ color: '#000' }}>
-                    $0.50 // QUICK BUY
-                  </div>
-                </div>
-              </motion.button>
-            ))}
-          </div>
-        </section>
-      )}
-
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
       {/* ===== GEN 0 BANNER ===== */}
@@ -833,260 +538,6 @@ export default function HomePage() {
           </div>
         </motion.div>
       )}
-
-      {/* Pack purchase loading overlay */}
-      {isPurchasing && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="fixed inset-0 z-50 flex items-center justify-center"
-          style={{ background: 'rgba(0,0,0,0.92)' }}
-        >
-          <div className="text-center space-y-5">
-            <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ repeat: Infinity, duration: 1.5, ease: 'linear' }}
-              style={{
-                width: '48px', height: '48px', margin: '0 auto',
-                border: '3px solid rgba(255,255,255,0.1)',
-                borderTopColor: '#ff3800',
-                borderRadius: '50%',
-              }}
-            />
-            <div>
-              <p style={{
-                fontFamily: '"Impact", "Arial Black", sans-serif',
-                fontSize: '20px', textTransform: 'uppercase',
-                letterSpacing: '0.15em', color: '#ff3800',
-              }}>Decrypting Assets</p>
-              <p style={{
-                fontFamily: '"JetBrains Mono", monospace',
-                fontSize: '10px', letterSpacing: '0.2em',
-                color: 'rgba(255,255,255,0.3)', marginTop: '6px',
-                textTransform: 'uppercase',
-              }}>Adding to your vault…</p>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      {checkoutInfo && (
-        <PaymentSelectModal
-          isOpen={!!checkoutInfo}
-          onClose={() => setCheckoutInfo(null)}
-          onSelect={handlePaymentSelect}
-          packLabel={checkoutInfo.label}
-          price={checkoutInfo.price}
-          priceValue={checkoutInfo.priceValue}
-          accent={checkoutInfo.accent}
-        />
-      )}
-
-      {/* ── TARGETED PULL MODAL OVERLAY ──────────────────────────────── */}
-      <AnimatePresence>
-        {showTargetedPullModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
-          >
-            <motion.div
-              initial={{ scale: 0.95, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
-              className="relative w-full max-w-md border-2 border-black"
-              style={{
-                background: 'linear-gradient(135deg, #120e00, #0a0600)',
-                padding: '24px',
-                boxShadow: '8px 8px 0 #000, 0 0 50px rgba(255,153,0,0.15)',
-              }}
-            >
-              <div className="scanlines absolute inset-0 opacity-10 pointer-events-none" />
-              <div className="relative z-10 space-y-5">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="text-2xl font-black uppercase text-[#ff9900]" style={{ fontFamily: '"Impact", sans-serif' }}>
-                      🎯 TARGETED PULL
-                    </h3>
-                    <p className="text-[9px] font-mono uppercase tracking-widest opacity-40">VAULT PROTOCOL 0x5D3</p>
-                  </div>
-                  <button 
-                    onClick={() => { audioManager.playSfx('tap_nav', 0.4); setShowTargetedPullModal(false); setTargetDay(''); }}
-                    className="text-white hover:text-[#ff9900] font-mono text-xs font-bold uppercase transition-all"
-                  >
-                    [ ESC ]
-                  </button>
-                </div>
-
-                <div className="border border-zinc-800 p-4 bg-black/60 space-y-4">
-                  <p className="text-[10px] font-mono text-zinc-300 leading-normal">
-                    Enter the exact released day (1–{today}) you wish to pull from. Decrypts 1 card from that day's specific pool. Future days are locked to preserve Prophecy value.
-                  </p>
-                  <div className="space-y-2">
-                    <label className="block text-[9px] font-mono uppercase tracking-wider text-zinc-400">Target Day Number</label>
-                    <input 
-                      type="number" 
-                      min="1" 
-                      max={today} 
-                      value={targetDay}
-                      onChange={(e) => setTargetDay(e.target.value)}
-                      placeholder={`e.g. ${Math.min(45, today)}`} 
-                      className={`w-full bg-black border-2 text-white font-mono text-sm p-3 outline-none ${
-                        parseInt(targetDay, 10) > today
-                          ? 'border-purple-500 text-purple-300'
-                          : 'border-zinc-800 focus:border-amber-500'
-                      }`}
-                    />
-                    {parseInt(targetDay, 10) > today && (
-                      <p className="text-[9px] font-mono text-purple-400 font-bold uppercase">
-                        ⚠️ Future day locked // Requires Prophecy Pull (SS 97%+)
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-zinc-800 pt-4">
-                  <span className="text-[10px] font-mono uppercase text-zinc-400">Cost: 275 V⚡</span>
-                  <span className="text-[10px] font-mono uppercase text-zinc-400">Balance: {tokenBalance} V⚡</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    onClick={() => { audioManager.playSfx('tap_nav', 0.4); setShowTargetedPullModal(false); setTargetDay(''); }}
-                    className="py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white font-mono uppercase text-xs font-bold transition-all border border-black"
-                  >
-                    CANCEL
-                  </button>
-                  <button
-                    disabled={targetLoading || !targetDay || parseInt(targetDay, 10) < 1 || parseInt(targetDay, 10) > today || tokenBalance < 275}
-                    onClick={() => {
-                      setShowTargetedPullModal(false);
-                      handleTargetedPull(parseInt(targetDay, 10));
-                    }}
-                    className={`py-2.5 font-black uppercase text-xs tracking-wider transition-all disabled:opacity-30 border border-black ${
-                      parseInt(targetDay, 10) > today
-                        ? 'bg-purple-950/60 border-purple-500/50 text-purple-300'
-                        : 'bg-[#ff9900] hover:bg-[#e08800] text-black'
-                    }`}
-                    style={{ boxShadow: parseInt(targetDay, 10) > today ? 'none' : '2px 2px 0 #000' }}
-                  >
-                    {targetLoading
-                      ? 'PULLING...'
-                      : parseInt(targetDay, 10) > today
-                      ? 'PROPHECY ONLY'
-                      : 'DECRYPT PULL'}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ── RARITY UPGRADE MODAL OVERLAY ─────────────────────────────── */}
-      <AnimatePresence>
-        {showUpgradeModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
-          >
-            <motion.div
-              initial={{ scale: 0.95, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
-              className="relative w-full max-w-lg border-2 border-black"
-              style={{
-                background: 'linear-gradient(135deg, #0f1012, #07080a)',
-                padding: '24px',
-                boxShadow: '8px 8px 0 #000, 0 0 50px rgba(0,210,255,0.15)',
-              }}
-            >
-              <div className="scanlines absolute inset-0 opacity-10 pointer-events-none" />
-              <div className="relative z-10 space-y-5">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="text-2xl font-black uppercase text-[#00d2ff]" style={{ fontFamily: '"Impact", sans-serif' }}>
-                      ⚡ RARITY UPGRADE
-                    </h3>
-                    <p className="text-[9px] font-mono uppercase tracking-widest opacity-40">PICK A CARD TO UPGRADE</p>
-                  </div>
-                  <button 
-                    onClick={() => { audioManager.playSfx('tap_nav', 0.4); setShowUpgradeModal(false); }}
-                    className="text-white hover:text-[#00d2ff] font-mono text-xs font-bold uppercase transition-all"
-                  >
-                    [ ESC ]
-                  </button>
-                </div>
-
-                <div className="border border-zinc-800 bg-black/60 p-4">
-                  <div className="flex justify-between items-center text-[10px] font-mono uppercase text-zinc-400 mb-2 px-1">
-                    <span>Available Cards ({upgradeableCards.length})</span>
-                    <span>Cost: 150 V⚡</span>
-                  </div>
-
-                  <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1" style={{ scrollbarWidth: 'thin' }}>
-                    {upgradeableCards.length === 0 ? (
-                      <div className="text-[10px] font-mono opacity-30 text-center py-8">
-                        No upgradeable cards found below Legendary.
-                      </div>
-                    ) : (
-                      upgradeableCards.map((c) => {
-                        const currentRarity = c.card.rarity;
-                        const idx = RARITIES.indexOf(currentRarity);
-                        const nextRarity = RARITIES[idx + 1] || currentRarity;
-                        const curColor = RARITY_CONFIG[currentRarity]?.color || '#fff';
-                        const nextColor = RARITY_CONFIG[nextRarity]?.color || '#fff';
-
-                        return (
-                          <div 
-                            key={c.id} 
-                            className="flex items-center justify-between p-3 border border-zinc-800 bg-black/40 hover:border-cyan-500/50 transition-all"
-                          >
-                            <div>
-                              <div className="text-xs font-bold text-white">
-                                Day {c.card.day}: {c.card.title}
-                              </div>
-                              <div className="text-[9px] font-mono mt-0.5 flex items-center gap-1.5">
-                                <span style={{ color: curColor }} className="font-bold">{currentRarity.toUpperCase()}</span>
-                                <span className="text-zinc-500">→</span>
-                                <span style={{ color: nextColor }} className="font-bold">{nextRarity.toUpperCase()}</span>
-                              </div>
-                            </div>
-                            <button
-                              disabled={upgradeLoading || tokenBalance < 150}
-                              onClick={() => {
-                                setShowUpgradeModal(false);
-                                handleUpgrade(c.id);
-                              }}
-                              className="px-3 py-1.5 bg-[#00d2ff] hover:bg-[#00b2d9] text-black font-black font-mono text-[9px] uppercase transition-all"
-                              style={{ border: '1px solid #000', boxShadow: '1.5px 1.5px 0 #000' }}
-                            >
-                              UPGRADE
-                            </button>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-2">
-                  <span className="text-[10px] font-mono uppercase text-zinc-400">Balance: {tokenBalance} V⚡</span>
-                  <button
-                    onClick={() => { audioManager.playSfx('tap_nav', 0.4); setShowUpgradeModal(false); }}
-                    className="px-5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-white font-mono uppercase text-[10px] font-bold transition-all border border-black"
-                  >
-                    CLOSE
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {showSolitaire && <SolitaireCanvas onClose={() => setShowSolitaire(false)} />}
       <div className="h-8" />

@@ -26,7 +26,6 @@ interface BundleTierConfig {
   cardsUnlocked: number;
   primaryPullLabel: string;
   secondaryPullLabel: string;
-  mythicRollsLabel: string;
   targetedPullsLabel: string;
   popular?: boolean;
   bestValue?: boolean;
@@ -46,11 +45,10 @@ const BUNDLE_TIERS: BundleTierConfig[] = [
     price: '$0.99',
     priceValue: 0.99,
     packsUnlocked: 0,
-    cardsUnlocked: 2,
-    primaryPullLabel: '2 Bombshell Pulls',
-    secondaryPullLabel: 'Vault 3-Pk requires 275 V⚡',
-    mythicRollsLabel: '2× Rolls at 3.0% each',
-    targetedPullsLabel: 'Towards 275 V⚡ Day Pull',
+    cardsUnlocked: 0,
+    primaryPullLabel: '1 Rarity Upgrade',
+    secondaryPullLabel: 'A Foil Pack is 275 V⚡',
+    targetedPullsLabel: 'Costs 275 V⚡',
     crateImage: '/data/crates/pouch_of_sparks.svg',
     accentColor: '#FFB800',
     glowColor: 'rgba(255, 184, 0, 0.25)',
@@ -65,10 +63,9 @@ const BUNDLE_TIERS: BundleTierConfig[] = [
     price: '$4.99',
     priceValue: 4.99,
     packsUnlocked: 4,
-    cardsUnlocked: 12,
-    primaryPullLabel: '4× Vault Packs (12 Cards)',
-    secondaryPullLabel: 'or 11 Bombshell Pulls',
-    mythicRollsLabel: '12× Rolls at 3.0% each',
+    cardsUnlocked: 20,
+    primaryPullLabel: '4× Foil Packs (20 cards)',
+    secondaryPullLabel: 'or 2× Bombshell Foil Packs',
     targetedPullsLabel: '4 Targeted Day Pulls',
     popular: true,
     crateImage: '/data/crates/cipher_crate.svg',
@@ -85,10 +82,9 @@ const BUNDLE_TIERS: BundleTierConfig[] = [
     price: '$9.99',
     priceValue: 9.99,
     packsUnlocked: 9,
-    cardsUnlocked: 27,
-    primaryPullLabel: '9× Vault Packs (27 Cards)',
-    secondaryPullLabel: 'or 25 Bombshell Pulls',
-    mythicRollsLabel: '27× Rolls at 3.0% each',
+    cardsUnlocked: 45,
+    primaryPullLabel: '9× Foil Packs (45 cards)',
+    secondaryPullLabel: 'or 5× Bombshell Foil Packs',
     targetedPullsLabel: '9 Targeted Day Pulls',
     bestValue: true,
     crateImage: '/data/crates/vault_stash.svg',
@@ -105,10 +101,9 @@ const BUNDLE_TIERS: BundleTierConfig[] = [
     price: '$24.99',
     priceValue: 24.99,
     packsUnlocked: 25,
-    cardsUnlocked: 75,
-    primaryPullLabel: '25× Vault Packs (75 Cards)',
-    secondaryPullLabel: 'or 70 Bombshell Pulls',
-    mythicRollsLabel: '75× Rolls at 3.0% each',
+    cardsUnlocked: 125,
+    primaryPullLabel: '25× Foil Packs (125 cards)',
+    secondaryPullLabel: 'or 14× Bombshell Foil Packs',
     targetedPullsLabel: '25 Targeted Day Pulls',
     whale: true,
     crateImage: '/data/crates/archon_hoard.svg',
@@ -189,7 +184,7 @@ export default function TokenBundleShelf({ onPurchased, className = '' }: TokenB
             </span>
           </div>
           <p className="text-xs font-mono text-zinc-400 mt-1">
-            Spend sparks on <span className="text-amber-400 font-bold">⚡ Vault Packs (275 V⚡ • 3% Mythic)</span>, <span className="text-pink-400 font-bold">💖 Bombshell Pulls (100 V⚡)</span> or upgrades in the Forge.
+            Spend sparks on <span className="text-amber-400 font-bold">Foil Packs (275 V⚡)</span>, <span className="text-pink-400 font-bold">Bombshell Foil Packs (500 V⚡)</span> and Set Completers (400 V⚡).
           </p>
         </div>
 
@@ -316,13 +311,6 @@ export default function TokenBundleShelf({ onPurchased, className = '' }: TokenB
                     </span>
                   </div>
 
-                  {/* Mythic Roll Chances */}
-                  <div className="flex justify-between items-center text-zinc-400 text-[9px]">
-                    <span>✦ Mythic Odds:</span>
-                    <span className="font-bold text-right" style={{ color: tier.accentColor }}>
-                      {tier.mythicRollsLabel}
-                    </span>
-                  </div>
 
                   {/* Targeted Pulls Utility */}
                   <div className="flex justify-between items-center text-zinc-400 text-[9px]">

@@ -17,139 +17,6 @@ export interface ModifierContext {
   currentVaultDay: number;   // day index, keeps counting past 365
 }
 
-export function isModifierActive(mod: any, ctx: ModifierContext): boolean {
-  if (!mod.enabled) return false;
-
-  const c = mod.condition;
-
-  switch (c.type) {
-    case 'streak':
-      return ctx.streak >= c.threshold;
-
-    case 'collection_size':
-      return ctx.collectionSize >= c.threshold;
-
-    case 'time_of_day': {
-      if (!c.timeStart || !c.timeEnd) return false;
-      const [sh, sm] = c.timeStart.split(':').map(Number);
-      const [eh, em] = c.timeEnd.split(':').map(Number);
-      const startMin = sh * 60 + sm;
-      const endMin = eh * 60 + em;
-      const nowMin = ctx.currentHour * 60 + ctx.currentMinute;
-      if (startMin <= endMin) {
-        return nowMin >= startMin && nowMin < endMin;
-      } else {
-        return nowMin >= startMin || nowMin < endMin;
-      }
-    }
-
-    case 'rarity_drought':
-      return ctx.pullsSinceRarePlus >= c.threshold;
-
-    case 'first_pack':
-      return ctx.isFirstPack;
-
-    case 'milestone':
-      return ctx.collectionSize >= c.threshold;
-
-    case 'day_range': {
-      // threshold === 6 → weekend mode (Saturday=6 or Sunday=0)
-      if (c.threshold === 6) {
-        return ctx.currentDayOfWeek === 0 || ctx.currentDayOfWeek === 6;
-      }
-      // threshold === 7 → lucky 7s (vault days ending in 7)
-      if (c.threshold === 7) {
-        return ctx.currentVaultDay % 10 === 7;
-      }
-      // Generic: match if vault day is divisible by threshold
-      if (c.threshold > 0) {
-        return ctx.currentVaultDay % c.threshold === 0;
-      }
-      return false;
-    }
-
-    default:
-      return false;
-  }
-}
-
-export function applyActiveModifiers(
-  baseRates: number[],
-  packCategory: string,
-  ctx: ModifierContext,
-  adminConfig: any
-): { adjustedRates: number[]; guaranteedFloor: Rarity | null; bonusCards: number; tokenMultiplier: number } {
-  if (!adminConfig || !adminConfig.modifiers) return { adjustedRates: baseRates, guaranteedFloor: null, bonusCards: 0, tokenMultiplier: 1 };
-  
-  const rates = [...baseRates];
-  let guaranteedFloor: Rarity | null = null;
-  let bonusCards = 0;
-  let tokenMultiplier = 1;
-
-  const RARITY_INDEX: Record<Rarity, number> = {
-    common: 0, uncommon: 1, rare: 2, legendary: 3, mythic: 4,
-  };
-
-  for (const mod of adminConfig.modifiers) {
-    if (!isModifierActive(mod, ctx)) continue;
-    if (mod.effect.packFilter && mod.effect.packFilter !== packCategory) continue;
-
-    switch (mod.effect.type) {
-      case 'rate_boost': {
-        if (mod.effect.target) {
-          const idx = RARITY_INDEX[mod.effect.target as Rarity];
-          if (idx !== undefined && idx < rates.length) {
-            rates[idx] *= mod.effect.value;
-          }
-          for (let i = idx + 1; i < rates.length; i++) {
-            rates[i] *= mod.effect.value;
-          }
-        }
-        break;
-      }
-
-      case 'rate_nerf': {
-        if (mod.effect.target) {
-          const idx = RARITY_INDEX[mod.effect.target as Rarity];
-          if (idx !== undefined && idx < rates.length) {
-            rates[idx] /= mod.effect.value;
-          }
-        }
-        break;
-      }
-
-      case 'guaranteed_floor': {
-        if (mod.effect.target) {
-          if (!guaranteedFloor || RARITY_INDEX[mod.effect.target as Rarity] > RARITY_INDEX[guaranteedFloor]) {
-            guaranteedFloor = mod.effect.target as Rarity;
-          }
-        }
-        break;
-      }
-
-      case 'bonus_card': {
-        bonusCards += mod.effect.value;
-        break;
-      }
-
-      case 'token_multiplier': {
-        tokenMultiplier *= mod.effect.value;
-        break;
-      }
-    }
-  }
-
-  const sum = rates.reduce((a, b) => a + b, 0);
-  if (sum > 0 && sum !== 100) {
-    const scale = 100 / sum;
-    for (let i = 0; i < rates.length; i++) {
-      rates[i] = Math.round(rates[i] * scale * 100) / 100;
-    }
-  }
-
-  return { adjustedRates: rates, guaranteedFloor, bonusCards, tokenMultiplier };
-}
-
 const RARITY_ORDER: Rarity[] = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
 
 /** Degrade a rarity by N tiers (clamped to Common floor). Used by echo system. */
@@ -304,17 +171,12 @@ export function getCardMood(dayNum: number): 'light' | 'dark' {
   return rng() > 0.5 ? 'light' : 'dark';
 }
 
-/** Prophecy sells an unreleased song, so it can only be sold while one is left. */
-export function prophecyAvailable(today: number): boolean {
-  return today < LAST_DAY;
-}
-
 /** A song is out once its day has arrived. */
 export function isReleased(day: number, today: number): boolean {
   return Number.isFinite(day) && day >= 1 && day <= today;
 }
 
-const NO_ECHO_PACKS = ['free', 'prophecy', 'bombshell', 'bombshell_token'];
+const NO_ECHO_PACKS = ['free', 'prophecy', 'bombshell', 'bombshell_token', 'foil', 'elite', 'completer'];
 
 /** How many Gen 1 days are out: 0 until the Gen 0 year ends, then 1, 2, 3 ... up to 365. */
 export function getGen1Day(index = getDayIndex()): number {
@@ -551,13 +413,8 @@ export function getRarityRoll(packCategory: string, ctx?: ModifierContext, admin
     return { rarity: 'legendary', proof };
   }
 
-  let finalRates = baseRates;
+  const finalRates = baseRates;
   let guaranteedFloor: Rarity | null = null;
-  if (ctx && adminConfig) {
-    const mods = applyActiveModifiers(baseRates, packCategory, ctx, adminConfig);
-    finalRates = mods.adjustedRates;
-    guaranteedFloor = mods.guaranteedFloor;
-  }
 
   // Apply pity counter floor
   if (ctx) {
@@ -606,40 +463,37 @@ export function rollDailyClaimRarity(adminConfig?: any): Rarity {
   return 'common';
 }
 
-export function drawCardDays(category: string, count: number, today: number, unownedMissedOut: number[]): number[] {
-  const chosen: number[] = [];
-  
-  if (category === 'miss_out') {
-    const pool = unownedMissedOut.length > 0 ? unownedMissedOut : Array.from({length: Math.max(1, today)}, (_, i) => i + 1);
-    for (let i = 0; i < count; i++) {
-      chosen.push(pool[Math.floor(Math.random() * pool.length)]);
-    }
-    return chosen;
-  }
-  
-  if (category === 'prophecy') {
-    const futureDays = LAST_DAY - today;
-    for (let i = 0; i < count; i++) {
-      if (futureDays <= 0) chosen.push(today);
-      else chosen.push(today + 1 + Math.floor(Math.random() * futureDays));
-    }
-    return chosen;
-  }
-  
-  // Taste, free, bombshell, bombshell_token, default: pick random up to today (e.g. Day 231)
-  let pool = Array.from({length: Math.max(1, today)}, (_, i) => i + 1);
-  if (category === 'light') {
-    pool = pool.filter(d => getCardMood(d) === 'light');
-    if (pool.length === 0) pool = [1];
-  } else if (category === 'dark') {
-    pool = pool.filter(d => getCardMood(d) === 'dark');
-    if (pool.length === 0) pool = [1];
-  }
+/** Gen 0 days a pack can draw from. `missing` is the days this player doesn't own, for the packs that fill gaps. */
+export function packDays(category: string, today: number, missing: number[] = []): number[] {
+  const out = Array.from({ length: Math.max(1, today) }, (_, i) => i + 1);
+  if (category === 'miss_out' || category === 'completer') return missing.length > 0 ? missing : out;
+  if (category === 'prophecy' && today < LAST_DAY) return Array.from({ length: LAST_DAY - today }, (_, i) => today + 1 + i);
+  if (category === 'light' || category === 'dark') return out.filter((d) => getCardMood(d) === category);
+  return out;
+}
 
-  for (let i = 0; i < count; i++) {
-    chosen.push(pool[Math.floor(Math.random() * pool.length)]);
+const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+
+/** One day per card. A Set Completer never repeats a day; every other pack can. */
+export function drawCardDays(category: string, count: number, today: number, missing: number[] = []): number[] {
+  const pool = packDays(category, today, missing);
+  if (category !== 'completer') return Array.from({ length: count }, () => pick(pool));
+  const left = [...missing];
+  const everything = packDays('foil', today);
+  return Array.from({ length: count }, () => (left.length ? left.splice(Math.floor(Math.random() * left.length), 1)[0] : pick(everything)));
+}
+
+/** What each card in an Elite Pack or Set Completer promises. Every other pack just rolls its own rates. */
+export function rollPackCard(category: string, index: number, missingCount: number, ctx?: ModifierContext, adminConfig?: any): { rarity: Rarity; proof: ProofType } {
+  if (category === 'elite' && index === 0) {
+    const [, , , legendary] = (packData as any).elite.hitRates;
+    return { rarity: Math.random() * 100 < legendary ? 'legendary' : 'mythic', proof: null };
   }
-  return chosen;
+  // Fewer gaps than cards: the spare cards are repeats, so they come as Rare or better.
+  if (category === 'completer' && index >= missingCount) return getRarityRoll('special_picks', undefined, null);
+  // Elite odds are printed on the pack, so nothing in the admin settings changes them.
+  if (category === 'elite') return getRarityRoll('elite');
+  return getRarityRoll(category, ctx, adminConfig);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -654,7 +508,6 @@ export const DEFAULT_DAILY_TOKEN_LIMIT = 15;
 // TOKEN SINK COSTS
 // ═══════════════════════════════════════════════════════════════
 
-export const TOKEN_PACK_COST = 275;
 export const TARGETED_PULL_COST = 275;
 export const TARGETED_PULL_MYTHIC_RATE = 0.01;
 export const RARITY_UPGRADE_COST = 150;

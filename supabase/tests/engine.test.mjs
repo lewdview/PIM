@@ -12,7 +12,7 @@ source = source
   .replace(/^import \{ serve \} from "https:[^\n]+;/m, 'const serve = () => {};')
   .replace(/^import \{ createClient \} from "https:[^\n]+;/m, 'const createClient = () => { throw new Error("Unexpected network client"); };')
   .replace(/^import Stripe from "https:[^\n]+;/m, 'class Stripe {}');
-source += '\nexport { generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, prophecyAvailable, isReleased, getRarityRoll, dailyCardId, supplyKey, newestDayFor };';
+source += '\nexport { generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, isReleased, getRarityRoll, dailyCardId, supplyKey, newestDayFor, ON_SALE, STRIPE_PACK_CONFIG };';
 const { code } = await transformWithEsbuild(source, 'engine.ts', { format: 'esm', target: 'node22' });
 const temp = new URL(`.engine-test-${crypto.randomUUID()}.mjs`, root);
 globalThis.Deno = { env: { get: () => undefined } };
@@ -21,7 +21,7 @@ let engine;
 try { engine = await import(pathToFileURL(fileURLToPath(temp)).href); }
 finally { await fs.unlink(temp); delete globalThis.Deno; }
 
-function database({ failed = false, completed = false, echoes = [], echoChance = 0 } = {}) {
+function database({ failed = false, completed = false, echoes = [], echoChance = 0, owned = [], counters = [] } = {}) {
   const calls = [];
   const cached = { success: true, cards: [{ id: 'existing-card' }] };
   const svc = {
@@ -31,9 +31,14 @@ function database({ failed = false, completed = false, echoes = [], echoChance =
       const answer = table === 'admin_config'
         ? { data: { config: { echoSystem: { echoChance }, ultraRewardChance: 0 } } }
         : table === 'echo_pool' ? { data: echoes }
+        : table === 'vault_collections' ? { data: owned, count: owned.length }
+        : table === 'global_supply' ? { data: counters }
         : table === 'profiles' ? { data: { total_pulls: 5 } } : { data: [], count: 0 };
+      let page = [0, 999];
       const query = new Proxy({}, { get: (_, key) => {
-        if (key === 'then') return (resolve) => resolve(answer);
+        // Like the real API: never more than 1000 rows a read.
+        if (key === 'range') return (from, to) => { page = [from, Math.min(to, from + 999)]; return query; };
+        if (key === 'then') return (resolve) => resolve(Array.isArray(answer.data) ? { ...answer, data: answer.data.slice(page[0], page[1] + 1) } : answer);
         if (key === 'single' || key === 'maybeSingle') return async () => answer;
         if (['insert', 'update', 'delete', 'upsert'].includes(String(key))) {
           return () => { throw new Error(`Non-transactional ${table} write`); };
@@ -106,14 +111,6 @@ test('an echo of an unreleased song never reaches a pack; released echoes still 
   assert.ok(allowed.every((c) => c.is_echo));
 });
 
-test('Prophecy closes on day 365, in the shop rule and the claw', () => {
-  assert.equal(engine.prophecyAvailable(364), true);
-  assert.equal(engine.prophecyAvailable(365), false);
-  const prizes = (day) => new Set(Array.from({ length: 60000 }, () => engine.rollClawPrize(day).packType));
-  assert.ok(prizes(364).has('prophecy'));
-  assert.ok(!prizes(365).has('prophecy'));
-});
-
 test('Special Picks listed odds match what is rolled', () => {
   const n = 100000; const seen = {};
   for (let i = 0; i < n; i++) { const { rarity } = engine.getRarityRoll('special_picks'); seen[rarity] = (seen[rarity] || 0) + 1; }
@@ -121,13 +118,97 @@ test('Special Picks listed odds match what is rolled', () => {
   assert.ok(Math.abs(seen.rare / n - 0.93) < 0.01);
 });
 
-test('the claw lands Prophecy and Alpha about as often as packs of the same price', () => {
+test('the claw only lands packs on sale now, and a hobby box is the rarest', () => {
   const n = 300000; const seen = {};
-  for (let i = 0; i < n; i++) { const p = engine.rollClawPrize(200); const k = `${p.packType}:${p.size}`; seen[k] = (seen[k] || 0) + 1; }
+  for (let i = 0; i < n; i++) { const p = engine.rollClawPrize(1, 5); const k = `${p.packType}:${p.size}`; seen[k] = (seen[k] || 0) + 1; }
+  assert.deepEqual([...new Set(Object.keys(seen).map((k) => k.split(':')[0]))].sort(), ['bombshell', 'completer', 'elite', 'foil', 'wax']);
   const pct = (k) => (seen[k] / n) * 100;
-  assert.ok(Math.abs(pct('prophecy:single') - 0.27) < 0.1, `prophecy ${pct('prophecy:single')}`);
-  assert.ok(Math.abs(pct('alpha:single') - 2.74) < 0.3, `alpha ${pct('alpha:single')}`);
-  assert.ok(Math.abs(pct('bombshell:single') - 10.94) < 0.5);
+  assert.ok(Math.abs(pct('elite:single') - 0.7) < 0.15, `elite ${pct('elite:single')}`);
+  assert.ok(Math.abs(pct('bombshell:single') - 27.95) < 0.6, `bombshell ${pct('bombshell:single')}`);
+  assert.ok(pct('wax:box') < 0.12);
+  assert.ok(!Array.from({ length: 50000 }, () => engine.rollClawPrize(0, 5).packType).includes('wax'), 'no wax before Gen 1 is out');
+});
+
+// ── The four Gen 0 packs ──
+const byDay = (c) => Number(c.card_id.split('-')[1]);
+const ownAllBut = (...gaps) => Array.from({ length: 365 }, (_, i) => i + 1).filter((d) => !gaps.includes(d)).map((d) => ({ card_id: `card-${d}` }));
+const TIERS = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
+
+test('every Elite Pack has a Legendary or Mythic, 1 in 10 of them Mythic, and nothing under Rare', async () => {
+  let mythic = 0; const n = 6000;
+  for (let i = 0; i < n; i++) {
+    const cards = await pull('elite', { echoes: [echo('a', 5, 'common')] }, 365);
+    assert.equal(cards.length, 3);
+    assert.ok(['legendary', 'mythic'].includes(cards[0].rarity));
+    assert.ok(cards.every((c) => !c.is_echo && TIERS.indexOf(c.rarity) >= 2));
+    if (cards[0].rarity === 'mythic') mythic++;
+    assert.ok(!cards.slice(1).some((c) => c.rarity === 'mythic'));
+  }
+  assert.ok(Math.abs(mythic / n - 0.1) < 0.015, `${mythic / n}`);
+});
+
+test('an Elite hit never promises a copy that is gone, even past the first 1000 counters', async () => {
+  // 1,460 counters: every Legendary is gone, and every Mythic but day 365's.
+  const counters = Array.from({ length: 365 }, (_, i) => i + 1).flatMap((d) => [['common', 1], ['rare', 1], ['legendary', 5], ['mythic', d === 365 ? 0 : 1]]
+    .map(([r, supply]) => ({ card_id_rarity: `${d}-${r}`, supply })));
+  for (let i = 0; i < 40; i++) {
+    const [hit] = await pull('elite', { counters }, 365);
+    assert.equal(`${hit.card_id} ${hit.rarity}`, 'card-365 mythic');
+  }
+});
+
+test('a Set Completer only holds songs the player is missing, never twice', async () => {
+  for (let i = 0; i < 300; i++) {
+    const cards = await pull('completer', { owned: ownAllBut(4, 90, 91, 200, 365), echoes: [echo('a', 5, 'rare')] }, 365);
+    assert.equal(new Set(cards.map(byDay)).size, 3);
+    assert.ok(cards.every((c) => [4, 90, 91, 200, 365].includes(byDay(c)) && !c.is_echo));
+  }
+});
+
+test('with one gap left, a Set Completer fills it and the spare cards are Rare or better', async () => {
+  for (let i = 0; i < 100; i++) {
+    const cards = await pull('completer', { owned: ownAllBut(77) }, 365);
+    assert.equal(byDay(cards[0]), 77);
+    assert.equal(cards.length, 3);
+    assert.ok(cards.slice(1).every((c) => TIERS.indexOf(c.rarity) >= 2));
+  }
+});
+
+test('a Set Completer moves to another gap when a copy is gone, and still never repeats', async () => {
+  const counters = ['common', 'uncommon', 'rare', 'legendary'].map((r) => ({ card_id_rarity: `4-${r}`, supply: 1000 }));
+  for (let i = 0; i < 100; i++) {
+    const cards = await pull('completer', { owned: ownAllBut(4, 90, 91, 200), counters }, 365);
+    assert.deepEqual(cards.map(byDay).sort((a, b) => a - b), [90, 91, 200]);
+  }
+});
+
+test('foil odds are the printed ones, whatever the hour, streak or admin boosts', () => {
+  const n = 200000; const seen = {};
+  const ctx = { streak: 30, collectionSize: 9000, totalPulls: 0, pullsSinceRarePlus: 0, isFirstPack: true, currentHour: 0, currentMinute: 5, currentDayOfWeek: 6, currentVaultDay: 367 };
+  const boosts = { modifiers: [{ enabled: true, condition: { type: 'streak', threshold: 7 }, effect: { type: 'rate_boost', target: 'rare', value: 5 } }] };
+  for (let i = 0; i < n; i++) { const { rarity } = engine.getRarityRoll('foil', ctx, boosts); seen[rarity] = (seen[rarity] || 0) + 1; }
+  for (const [r, pct] of [['common', 60], ['uncommon', 25], ['rare', 12], ['legendary', 3]]) assert.ok(Math.abs(seen[r] / n * 100 - pct) < 0.6, `${r} ${seen[r] / n}`);
+  assert.equal(seen.mythic, undefined);
+});
+
+test('after day 365 a Prophecy reward is any song, not day 365 every time', async () => {
+  const days = new Set();
+  for (let i = 0; i < 60; i++) days.add(byDay((await pull('prophecy', {}, 365))[0]));
+  assert.ok(days.size > 20);
+});
+
+test('the shop and the server read the same pack list', async () => {
+  assert.equal(await fs.readFile(new URL('packs.json', root), 'utf8'), await fs.readFile(new URL('../../src/data/packs.json', import.meta.url), 'utf8'));
+});
+
+test('server prices match the ones in the shop', async () => {
+  const packs = JSON.parse(await fs.readFile(new URL('packs.json', root), 'utf8'));
+  for (const [category, sizes] of Object.entries(engine.ON_SALE)) for (const size of sizes) {
+    const shown = packs[category].tiers.find((t) => t.size === size), charged = engine.STRIPE_PACK_CONFIG[category].tiers[size];
+    assert.equal(charged.priceCents, Math.round(shown.priceValue * 100), `${category} ${size}`);
+    assert.equal(charged.cardCount, shown.cardCount, `${category} ${size}`);
+    assert.ok(charged.priceCents >= 50, 'Stripe takes 50 cents or more');
+  }
 });
 
 test('Bombshell packs only hold Bombshells', async () => {
@@ -343,10 +424,10 @@ test('a Box Topper is a new song up to four weeks early, ten of each', () => {
 });
 
 test('the claw holds wax packs once Gen 1 is out, and a hobby box about 1 pull in 2,000', () => {
-  const roll = (n, gen1Day, boxes) => { const seen = {}; for (let i = 0; i < n; i++) { const p = engine.rollClawPrize(365, gen1Day, boxes); if (p.packType === 'wax') seen[p.size] = (seen[p.size] || 0) + 1; } return seen; };
+  const roll = (n, gen1Day, boxes) => { const seen = {}; for (let i = 0; i < n; i++) { const p = engine.rollClawPrize(gen1Day, boxes); if (p.packType === 'wax') seen[p.size] = (seen[p.size] || 0) + 1; } return seen; };
   assert.deepEqual(roll(50000, 0, 30), {});
   assert.equal(roll(200000, 1, 0).box, undefined, 'no box without a Box Topper to put in it');
   const n = 1000000, seen = roll(n, 1, 30);
   assert.ok(seen.box > n / 2600 && seen.box < n / 1600, `1 in ${Math.round(n / seen.box)}`);
-  assert.ok(Math.abs(seen.single / n - 0.0267) < 0.004, `${seen.single / n}`);
+  assert.ok(Math.abs(seen.single / n - 0.0699) < 0.004, `${seen.single / n}`);
 });

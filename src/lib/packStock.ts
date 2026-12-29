@@ -38,15 +38,9 @@ function count(keys: { prefix: string; run: (r: Rarity) => number }[], minted: M
   })) as Count;
 }
 
-/** Same roll as getCardMood in vault-engine/gameLogic.ts, which decides what Light and Dark packs hold. */
-export function packMood(day: number): 'light' | 'dark' {
-  const seed = ((day * 7919 + 31337) * 16807) % 2147483647;
-  return (seed - 1) / 2147483646 > 0.5 ? 'light' : 'dark';
-}
-
-/** Gen 0 cards left among the songs that are out, optionally only one mood. */
-export function gen0Stock(minted: Minted, mood?: 'light' | 'dark', today = getCurrentDay()): Count {
-  const days = Array.from({ length: today }, (_, i) => i + 1).filter((d) => !mood || packMood(d) === mood);
+/** Gen 0 cards left among the songs that are out. Bombshells come out of the same copies. */
+export function gen0Stock(minted: Minted, today = getCurrentDay()): Count {
+  const days = Array.from({ length: today }, (_, i) => i + 1);
   return count(days.map((d) => ({ prefix: String(d), run: (r) => getSupplyCap(r, d, today) })), minted);
 }
 
@@ -68,10 +62,3 @@ export const toppersLeft = (minted: Minted, day = packDay()) =>
   boxToppers(day).map((t) => ({ ...t, left: Math.max(0, TOPPER_RUN - (minted.get(`${t.id}-legendary`) ?? 0)) }));
 
 export const cardsLeft = (stock: Count, tiers = TIERS) => tiers.reduce((n, r) => n + stock[r].left, 0);
-
-/** Packs of this kind that the cards left could still fill. */
-export function packsLeft(category: string, cardCount: number, minted: Minted): number {
-  if (category === 'wax') return Math.floor(cardsLeft(gen1Stock(minted)) / cardCount);
-  const stock = gen0Stock(minted, category === 'light' || category === 'dark' ? category : undefined);
-  return Math.floor(cardsLeft(stock, category === 'special_picks' ? ['rare', 'legendary', 'mythic'] : TIERS) / cardCount);
-}

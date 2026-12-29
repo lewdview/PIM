@@ -85,6 +85,8 @@ export interface RevealPackMeta {
   coverImage?: string;
   redirectPath?: string;
   showRipAnother?: boolean;
+  /** Set when the pack was bought with sparks: what another one costs. */
+  sparkCost?: number;
   /** Dev fixture pack (src/dev/devPackReveal.ts): never persist rewards for its mock cards. */
   fixture?: boolean;
 }

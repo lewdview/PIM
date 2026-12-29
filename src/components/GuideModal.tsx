@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Sparkles, Zap, BookOpen, Printer, Sliders, Play, Volume2, ShieldAlert, Award, Compass, Flame, HelpCircle } from 'lucide-react';
 import { RemixDialIcon, VTokenCrestIcon } from './icons/CustomVectorIcons';
-import { getAdminConfig, type ConditionalModifier } from '../utils/adminConfig';
 
 interface Props {
   isOpen: boolean;
@@ -13,14 +12,6 @@ type TabType = 'start' | 'notes' | 'audio' | 'overdrive' | 'modifiers' | 'econom
 
 export default function GuideModal({ isOpen, onClose }: Props) {
   const [activeTab, setActiveTab] = useState<TabType>('start');
-  const [modifiers, setModifiers] = useState<ConditionalModifier[]>([]);
-
-  useEffect(() => {
-    if (isOpen) {
-      const config = getAdminConfig();
-      setModifiers(config.modifiers.filter(m => m.enabled));
-    }
-  }, [isOpen]);
 
   const handlePrint = () => {
     window.print();
@@ -440,40 +431,6 @@ export default function GuideModal({ isOpen, onClose }: Props) {
                     <br /><br />
                     Distinguished by a premium gold foil design, Ultra Rewards are globally capped and can be redeemed via the <strong className="text-[#39ff14]">Redeem (/vault/claim)</strong> tab for physical 1-of-1s, exclusive custom drops, or rare physical artifacts.
                   </p>
-                </section>
-
-                <section className="p-4 rounded-xl bg-white/[0.02] border border-white/10">
-                  <div className="flex items-center gap-2 mb-3">
-                    <Zap size={18} className="text-[#00d4aa]" />
-                    <h3 className="font-['Impact'] text-lg uppercase tracking-wide m-0 text-[#00d4aa]">
-                      Active Forge Buffs
-                    </h3>
-                  </div>
-                  
-                  <p className="font-mono text-[10px] text-white/50 mb-3">
-                    These global conditional modifiers automatically boost your drop rates or grant special bonuses based on your active gameplay context:
-                  </p>
-
-                  {modifiers.length === 0 ? (
-                    <div className="text-center p-4 border border-white/5 bg-white/[0.02] rounded-lg">
-                      <span className="font-mono text-[10px] text-white/30 uppercase">No active buffs.</span>
-                    </div>
-                  ) : (
-                    <div className="grid gap-2.5">
-                      {modifiers.map(mod => (
-                        <div key={mod.id} className="p-3 rounded-lg border border-[#00d4aa]/20 bg-[#00d4aa]/5 flex flex-col gap-1">
-                          <div className="flex items-center justify-between">
-                            <span className="font-['JetBrains_Mono'] text-[11px] font-bold text-[#00d4aa] uppercase tracking-wider">
-                              {mod.name}
-                            </span>
-                          </div>
-                          <span className="font-mono text-[10px] text-white/70 leading-relaxed">
-                            {mod.description}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </section>
               </div>
             )}

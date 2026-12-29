@@ -20,7 +20,7 @@ const LAST = PULL.length - 1;
 
 /** A three-card pack shakes, bursts and deals its cards, the last one a big pull. */
 export default function PackScene({ active }: SceneProps) {
-  const pack = useMemo(() => clawPrizePacks('dark').find(p => p.category === 'dark' && p.size === 'triple') ?? clawPrizePacks('dark')[0], []);
+  const pack = useMemo(() => clawPrizePacks('dark').find(p => p.category === 'foil' && p.size === 'single') ?? clawPrizePacks('dark')[0], []);
   const [phase, setPhase] = useState<'pack' | 'shake' | 'burst' | 'deal'>('pack');
   const [shown, setShown] = useState(0);
 

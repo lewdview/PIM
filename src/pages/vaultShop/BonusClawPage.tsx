@@ -181,7 +181,7 @@ export default function BonusClawPage() {
 
         <div className="cm-top">
           <button type="button" className="cm-chip" onClick={() => setLocation('/next-vault')}>
-            <ArrowLeft size={16} /> Vending machine
+            <ArrowLeft size={16} /> Shop
           </button>
           <span className="cm-chip cm-chip-pulls" aria-live="polite"><Ticket size={16} /> {pulls}</span>
         </div>

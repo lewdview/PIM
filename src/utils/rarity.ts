@@ -1,9 +1,6 @@
 import {
   getAdminConfig,
-  applyActiveModifiers,
-  buildModifierContext,
   recordPull,
-  type ModifierContext,
 } from './adminConfig';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'mythic';
@@ -165,66 +162,10 @@ for (const key of Object.keys(packData)) {
     accent: cfg.accent,
     gradient: cfg.gradient,
     rates: cfg.rates || [100, 0, 0, 0],
+    hitRates: cfg.hitRates,
     tiers: cfg.tiers,
     filter: cfg.filter
   };
-}
-
-export const PROOF_RATES: Record<string, number> = {
-  prophecy: 3,   // 3% chance of Proof of First (1/1)
-  alpha: 8,      // 8% chance of Heard First Proof (1/1)
-};
-
-/**
- * Roll a rarity based on pack-specific rates.
- * Reads from admin config and applies active conditional modifiers.
- * Returns the rarity + whether a special proof was pulled.
- */
-export function rollForPack(
-  packCategory: string,
-  ctx?: ModifierContext
-): { rarity: Rarity; proof: ProofType } {
-  const config = getAdminConfig();
-  const baseRates = config.rollRates[packCategory] || ROLL_RATES[packCategory] || ROLL_RATES.taste;
-  const proofRate = config.proofRates[packCategory] ?? PROOF_RATES[packCategory] ?? 0;
-
-  // Check for special proof pull first
-  if (proofRate > 0 && Math.random() * 100 < proofRate) {
-    const proof: ProofType = packCategory === 'prophecy' ? 'proof_of_first' : 'heard_first';
-    recordPull('legendary');
-    return { rarity: 'legendary', proof };
-  }
-
-  // Build modifier context if not provided
-  const modCtx = ctx || buildModifierContext();
-  const { adjustedRates, guaranteedFloor } = applyActiveModifiers(baseRates, packCategory, modCtx);
-
-  // Standard rarity roll
-  const roll = Math.random() * 100;
-  let cumulative = 0;
-  const rarityPool: Rarity[] = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
-  const RARITY_ORDER: Rarity[] = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
-
-  let result: Rarity = 'common';
-  for (let i = 0; i < rarityPool.length; i++) {
-    cumulative += (adjustedRates[i] || 0);
-    if (roll < cumulative) {
-      result = rarityPool[i];
-      break;
-    }
-  }
-
-  // Apply guaranteed floor if active
-  if (guaranteedFloor) {
-    const resultIdx = RARITY_ORDER.indexOf(result);
-    const floorIdx = RARITY_ORDER.indexOf(guaranteedFloor);
-    if (resultIdx < floorIdx) {
-      result = guaranteedFloor;
-    }
-  }
-
-  recordPull(result);
-  return { rarity: result, proof: null };
 }
 
 /**
@@ -255,7 +196,7 @@ export function rollDailyClaimRarity(isFeaturedDay: boolean): Rarity {
   return 'common';
 }
 
-export type PackCategory = 'free' | 'wax' | 'bombshell' | 'taste' | 'light' | 'dark' | 'miss_out' | 'month' | 'special_picks' | 'prophecy' | 'alpha' | 'vault_token' | 'bombshell_token' | 'targeted_pull' | 'rarity_upgrade' | 'token_bundle';
+export type PackCategory = 'free' | 'wax' | 'foil' | 'elite' | 'completer' | 'bombshell' | 'taste' | 'light' | 'dark' | 'miss_out' | 'month' | 'special_picks' | 'prophecy' | 'alpha' | 'vault_token' | 'bombshell_token' | 'targeted_pull' | 'rarity_upgrade' | 'token_bundle';
 export type PackSize = 'single' | 'box' | 'double' | 'triple' | 'ten' | 'twentyfive' | 'fifty' | 'bulk' | 'pouch' | 'crate' | 'stash' | 'hoard';
 
 export interface PackTier {
@@ -272,6 +213,10 @@ export interface PackTier {
   coverImage?: string;
   darkCoverImage?: string;
   lightCoverImage?: string;
+  /** What it costs in sparks. Left out when sparks can't buy it. */
+  sparks?: number;
+  /** Only the bonus claw gives this size. */
+  clawOnly?: boolean;
 }
 
 export interface PackConfig {
@@ -282,54 +227,20 @@ export interface PackConfig {
   accent: string;
   gradient: string;
   rates: number[];
+  /** Elite: the odds of its guaranteed card. */
+  hitRates?: number[];
   tiers: PackTier[];
   filter?: string;
 }
 
-/**
- * Prophecy sells an unreleased song, so it closes when the last one comes out: day 365 on
- * the server's UTC clock. Keep in step with prophecyAvailable() in vault-engine/gameLogic.ts.
- */
-const PROPHECY_CLOSES_AT = Date.UTC(2026, 11, 31);
+/** The Gen 0 packs in the shop. Older pack kinds are only rewards now. Keep in step with ON_SALE in vault-engine/index.ts. */
+export const GEN0_PACKS = ['elite', 'bombshell', 'completer', 'foil'] as const;
+export type Gen0Pack = (typeof GEN0_PACKS)[number];
+
 export function isPackOnSale(category: string, now = Date.now()): boolean {
   if (category === 'wax') return getGen1Day(getDayIndex(now)) > 0;
-  return category !== 'prophecy' || now < PROPHECY_CLOSES_AT;
+  return category === 'free' || category === 'token_bundle' || (GEN0_PACKS as readonly string[]).includes(category);
 }
-
-/** Stripe refuses card payments under $0.50, so a tier that costs less can only be won, never bought. */
-export const CARD_MINIMUM = 0.5;
-export const isSellable = (t: { priceValue: number }) => t.priceValue <= 0 || t.priceValue >= CARD_MINIMUM;
-
-// Display ordering for the carousel (vault_token NOT in carousel — it has its own Token Shop section)
-export const PACK_CAROUSEL_ORDER: PackCategory[] = ([
-  'free', 'bombshell', 'taste', 'light', 'dark', 'miss_out', 'month',
-  'special_picks', 'prophecy', 'alpha', 'vault_token', 'bombshell_token', 'targeted_pull', 'rarity_upgrade',
-] as PackCategory[]).filter((c) => isPackOnSale(c));
 
 // Legacy compat — kept so existing code that imports PackType doesn't break
 export type PackType = PackCategory;
-
-/**
- * Generate cards for a pack — rolls rarity per the pack's category rates.
- * Builds modifier context once and shares it across all rolls.
- */
-export function rollPackCards(
-  category: PackCategory,
-  cardCount: number
-): Array<{ rarity: Rarity; proof: ProofType }> {
-  const ctx = buildModifierContext();
-  const config = getAdminConfig();
-  const { bonusCards } = applyActiveModifiers(
-    config.rollRates[category] || ROLL_RATES[category] || ROLL_RATES.taste,
-    category,
-    ctx
-  );
-
-  const totalCards = cardCount + bonusCards;
-  const results: Array<{ rarity: Rarity; proof: ProofType }> = [];
-  for (let i = 0; i < totalCards; i++) {
-    results.push(rollForPack(category, ctx));
-  }
-  return results;
-}
-

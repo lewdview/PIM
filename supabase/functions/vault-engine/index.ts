@@ -2,14 +2,15 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import {
-  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, MYTHIC_CHANCE, MYTHIC_FINISHES, addMythics, mythicCap, mythicKey, mythicLeft, type MythicFinish, type WaxCard, getGen1Day, WAX_CARDS, BOX_CARDS, drawWax, drawTopper, toppersLeft, gen1Run, weeklyCardId, assertWeeklyOpen, newestDayFor, supplyKey, prophecyAvailable, drawCardDays, RARITY_CONFIG, rollDailyClaimRarity,
+  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, MYTHIC_CHANCE, MYTHIC_FINISHES, addMythics, mythicCap, mythicKey, mythicLeft, type MythicFinish, type WaxCard, getGen1Day, WAX_CARDS, BOX_CARDS, drawWax, drawTopper, toppersLeft, gen1Run, weeklyCardId, assertWeeklyOpen, newestDayFor, supplyKey, drawCardDays, packDays, rollPackCard, RARITY_CONFIG, rollDailyClaimRarity,
   degradeRarity, upgradeRarity, getEchoSpawnChance, getEffectiveBurnYield,
-  getPityFloor, TOKEN_PACK_COST, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
+  getPityFloor, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
   RC1_DAILY_STANDARD_LIMIT, RC1_DAILY_PREMIUM_LIMIT, DEFAULT_DAILY_TOKEN_LIMIT,
   MINTABLE_CAPS, NFT_MINT_COSTS, getCardMood,
   type Rarity, type ModifierContext
 } from "./gameLogic.ts";
 import { beginFulfillment, completeFulfillment, releaseFulfillment, checkoutPlan, type Fulfillment } from "./fulfillment.ts";
+import packData from "./packs.json" with { type: "json" };
 import bombshellCoversMap from "./bombshell_covers_map.json" with { type: "json" };
 
 const ALLOWED_ORIGINS = [
@@ -63,8 +64,22 @@ function getStripeClient(): Stripe {
   });
 }
 
+/** The packs that can be bought. Everything else in the tables below only settles old orders, prizes and rewards. */
+const ON_SALE: Record<string, string[]> = {
+  wax: ['single', 'box'], foil: ['single', 'bulk'], bombshell: ['five', 'ten', 'twentyfive'], elite: ['single'], completer: ['single'],
+  token_bundle: ['pouch', 'crate', 'stash', 'hoard'],
+};
+const RETIRED = 'That pack is no longer sold. Reload the shop to see the new packs.';
+/** What a pack costs in sparks, or 0 if sparks can't buy it. */
+function sparkPrice(category: string, size: string): number {
+  return ON_SALE[category]?.includes(size) ? ((packData as any)[category]?.tiers.find((t: any) => t.size === size)?.sparks ?? 0) : 0;
+}
+
 const STRIPE_PACK_CONFIG: Record<string, { label: string; tiers: Record<string, { cardCount: number; priceCents: number; tokenAmount?: number; label?: string }> }> = {
   wax: { label: 'Gen 1 Wax Pack', tiers: { single: { cardCount: WAX_CARDS, priceCents: 100 }, box: { cardCount: BOX_CARDS + 1, priceCents: 2000 } } },
+  foil: { label: 'Gen 0 Foil Pack', tiers: { single: { cardCount: 5, priceCents: 100 }, bulk: { cardCount: 15, priceCents: 250 } } },
+  elite: { label: 'Gen 0 Elite Pack', tiers: { single: { cardCount: 3, priceCents: 500 } } },
+  completer: { label: 'Gen 0 Set Completer', tiers: { single: { cardCount: 3, priceCents: 200 } } },
   taste: {
     label: 'Taste Pack',
     tiers: {
@@ -90,7 +105,7 @@ const STRIPE_PACK_CONFIG: Record<string, { label: string; tiers: Record<string, 
     }
   },
   bombshell: {
-    label: 'Bombshell Pack',
+    label: 'Bombshell Foil Pack',
     tiers: {
       single:     { cardCount: 1, priceCents: 25 },
       double:     { cardCount: 2, priceCents: 50 },
@@ -315,102 +330,58 @@ async function releaseCryptoPayment(svc: any, key: string): Promise<void> {
 }
 
 /**
- * Find an eligible day that still has supply for the rolled rarity.
- * Prioritizes preserving the rolled rarity horizontally across released days
- * before allowing vertical degradation down to lower tiers.
+ * A day in `pool` that still has a copy of this rarity, starting with the one that was drawn.
+ * Null when every copy in the pool is gone.
  */
-async function findDayWithRaritySupply(
-  svc: any,
-  rarity: Rarity,
-  initialDay: number,
-  packType: string,
-  today: number,
-  missedDays: number[],
-  supplyMap?: Map<string, number>
-): Promise<number | null> {
-  const maxCap = getSupplyCap(rarity, initialDay, today);
-  const initialKey = `${initialDay}-${rarity}`;
+function dayWithSupply(rarity: Rarity, day: number, pool: number[], today: number, minted: Map<string, number>): number | null {
+  const open = (d: number) => (minted.get(`${d}-${rarity}`) ?? 0) < getSupplyCap(rarity, d, today);
+  if (open(day)) return day;
+  const left = pool.filter(open);
+  return left.length ? left[Math.floor(Math.random() * left.length)] : null;
+}
 
-  // 1. Check initial day first — use pre-fetched map when available (avoids per-card DB read)
-  let initSupply: number;
-  if (supplyMap) {
-    initSupply = supplyMap.get(initialKey) ?? 0;
-  } else {
-    const { data: initRow } = await svc
-      .from('global_supply')
-      .select('supply')
-      .eq('card_id_rarity', initialKey)
-      .maybeSingle();
-    initSupply = initRow?.supply || 0;
+/** Copies already out, by supply key. Read in pages: the API stops at 1000 rows, and a full year has more. */
+async function mintedCopies(svc: any, narrow: (q: any) => any): Promise<Map<string, number>> {
+  const minted = new Map<string, number>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await narrow(svc.from('global_supply').select('card_id_rarity, supply')).order('card_id_rarity').range(from, from + 999);
+    if (error) throw new Error('Could not read how many cards are left. Please try again.');
+    for (const r of data ?? []) minted.set(r.card_id_rarity, r.supply);
+    if ((data ?? []).length < 1000) return minted;
   }
+}
+/** Gen 0 counters are `12-rare`; `genone-…`, `mythic-…` and old `bombshell-…` ones start with a letter. */
+const gen0Minted = (svc: any) => mintedCopies(svc, (q) => q.lt('card_id_rarity', 'a'));
+const gen1Minted = (svc: any) => mintedCopies(svc, (q) => q.like('card_id_rarity', 'genone-%'));
 
-  if (initSupply < maxCap) {
-    return initialDay;
+/** Songs out so far that this player has no Gen 0 card for. A Bombshell is its own set, so it doesn't fill a gap. */
+async function missingDays(svc: any, userId: string, today: number): Promise<number[]> {
+  const owned = new Set<number>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await svc.from('vault_collections').select('card_id').eq('owner_id', userId).like('card_id', 'card-%').order('id').range(from, from + 999);
+    if (error) throw new Error('Could not read your collection. Please try again.');
+    for (const c of data ?? []) owned.add(cardDay(c.card_id));
+    if ((data ?? []).length < 1000) break;
   }
+  return Array.from({ length: today }, (_, i) => i + 1).filter((d) => !owned.has(d));
+}
 
-  // 2. Initial day is capped out! Build eligible candidate pool for this packType
-  let candidateDays: number[] = [];
-  if (packType === 'prophecy') {
-    const futureDays = 365 - today;
-    if (futureDays > 0) {
-      candidateDays = Array.from({ length: futureDays }, (_, i) => today + 1 + i);
-    } else {
-      candidateDays = [today];
-    }
-  } else if (packType === 'miss_out') {
-    candidateDays = missedDays.length > 0 ? missedDays : Array.from({ length: Math.max(1, today) }, (_, i) => i + 1);
-  } else if (packType === 'light') {
-    candidateDays = Array.from({ length: Math.max(1, today) }, (_, i) => i + 1).filter(d => getCardMood(d) === 'light');
-  } else if (packType === 'dark') {
-    candidateDays = Array.from({ length: Math.max(1, today) }, (_, i) => i + 1).filter(d => getCardMood(d) === 'dark');
-  } else {
-    // Standard pool: 1..today
-    candidateDays = Array.from({ length: Math.max(1, today) }, (_, i) => i + 1);
+/** Stops a sale that couldn't keep the pack's promise. Runs before anyone is charged. */
+async function assertPackReady(svc: any, userId: string, category: string, today: number): Promise<void> {
+  if (category === 'completer' && !(await missingDays(svc, userId, today)).length) throw new Error('Your Gen 0 set is complete, so there is nothing left for this pack to fill.');
+  if (category === 'elite') {
+    const minted = await gen0Minted(svc);
+    const days = packDays('elite', today);
+    if (!dayWithSupply('legendary', 1, days, today, minted) && !dayWithSupply('mythic', 1, days, today, minted)) throw new Error('Elite Packs are sold out: every Legendary and Mythic is gone.');
   }
-
-  // 3. Determine sold-out days — use pre-fetched map when available
-  const soldOutDays = new Set<number>();
-  if (supplyMap) {
-    // Resolve entirely from the in-memory snapshot
-    for (const d of candidateDays) {
-      const key = `${d}-${rarity}`;
-      const cap = getSupplyCap(rarity, d, today);
-      if ((supplyMap.get(key) ?? 0) >= cap) {
-        soldOutDays.add(d);
-      }
-    }
-  } else {
-    const { data: cappedRows } = await svc
-      .from('global_supply')
-      .select('card_id_rarity, supply')
-      .like('card_id_rarity', `%-${rarity}`);
-
-    if (cappedRows) {
-      for (const row of cappedRows) {
-        const parts = row.card_id_rarity.split('-');
-        const d = parseInt(parts[0], 10);
-        if (!isNaN(d)) {
-          const cap = getSupplyCap(rarity, d, today);
-          if (row.supply >= cap) {
-            soldOutDays.add(d);
-          }
-        }
-      }
-    }
-  }
-
-  const availableDays = candidateDays.filter(d => !soldOutDays.has(d));
-  if (availableDays.length > 0) {
-    return availableDays[Math.floor(Math.random() * availableDays.length)];
-  }
-
-  // Entire eligible pool is sold out for this rarity tier
-  return null;
 }
 
 // Cards per pack tier. Shared by purchasePack and the bonus claw.
 const PACK_TIER_COUNTS: Record<string, Record<string, number>> = {
   free:          { single: 1 },  // V2: reduced from 2 → 1
+  foil:          { single: 5, bulk: 15, double: 2 },  // double only comes from the claw
+  elite:         { single: 3 },
+  completer:     { single: 3 },
   taste:         { single: 2, triple: 5, bulk: 15 },
   light:         { single: 2, triple: 5, bulk: 15 },
   dark:          { single: 2, triple: 5, bulk: 15 },
@@ -436,24 +407,16 @@ const CLAW_PULL_PRICE_CENTS = 99;
 // count so small packs are common and big bundles rare. Keep CLAW_WEIGHT_BY_CARDS and
 // CLAW_WEIGHT_BY_PACK in step with src/pages/vaultShop/clawPits.ts, which shows these odds on /bonus-claw.
 const CLAW_PRIZES: Array<[string, string]> = [
-  ['bombshell', 'single'], ['bombshell', 'double'], ['bombshell', 'five'], ['bombshell', 'ten'], ['bombshell', 'twentyfive'], ['bombshell', 'fifty'],
-  ['taste', 'single'], ['taste', 'triple'], ['taste', 'bulk'],
-  ['light', 'single'], ['light', 'triple'], ['light', 'bulk'],
-  ['dark', 'single'], ['dark', 'triple'], ['dark', 'bulk'],
-  ['miss_out', 'single'], ['miss_out', 'triple'],
-  ['month', 'single'], ['month', 'triple'],
-  ['special_picks', 'single'], ['special_picks', 'triple'],
-  ['prophecy', 'single'], ['alpha', 'single'], ['vault_token', 'single'],
+  ['foil', 'double'], ['foil', 'single'], ['foil', 'bulk'],
+  ['bombshell', 'single'], ['bombshell', 'double'], ['bombshell', 'five'], ['bombshell', 'ten'], ['bombshell', 'twentyfive'],
+  ['completer', 'single'], ['elite', 'single'],
   ['wax', 'single'], ['wax', 'box'],
 ];
-const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [
-  [1, 40], [2, 30], [3, 20], [5, 10], [10, 4], [15, 3], [25, 1], [50, 0.5],
-];
-// Single cards that sell for far more than a 25¢ pack: weighted like the bundles at the
-// same price (Prophecy $5 = 25 cards, Alpha $1 = 5 cards).
-const CLAW_WEIGHT_BY_PACK: Record<string, number> = { prophecy: 1, alpha: 10 };
+const CLAW_WEIGHT_BY_CARDS: Array<[number, number]> = [[1, 40], [2, 30], [5, 10], [10, 4], [15, 3], [25, 1]];
+// Three cards that sell for far more than their count says: weighted like the bundles at the same price.
+const CLAW_WEIGHT_BY_PACK: Record<string, number> = { elite: 1, completer: 4 };
 // A hobby box is the claw's rarest prize, about 1 pull in 2,000.
-const CLAW_BOX_WEIGHT = 0.18;
+const CLAW_BOX_WEIGHT = 0.07;
 function clawPrizeWeight(packType: string, cards: number): number {
   if (packType === 'wax' && cards > BOX_CARDS) return CLAW_BOX_WEIGHT;
   if (CLAW_WEIGHT_BY_PACK[packType] !== undefined) return CLAW_WEIGHT_BY_PACK[packType];
@@ -461,10 +424,10 @@ function clawPrizeWeight(packType: string, cards: number): number {
   return 0.5;
 }
 /** `boxesLeft` keeps the claw from landing a hobby box when there's no Box Topper left to put in it. */
-function rollClawPrize(today: number, gen1Day = getGen1Day(), boxesLeft = 0): { packType: string; size: string; count: number } {
+function rollClawPrize(gen1Day = getGen1Day(), boxesLeft = 0): { packType: string; size: string; count: number } {
   const pool = CLAW_PRIZES
     .map(([packType, size]) => ({ packType, size, count: PACK_TIER_COUNTS[packType]?.[size] || 0 }))
-    .filter(p => p.count > 0 && (p.packType !== 'prophecy' || prophecyAvailable(today))
+    .filter(p => p.count > 0
       && (p.packType !== 'wax' || (gen1Day > 0 && (p.size !== 'box' || boxesLeft > 0))));
   const total = pool.reduce((sum, p) => sum + clawPrizeWeight(p.packType, p.count), 0);
   let r = Math.random() * total;
@@ -473,18 +436,6 @@ function rollClawPrize(today: number, gen1Day = getGen1Day(), boxesLeft = 0): { 
     if (r <= 0) return p;
   }
   return pool[0];
-}
-
-/** Copies already out, by supply key, for every Gen 1 card. Read in pages: the API stops at 1000 rows. */
-async function gen1Minted(svc: any): Promise<Map<string, number>> {
-  const minted = new Map<string, number>();
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await svc.from('global_supply').select('card_id_rarity, supply')
-      .like('card_id_rarity', 'genone-%').order('card_id_rarity').range(from, from + 999);
-    if (error) throw new Error('Could not read how many cards are left. Please try again.');
-    for (const r of data ?? []) minted.set(r.card_id_rarity, r.supply);
-    if ((data ?? []).length < 1000) return minted;
-  }
 }
 
 /**
@@ -557,21 +508,8 @@ async function generateWax(svc: any, userId: string, count: number, settlement?:
 
 async function generateCards(svc: any, userId: string, packType: string, count: number, today: number, ctx: ModifierContext, settlement?: Fulfillment & { result?: any; paid?: boolean }) {
   if (packType === 'wax') return generateWax(svc, userId, count, settlement);
-  let missedDays: number[] = [];
-  if (packType === 'miss_out') {
-    let claims: any[] = [];
-    let from = 0;
-    const pageSize = 1000;
-    while (true) {
-      const { data } = await svc.from('vault_collections').select('card_id').eq('owner_id', userId).like('card_id', 'card-%').range(from, from + pageSize - 1);
-      if (!data || data.length === 0) break;
-      claims.push(...data);
-      if (data.length < pageSize) break;
-      from += pageSize;
-    }
-    const ownedDays = new Set(claims.map((c: any) => parseInt(c.card_id.replace('card-', ''), 10)));
-    for (let i = 1; i <= today; i++) { if (!ownedDays.has(i)) missedDays.push(i); }
-  }
+  const missed = packType === 'miss_out' || packType === 'completer' ? await missingDays(svc, userId, today) : [];
+  const pool = packDays(packType, today, missed);
 
   let echoChance = 15;
   let ultraRewardChance = 0.003;
@@ -590,23 +528,11 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
     }
   } catch { /* use default */ }
 
-  const days = drawCardDays(packType, count, today, missedDays);
+  const days = drawCardDays(packType, count, today, missed);
   const cards: any[] = [];
   const selectedEchoes = new Set<string>();
-
-  // Pre-fetch all supply data for the candidate day range in one query
-  // (avoids N+1 queries during the generation loop)
-  const RARITIES_ALL = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
-  // Build all possible supply keys for days 1..today
-  const candidateDayRange = Array.from({ length: Math.min(today, 365) }, (_, i) => i + 1);
-  const candidateKeys = candidateDayRange.flatMap(d => RARITIES_ALL.map(r => `${d}-${r}`));
-  const { data: supplySnapshot } = await svc
-    .from('global_supply')
-    .select('card_id_rarity, supply')
-    .in('card_id_rarity', candidateKeys);
-  const supplyMap = new Map<string, number>(
-    (supplySnapshot ?? []).map((r: any) => [r.card_id_rarity, r.supply])
-  );
+  // Kept up to date as this pack fills, so one pack can't promise the same last copy twice.
+  const minted = await gen0Minted(svc);
 
   for (let cIdx = 0; cIdx < count; cIdx++) {
     let day = days[cIdx];
@@ -650,19 +576,18 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
     let rollAttempts = 0;
 
     while (rollAttempts < 5) {
-      let { rarity, proof } = getRarityRoll(packType, ctx, adminConfig);
+      let { rarity, proof } = rollPackCard(packType, cIdx, missed.length, ctx, adminConfig);
+      // A gap filler only moves to another gap this pack hasn't filled yet.
+      const open = packType === 'completer' ? (cIdx < missed.length ? missed.filter((d) => !days.includes(d)) : packDays('foil', today)) : pool;
       let targetDay = day;
       let edition = 1;
       let max_supply = 1;
       let downgradeAttempts = 0;
-      let isSoldOut = false;
+      let isSoldOut = true;
 
       while (downgradeAttempts < 5) {
-        // Horizontal Scarcity: Preserve rolled rarity by searching available inventory across released days
-        let candidateDay: number | null = targetDay;
-        if (packType !== 'targeted_pull') {
-          candidateDay = await findDayWithRaritySupply(svc, rarity as Rarity, targetDay, packType, today, missedDays, supplyMap);
-        }
+        // Keep the rolled rarity while any day in the pool still has a copy.
+        const candidateDay = dayWithSupply(rarity as Rarity, targetDay, open, today, minted);
 
         if (candidateDay !== null) {
           targetDay = candidateDay;
@@ -672,18 +597,23 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
           // Atomic increment supply with cap enforcement
           const { data } = settlement ? { data: 1 } : await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: max_supply });
           if (data !== -1 && data !== null) {
+            isSoldOut = false;
             edition = data || 1;
-            day = targetDay;
+            day = days[cIdx] = targetDay;
+            minted.set(card_id_rarity, settlement ? (minted.get(card_id_rarity) ?? 0) + 1 : edition);
             break;
           }
+          // Someone else took the last copy a moment ago: look again without it.
+          minted.set(card_id_rarity, max_supply);
+          downgradeAttempts++;
+          continue;
         }
 
         // Entire horizontal pool for this rarity is exhausted! Degrade vertically to next lower tier
-        const nextRarity = degradeRarity(rarity as Rarity, 1);
-        if (nextRarity === rarity) {
-          isSoldOut = true;
-          break;
-        }
+        // An Elite hit is always a Legendary or a Mythic, so it moves up instead while one is left.
+        const mythicInstead = packType === 'elite' && cIdx === 0 && rarity === 'legendary' && dayWithSupply('mythic', targetDay, open, today, minted) !== null;
+        const nextRarity = mythicInstead ? 'mythic' : degradeRarity(rarity as Rarity, 1);
+        if (nextRarity === rarity) break;
         rarity = nextRarity;
         downgradeAttempts++;
       }
@@ -724,7 +654,7 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
       }
 
       // If fully sold out for this day, draw a new random day and retry the roll
-      day = drawCardDays(packType, 1, today, missedDays)[0];
+      day = drawCardDays(packType === 'completer' ? 'foil' : packType, 1, today, missed)[0];
       rollAttempts++;
     }
 
@@ -1284,16 +1214,10 @@ serve(async (req) => {
         let count = tierMap[size || 'single'] || tierMap['single'] || 1;
         let cost = 0;
 
-        if (packType === 'vault_token') {
-          cost = adminConfig?.tokenPackCost || TOKEN_PACK_COST;
-          count = 3;
-        } else if (packType === 'bombshell_token') {
-          cost = 100 * count;
-        } else if (packType === 'bombshell' && !payload.sessionId && !payload.txHash && !isGameplayReward) {
-          cost = 100 * count;
-        }
-
-        const isTokenPack = (packType === 'vault_token' || packType === 'bombshell_token');
+        if (packType === 'vault_token' || packType === 'bombshell_token') throw new Error(RETIRED);
+        if (!payload.sessionId && !payload.txHash) cost = sparkPrice(packType, size || 'single');
+        if (cost > 0) await assertPackReady(svc, user.id, packType, today);
+        const isTokenPack = cost > 0;
         const tokenLimit = adminConfig?.dailyTokenLimit || DEFAULT_DAILY_TOKEN_LIMIT;
 
         const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', user.id).single();
@@ -1342,7 +1266,7 @@ serve(async (req) => {
         } else if (packType === 'taste' && requestedSize === 'single' && (profile?.total_pulls || 0) === 0) {
           // One-time welcome pack for brand-new accounts (onboarding flow).
         } else {
-          throw new Error(`Payment required for ${packType} pack`);
+          throw new Error(ON_SALE[packType] ? `Payment required for ${packType} pack` : RETIRED);
         }
 
         if (isTokenPack && !isGameplayReward && cost > 0) {
@@ -1372,7 +1296,7 @@ serve(async (req) => {
           if (decErr) throw new Error("Insufficient V⚡: " + decErr.message);
         }
 
-        // vault_token and bombshell_token are gated atomically above
+        // spark packs are gated atomically above
         const PREMIUM_PACKS = ['prophecy', 'alpha', 'special_picks'];
         const isPremium = PREMIUM_PACKS.includes(packType);
 
@@ -2515,7 +2439,7 @@ serve(async (req) => {
       case 'clawPull': {
         const requestId = String(payload?.requestId || '');
         if (!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error('Missing claw request ID; reload and retry');
-        const { packType, size } = rollClawPrize(today, getGen1Day(), getGen1Day() > 0 ? await hobbyBoxesLeft(svc, await gen1Minted(svc)) : 0);
+        const { packType, size } = rollClawPrize(getGen1Day(), getGen1Day() > 0 ? await hobbyBoxesLeft(svc, await gen1Minted(svc)) : 0);
         const { data: oddsRow, error } = await svc.from('claw_prize_odds')
           .select('hold_chance').eq('category', packType).eq('size', size).maybeSingle();
         if (error) throw new Error('Could not read claw odds');
@@ -2532,9 +2456,8 @@ serve(async (req) => {
         if (!pack) throw new Error(`Invalid pack category: ${category}`);
         const tier = pack.tiers[size || 'single'];
         if (!tier || tier.priceCents <= 0) throw new Error(`Invalid pack tier: ${category} / ${size}`);
-        if (category === 'prophecy' && !prophecyAvailable(today)) {
-          throw new Error('Prophecy is closed: every song in this generation is out');
-        }
+        if (!ON_SALE[category]?.includes(size || 'single')) throw new Error(RETIRED);
+        await assertPackReady(svc, user.id, category, today);
         // Throws if Gen 1 isn't out or there aren't enough cards left, before anyone is charged.
         const isBox = category === 'wax' && size === 'box';
         if (category === 'wax') {
@@ -2567,9 +2490,9 @@ serve(async (req) => {
                 product_data: {
                   name: category === 'wax' ? (size === 'box' ? 'Gen 1 Hobby Box (24 wax packs)' : pack.label) : category === 'token_bundle' 
                     ? `PIM Vault Tokens - ${(tier as any).label || (size || 'pouch').toUpperCase()} (${(tier as any).tokenAmount} V⚡)`
-                    : `${pack.label} (${(size || 'single').toUpperCase()})`,
+                    : `${pack.label} (${tier.cardCount} cards)`,
                   description: category === 'token_bundle'
-                    ? `${(tier as any).tokenAmount} V⚡ Sparks for Vault Packs (3% Mythic rate), Targeted Pulls, and Tier Upgrades`
+                    ? `${(tier as any).tokenAmount} V⚡ sparks for Foil, Bombshell and Set Completer packs, Targeted Pulls and Rarity Upgrades`
                     : `${tier.cardCount} Digital Rhythm & Card Pack for PIM : th3v4ult`,
                   tax_code: 'txcd_10000000', // General Digital Content / Electronically Supplied Services
                 },
@@ -2578,12 +2501,12 @@ serve(async (req) => {
             },
           ],
           success_url: `${returnOrigin}/vault/reveal?session_id={CHECKOUT_SESSION_ID}&category=${category}&size=${size || 'single'}`,
-          cancel_url: `${returnOrigin}/?canceled=true`,
+          cancel_url: `${returnOrigin}/next-vault?gen=${category === 'wax' ? 1 : 0}`,
         });
 
         // Pre-record order in stripe_orders
         try {
-          await svc.from('stripe_orders').upsert({
+          const { error: orderError } = await svc.from('stripe_orders').upsert({
             user_id: user.id,
             stripe_session_id: session.id,
             pack_category: category,
@@ -2594,8 +2517,10 @@ serve(async (req) => {
             currency: 'usd',
             status: 'pending',
           }, { onConflict: 'stripe_session_id' });
+          // The client returns errors instead of throwing them, which hid months of unsaved orders.
+          if (orderError) throw orderError;
         } catch (orderErr) {
-          console.warn('Could not pre-insert stripe order:', orderErr);
+          console.error('Could not pre-insert stripe order:', orderErr);
         }
 
         return new Response(JSON.stringify({
