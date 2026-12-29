@@ -1,3 +1,4 @@
+import { allScoreRewards } from '@/lib/scoreRewards';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { 
@@ -36,30 +37,6 @@ const PREVIEW_DURATION: Record<string, number> = {
   legendary: 0,
   mythic: 0,
 };
-
-// Check if all 5 vault gift packs (Free, Taste, Special Picks, Alpha, Prophecy) have been claimed
-export function checkHasClaimedAllPrizes(
-  day: number,
-  cardId?: string,
-  claimedRewards: Record<string, any> = {}
-): boolean {
-  const cardKey = `card-${day}`;
-  const dayPadKey = `day-${String(day).padStart(3, '0')}`;
-  const dayKey = `day-${day}`;
-  const rawKey = String(day);
-  const keys = [cardKey, dayPadKey, dayKey, rawKey, ...(cardId ? [cardId] : [])];
-
-  for (const k of keys) {
-    if (claimedRewards[k]?.includes('prophecy') || (Array.isArray(claimedRewards[k]) && claimedRewards[k].length >= 5)) {
-      return true;
-    }
-    if (typeof localStorage !== 'undefined') {
-      const local = localStorage.getItem(`reward_tier_${k}`);
-      if (local === 'prophecy') return true;
-    }
-  }
-  return false;
-}
 
 type DeckTab = 'gen-1' | 'gen-0' | 'bombshell';
 type FilterMode = 'all' | 'owned' | 'missing' | 'beyond' | 'mastered';
@@ -117,7 +94,7 @@ function CodexGridCardItem({
   const isDailyClaim = owned?.source === 'daily_claim';
   const maxDuration = isDailyClaim ? 0 : (owned ? PREVIEW_DURATION[owned.rarity] : (PREVIEW_DURATION[card.rarity] ?? 15));
   const isFullSong = maxDuration === 0;
-  const hasClaimedAll = checkHasClaimedAllPrizes(card.day, (card as any).id, claimedRewards);
+  const hasClaimedAll = allScoreRewards(claimedRewards, card.day);
 
   return (
     <motion.div
@@ -224,7 +201,7 @@ function CodexGridCardItem({
         }}
       >
         {hasClaimedAll && (
-          <div title="5/5 Vault Gifts Obtained (Prophecy Tier)">
+          <div title="Every score reward claimed">
             <PrizeRibbonSvg size={15} isClaimed={true} tier="prophecy" style={{ filter: 'drop-shadow(0 0 6px rgba(255,115,0,0.7))' }} />
           </div>
         )}
@@ -956,7 +933,7 @@ export default function CodexPage() {
     const pastTotal = allCards.filter(c => c.day <= today).length;
     let giftsAllClaimedCount = 0;
     for (const c of allCards) {
-      if (checkHasClaimedAllPrizes(c.day, (c as any).id, claimedRewards)) {
+      if (allScoreRewards(claimedRewards, c.day)) {
         giftsAllClaimedCount++;
       }
     }
@@ -1208,7 +1185,7 @@ export default function CodexPage() {
                       textTransform: 'uppercase',
                       letterSpacing: '0.1em',
                       color: 'rgba(255,255,255,0.3)',
-                    }}>5/5 Gifts Claimed</div>
+                    }}>Score rewards done</div>
                     <div style={{
                       fontFamily: '"Impact", "Arial Black", sans-serif',
                       fontSize: '24px',

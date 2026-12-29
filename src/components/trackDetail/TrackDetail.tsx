@@ -304,7 +304,7 @@ export default function TrackDetail({
         <span className="td-chip" style={{ color: moodColor, borderColor: `${moodColor}55`, background: `${moodColor}12` }}>{data.mood} realm</span>
         {stats.medal && stats.medal !== 'NONE' && <span className="td-chip" style={{ color: mc, borderColor: `${mc}55` }}>{stats.medal}</span>}
         {stats.best > 0 && <span className="td-chip">Best {stats.best.toLocaleString()}</span>}
-        {stats.allPrizes && <span className="td-chip" style={{ color: '#facc15', borderColor: 'rgba(250,204,21,0.4)' }}>🏆 All prizes claimed</span>}
+        {stats.allPrizes && <span className="td-chip" style={{ color: '#facc15', borderColor: 'rgba(250,204,21,0.4)' }}>🏆 All score rewards claimed</span>}
         {ownedCopies.some((c) => c.edition === 1 || c.proof === 'proof_of_first') && (
           <span className="td-chip" style={{ color: '#ffd700', borderColor: 'rgba(255,215,0,0.35)' }}>👑 First discoverer</span>
         )}
@@ -419,7 +419,7 @@ export default function TrackDetail({
             </button>
             {isOwned && !weekly && (
               <button type="button" className="btn-3d justify-center" data-tone={deluxeOpen ? 'gold' : 'quiet'} disabled={!deluxeOpen} onClick={() => handlePlay({ deluxe: true })}
-                title={deluxeOpen ? 'Play the Deluxe chart' : `Hit ${DELUXE_UNLOCK_ACCURACY}% on this song or open a Deluxe pack`}>
+                title={deluxeOpen ? 'Play the Deluxe chart' : `Hit ${DELUXE_UNLOCK_ACCURACY}% on this song to open it`}>
                 {deluxeOpen ? <Play size={15} fill="currentColor" /> : <Lock size={14} />} {deluxeOpen ? 'Play Deluxe' : `Deluxe · ${DELUXE_UNLOCK_ACCURACY}% to unlock`}
               </button>
             )}

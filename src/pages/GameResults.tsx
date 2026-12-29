@@ -1,5 +1,5 @@
 import { useParams, useLocation } from "wouter";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useChromeHold } from "@/hooks/useChromeHold";
 import { getSongById, loadCatalog, isSongTimeLocked } from "@/game/api";
 import type { GameSong } from "@/game/api";
@@ -14,12 +14,13 @@ import { DELUXE_UNLOCK_ACCURACY, contestBaseSongId, deluxeSongId, hasEarnedDelux
 import { useVaultStore, ownsCardForDay, isAwardPlayUnlocked, getShardsForDay } from "@/store/useVaultStore";
 import CampaignResults from "./campaign/CampaignResults";
 import { supabase } from "@/services/supabaseClient";
-import { purchasePack, getLastPurchasePackError, getLastPurchasePackVerified, requestRunToken, submitGameplayRecord, type OwnedCard } from "@/services/vaultService";
+import { purchasePack, getLastPurchasePackError, requestRunToken, submitGameplayRecord, type OwnedCard } from "@/services/vaultService";
 import { PACK_CONFIGS } from "@/utils/rarity";
 import { logAnalyticsEvent } from "@/services/telemetryService";
 import OnboardingFlowModal from "@/components/OnboardingFlowModal";
 import OnDemandResults, { type DedicatedCardState } from "./results/OnDemandResults";
 import { dedicatedFor } from "@/lib/gen1Mythics";
+import { paidSteps, rewardsFor, rewardSongId, stepLabel, type ScoreStep } from "@/lib/scoreRewards";
 import { claimDedicated } from "@/lib/claimDedicated";
 import { farcasterService } from "@/services/farcasterService";
 import { runShareUrl, shareRun, type ShareableRun } from '@/lib/shareLink';
@@ -333,7 +334,7 @@ export default function Results() {
   const username = useVaultStore(s => s.username);
   const syncHighScore = useVaultStore(s => s.syncHighScore);
   const [claimStatus, setClaimStatus] = useState<'idle' | 'checking' | 'ready' | 'claiming' | 'claimed' | 'failed'>('idle');
-  const [alreadyClaimedTiers, setAlreadyClaimedTiers] = useState<Set<string>>(new Set());
+  const [paid, setPaid] = useState<Set<string>>(new Set());
   const [isOnboardingModalOpen, setIsOnboardingModalOpen] = useState(false);
 
   const shareable = (): ShareableRun => ({
@@ -449,267 +450,78 @@ export default function Results() {
     }
   }, [user, username, result, songId, accuracy, syncHighScore]);
 
-  // Accuracy → Pack tier mapping (per Growth Funnel spec)
-  type ClaimableTier = 'free' | 'taste' | 'special_picks' | 'alpha' | 'prophecy';
-  const TIER_ORDER: Record<string, number> = {
-    none: 0, free: 1, common: 1,
-    taste: 2, rare: 2,
-    special_picks: 3,
-    alpha: 4,
-    prophecy: 5,
-  };
+  // What this run earned, by accuracy. The server's payouts ledger says what is already paid.
+  const rewards = useMemo(() => rewardsFor(songId), [songId]);
+  const earned = result && !result.failed && result.medal !== 'NONE' ? rewards.filter((r) => accuracy >= r.at) : [];
+  const stepsToClaim = earned.filter((r) => !paid.has(r.id));
 
-  function getTierForAccuracy(acc: number): ClaimableTier {
-    if (acc >= 97) return 'prophecy';      // SS / Perfect
-    if (acc >= 93) return 'alpha';         // S rank
-    if (acc >= 80) return 'special_picks'; // A rank
-    if (acc >= 60) return 'taste';         // B rank
-    return 'free';                          // D-C rank
-  }
-
-  const currentTier = getTierForAccuracy(accuracy);
-  const currentTierValue = TIER_ORDER[currentTier] ?? 0;
-
-  // Check if reward has already been claimed at this tier or higher
+  // The account's id, not the object: that is replaced whenever the session refreshes.
+  const userId = user?.id;
   useEffect(() => {
-    if (!result || result.medal === 'NONE' || !user || !songId) return;
-
-    async function checkClaim() {
+    if (!result || result.medal === 'NONE' || !userId || !songId || rewards.length === 0) return;
+    let alive = true;
+    (async () => {
       setClaimStatus('checking');
-      // Baselining maxClaimedTierValue from localStorage first
-      const localTier = localStorage.getItem(`reward_tier_${songId}`);
-      let maxClaimedTierValue = localTier ? (TIER_ORDER[localTier] ?? 0) : -1;
-
-      const claimedSet = new Set<string>();
-      if (localTier) {
-        const localVal = TIER_ORDER[localTier] ?? 0;
-        for (const [key, val] of Object.entries(TIER_ORDER)) {
-          if (val > 0 && val <= localVal) {
-            claimedSet.add(key);
-          }
-        }
-      }
-
-      try {
-        const { data, error } = await supabase
-          .from('gameplay_records')
-          .select('reward_tier')
-          .eq('user_id', user!.id)
-          .eq('song_id', songId!)
-          .eq('pack_rewarded', true);
-        
-        if (error) throw error;
-        
-        if (data && data.length > 0) {
-          // gameplay_records store common/enhanced/rare/epic/legendary; map back to app tiers
-          // (raw names never matched, so claims recorded only in the DB were not recognised).
-          const DB_TO_APP_TIER: Record<string, string> = {
-            common: 'free', enhanced: 'taste', rare: 'special_picks', epic: 'alpha', legendary: 'prophecy',
-          };
-          for (const row of data) {
-            if (row.reward_tier) claimedSet.add(DB_TO_APP_TIER[row.reward_tier] ?? row.reward_tier);
-          }
-          // Find the highest tier already claimed
-          maxClaimedTierValue = data.reduce((max: number, row: any) => {
-            const raw = row.reward_tier ?? 'none';
-            const tv = TIER_ORDER[DB_TO_APP_TIER[raw] ?? raw] ?? 0;
-            return Math.max(max, tv);
-          }, maxClaimedTierValue);
-        }
-      } catch (e) {
-        console.warn('Failed to query gameplay_records from Supabase (using localStorage baseline):', e);
-      }
-
-      // The server's payouts ledger is the exact record of tiers paid for this song.
-      try {
-        const { data: payouts, error: payErr } = await supabase
-          .from('gameplay_reward_payouts')
-          .select('tier')
-          .eq('user_id', user!.id)
-          .eq('song_id', songId!);
-        if (!payErr && payouts) {
-          for (const row of payouts) {
-            if (row.tier) {
-              claimedSet.add(row.tier);
-              maxClaimedTierValue = Math.max(maxClaimedTierValue, TIER_ORDER[row.tier] ?? 0);
-            }
-          }
-        }
-      } catch {
-        /* ledger not deployed yet: rely on gameplay_records + localStorage */
-      }
-
-      setAlreadyClaimedTiers(claimedSet);
-
-      const isPlatinum = result.medal === 'PLATINUM' || accuracy >= 93;
-      let hasUnclaimedTiers = false;
-      if (isPlatinum) {
-        const TIERS: ClaimableTier[] = ['free', 'taste', 'special_picks', 'alpha', 'prophecy'];
-        for (const t of TIERS) {
-          if (TIER_ORDER[t] <= TIER_ORDER[currentTier]) {
-            if (!claimedSet.has(t)) {
-              hasUnclaimedTiers = true;
-              break;
-            }
-          }
-        }
-      } else {
-        hasUnclaimedTiers = currentTierValue > maxClaimedTierValue;
-      }
-
-      if (hasUnclaimedTiers) {
-        setClaimStatus('ready');
-      } else {
-        setClaimStatus('claimed');
-      }
-    }
-    checkClaim();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result, songId, user]);
+      let tiers: string[] = useVaultStore.getState().claimedRewards[rewardSongId(songId)] ?? [];
+      const { data, error } = await supabase.from('gameplay_reward_payouts').select('tier')
+        .eq('user_id', userId).eq('song_id', rewardSongId(songId));
+      if (error) console.warn('Could not read past rewards, using the ones already loaded:', error.message);
+      else tiers = [...tiers, ...(data ?? []).map((r) => r.tier as string)];
+      if (!alive) return;
+      const done = paidSteps(tiers);
+      setPaid(done);
+      setClaimStatus(rewards.some((r) => accuracy >= r.at && !done.has(r.id)) ? 'ready' : 'claimed');
+    })().catch((err) => { console.warn('Reward check failed:', err); if (alive) setClaimStatus('ready'); });
+    return () => { alive = false; };
+  }, [result, songId, userId, accuracy, rewards]);
 
   const handleClaimReward = async () => {
-    if (claimStatus !== 'ready' || !user || !result || !songId) return;
-    // Defense in depth: prizes require the card AND Award Play unlocked for this song.
-    if (!isEligibleForReward) {
-      console.warn('[GameResults] Reward claim blocked: not eligible (ownership / award-play / modifier).');
-      setClaimStatus('failed');
-      return;
-    }
+    if ((claimStatus !== 'ready' && claimStatus !== 'failed') || !user || !result || !songId || stepsToClaim.length === 0) return;
+    if (!isEligibleForReward) { setClaimStatus('failed'); return; }
     setClaimStatus('claiming');
-    const isPlatinum = result.medal === 'PLATINUM' || accuracy >= 93;
- 
     try {
-      if (tiersToClaim.length === 0) {
-        setClaimStatus('claimed');
-        return;
+      // Save the run first: its record, written through the token-checked submit_score, is the server's proof.
+      const proof = await submitGameplayRecord({
+        songId,
+        score: result.score,
+        accuracy: Number(accuracy.toFixed(2)),
+        maxCombo: result.maxCombo,
+        medal: result.medal,
+        packRewarded: false,
+        rewardTier: 'none',
+        runToken: (await ensureRunToken(true)) ?? undefined,
+      });
+      if (!proof.success || proof.record?.id == null) throw new Error(proof.error || 'The run could not be saved');
+
+      const cards: OwnedCard[] = [];
+      const got: ScoreStep[] = [];
+      for (const step of stepsToClaim) {
+        const pulled = await purchasePack(step.id, 'single', undefined, undefined, true, String(proof.record.id));
+        if (pulled.length > 0) { cards.push(...pulled); got.push(step.id); }
+        // Already paid on another device: count it as done. Anything else stays claimable.
+        else if (/already paid/i.test(getLastPurchasePackError())) got.push(step.id);
+        else console.warn('[GameResults] Reward not paid:', step.id, getLastPurchasePackError());
       }
+      setPaid((p) => new Set([...p, ...got]));
+      useVaultStore.getState().syncClaimedRewards(rewardSongId(songId), got);
+      if (cards.length === 0) { setClaimStatus(got.length === stepsToClaim.length ? 'claimed' : 'failed'); return; }
 
-      const size = 'single';
-      const allCards: OwnedCard[] = [];
-      // Only tiers the server actually paid out count as claimed. A refused tier (e.g. the
-      // server's daily reward limit) stays claimable on a later Platinum clear of this song.
-      const paidTiers: ClaimableTier[] = [];
-      const heldTiers: { tier: ClaimableTier; reason: string }[] = [];
-
-      // Save the run first: its record (written through the token-checked submit_score) is
-      // the server's proof that the run earned these tiers. Verified rewards skip the daily
-      // pack caps and are paid once per song per tier. Without it, claims fall back to the
-      // capped path.
-      let rewardRecordId: string | undefined;
-      {
-        const proof = await submitGameplayRecord({
-          songId,
-          score: result.score,
-          accuracy: Number(accuracy.toFixed(2)),
-          maxCombo: result.maxCombo,
-          medal: result.medal,
-          packRewarded: false,
-          rewardTier: 'none',
-          runToken: (await ensureRunToken(true)) ?? undefined,
-        });
-        if (proof.success && proof.record?.id != null) {
-          rewardRecordId = String(proof.record.id);
-        } else {
-          console.warn('[GameResults] Could not save the run before claiming; using capped claims:', proof.error);
-        }
-      }
-
-      // True once the server confirms it verified a payout against the run (and so has
-      // already flagged the run record as rewarded).
-      let serverRecordedClaim = false;
-      for (const tier of tiersToClaim) {
-        const cards = await purchasePack(tier, size, undefined, undefined, true, rewardRecordId);
-        if (cards && cards.length > 0) {
-          allCards.push(...cards);
-          paidTiers.push(tier);
-          if (getLastPurchasePackVerified()) serverRecordedClaim = true;
-        } else {
-          heldTiers.push({ tier, reason: getLastPurchasePackError() || 'no cards returned' });
-        }
-      }
-      if (heldTiers.length > 0) {
-        console.warn('[GameResults] Reward tiers not paid out:', heldTiers);
-      }
-
-      if (allCards.length > 0) {
-        // Cache locally (guards the back button). reward_tier_ means "every tier up to this
-        // one is claimed", so store the highest tier with no unpaid tier below it.
-        const LADDER: ClaimableTier[] = ['free', 'taste', 'special_picks', 'alpha', 'prophecy'];
-        const claimedNow = new Set<string>([...alreadyClaimedTiers, ...paidTiers]);
-        let prefixTier: ClaimableTier | null = null;
-        for (const t of LADDER) {
-          if (TIER_ORDER[t] > TIER_ORDER[currentTier] || !claimedNow.has(t)) break;
-          prefixTier = t;
-        }
-        if (prefixTier) localStorage.setItem(`reward_tier_${songId}`, prefixTier);
- 
-        // Save score record to Supabase (single entry for the highest tier paid out)
-        const highestTierClaimed = paidTiers[paidTiers.length - 1] || currentTier;
-        const mappedTier = (
-          {
-            free: 'common',
-            taste: 'enhanced',
-            special_picks: 'rare',
-            alpha: 'epic',
-            prophecy: 'legendary'
-          }[highestTierClaimed] || highestTierClaimed
-        );
-
-        // With a verified run the server already flagged its record as rewarded.
-        // Otherwise (older server, or the run couldn't be saved) record the claim here.
-        if (!serverRecordedClaim) {
-          const { error: dbErr } = await submitGameplayRecord({
-            songId,
-            score: result.score,
-            accuracy: Number(accuracy.toFixed(2)),
-            maxCombo: result.maxCombo,
-            medal: result.medal,
-            packRewarded: true,
-            rewardTier: mappedTier,
-            // Fresh token: the high-score path above already consumed the
-            // countdown token, and tokens are single-use.
-            runToken: (await ensureRunToken(true)) ?? undefined,
-          });
-
-          if (dbErr) {
-            console.warn('Failed to submit gameplay_records via submit_score RPC:', dbErr);
-          }
-        }
- 
-        // Add to collection in store
-        useVaultStore.getState().addToCollection(allCards);
-        // Sync claimed rewards in store
-        useVaultStore.getState().syncClaimedRewards(songId, paidTiers);
- 
-        // Setup reveal metadata and start reveal
-        const cfg = PACK_CONFIGS[currentTier];
-        useVaultStore.getState().startReveal(allCards, {
-          category: currentTier,
-          size,
-          label: isPlatinum
-            ? heldTiers.length > 0
-              ? `PLATINUM REWARD BUNDLE (${allCards.length} CARDS · ${heldTiers.length} HELD FOR NEXT PLATINUM)`
-              : `PLATINUM REWARD BUNDLE (${allCards.length} CARDS)`
-            : `${cfg?.label || currentTier.toUpperCase()} — ${result.medal} CLEAR`,
-          icon: isPlatinum ? '🏆' : (cfg?.icon || '🏆'),
-          accent: cfg?.accent || '#ffd700',
-          gradient: cfg?.gradient || 'linear-gradient(145deg, #1a1200, #0c0800)',
-          price: 'EARNED',
-          cardCount: allCards.length,
-          revealType: 'cinematic',
-        });
- 
-        // Clear result session storage to prevent going back to this results screen
-        sessionStorage.removeItem(`result_${songId}`);
- 
-        // Go to reveal page
-        audioManager.playSfx('open_chest', 0.9);
-        setLocation('/vault/reveal');
-      } else {
-        setClaimStatus('failed');
-      }
+      const store = useVaultStore.getState();
+      store.addToCollection(cards);
+      const look = rewards[0].id === 'score_bombshell' ? 'bombshell' : rewards[0].id === 'score_gen1' ? 'wax' : 'foil';
+      const cfg = PACK_CONFIGS[look];
+      store.startReveal(cards, {
+        category: look,
+        label: look === 'bombshell' ? 'DELUXE BOMBSHELL' : look === 'wax' ? 'GEN 1 SCORE REWARD' : 'SCORE REWARD',
+        icon: cfg.icon, accent: cfg.accent, gradient: cfg.gradient, coverImage: look === 'wax' ? '/data/gen1/wax-pack.jpg' : undefined,
+        price: 'EARNED', cardCount: cards.length, revealType: 'cinematic',
+      });
+      // So the back button doesn't return to this results screen.
+      sessionStorage.removeItem(`result_${songId}`);
+      audioManager.playSfx('open_chest', 0.9);
+      setLocation('/vault/reveal');
     } catch (err) {
-      console.error('Failed to claim reward pack:', err);
+      console.error('Failed to claim reward:', err);
       setClaimStatus('failed');
     }
   };
@@ -750,48 +562,21 @@ export default function Results() {
   const awardUnlocked = song ? isAwardPlayUnlocked(fragments, song.day) : false;
   const shardCount = song ? getShardsForDay(fragments, song.day) : 0;
 
-  // Pack reward eligibility (Owned Play + Award Play unlocked + default difficulty + no modifier cards)
+  // The card or 10 shards of the song, at normal difficulty with no modifier. A Gen 1 weekly song is open to everyone.
+  const openToAll = rewards[0]?.id === 'score_gen1';
   const activeMod = sessionStorage.getItem(`active_modifier_type_${songId}`);
   const hasModifier = activeMod && activeMod !== 'none';
   const diffOverride = sessionStorage.getItem(`diff_override_${songId}`);
   const diffVal = diffOverride ? parseInt(diffOverride, 10) : NaN;
   // Difficulty modifier only disqualifies in Award Play (fromFreePlay)
   const hasDiffModified = fromFreePlay && !isNaN(diffVal) && song && diffVal !== song.difficultyLevel;
-  const isEligibleForReward = ownsCard && awardUnlocked && !hasModifier && !hasDiffModified;
-
-  // Pre-calculate tiers to claim
-  const isPlatinum = result ? (result.medal === 'PLATINUM' || accuracy >= 93) : false;
-  const tiersToClaim: ClaimableTier[] = [];
-  if (result) {
-    if (isPlatinum) {
-      const TIERS: ClaimableTier[] = ['free', 'taste', 'special_picks', 'alpha', 'prophecy'];
-      for (const t of TIERS) {
-        if (TIER_ORDER[t] <= TIER_ORDER[currentTier]) {
-          if (!alreadyClaimedTiers.has(t)) {
-            tiersToClaim.push(t);
-          }
-        }
-      }
-    } else {
-      const localTier = localStorage.getItem(`reward_tier_${songId}`);
-      let maxVal = localTier ? (TIER_ORDER[localTier] ?? 0) : -1;
-      for (const t of alreadyClaimedTiers) {
-        const val = TIER_ORDER[t] ?? 0;
-        if (val > maxVal) maxVal = val;
-      }
-      if (currentTierValue > maxVal) {
-        tiersToClaim.push(currentTier);
-      }
-    }
-  }
+  const isEligibleForReward = (openToAll || ownsCard || awardUnlocked) && !hasModifier && !hasDiffModified;
 
   const rOpts = loadOpts();
   const isPractice = !!rOpts.noteGenerationSource && rOpts.noteGenerationSource !== 'auto';
-  const blockedReason = !ownsCard
-    ? "NO AWARDS // YOU DON'T OWN THIS CARD"
-    : !awardUnlocked
-    ? `NO AWARDS // AWARD PLAY NOT UNLOCKED (${shardCount}/10 SHARDS)`
-    : 'NO AWARDS // MODIFIER OR DIFFICULTY OVERRIDE ON';
+  const blockedReason = hasModifier || hasDiffModified
+    ? 'Score rewards need normal difficulty and no modifier card'
+    : `Get this song’s card, or 10 of its shards, to earn cards by score. You have ${shardCount} of 10`;
 
   // ── ON-DEMAND path (cleared and failed, classic and avant-garde) ────────
   return (
@@ -840,8 +625,7 @@ export default function Results() {
           eligible: isEligibleForReward,
           blockedReason,
           status: claimStatus,
-          tiers: tiersToClaim,
-          currentTier,
+          steps: rewards.map((r) => ({ id: r.id, at: stepLabel(r), need: r.at, what: r.what, cards: r.cards, state: paid.has(r.id) ? 'got' : accuracy >= r.at ? 'ready' : 'next' })),
           onClaim: handleClaimReward,
         }}
         account={{

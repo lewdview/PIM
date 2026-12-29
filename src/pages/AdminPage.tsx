@@ -32,8 +32,8 @@ const RARITY_COLORS: Record<Rarity, string> = {
   mythic: '#ffd700',
 };
 
-// Shop packs print their odds, so only the ones players earn can be tuned here.
-const PACK_KEYS = ['free', 'taste', 'special_picks', 'alpha', 'prophecy', 'light', 'dark', 'targeted_pull'].filter((k) => ROLL_RATES[k]);
+// Shop packs print their odds and score rewards use the Foil Pack's, so these are the rest: daily, campaign and targeted pulls.
+const PACK_KEYS = ['free', 'taste', 'light', 'dark', 'targeted_pull'].filter((k) => ROLL_RATES[k]);
 const PACK_LABELS: Record<string, string> = {
   free: 'FREE', taste: 'TASTE', light: 'LIGHT', dark: 'DARK',
   month: 'MONTH', miss_out: 'MISS OUT', special_picks: 'SPECIAL',

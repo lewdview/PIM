@@ -171,12 +171,12 @@ export function StatsSection({ data }: { data: TrackDetailData }) {
             </div>
           )}
           <div className="font-mono text-[10px] text-white/55 mt-1.5">
-            {awardUnlocked ? 'High scores earn prize packs.' : 'Pull more copies of this card to unlock award play prizes.'}
+            {awardUnlocked ? 'High scores earn cards.' : 'Own this card, or get 10 of its shards, and high scores earn cards.'}
           </div>
         </div>
       )}
 
-      <PrizeProgressMenu songId={data.songId} aliasIds={data.aliasIds} />
+      <PrizeProgressMenu songId={data.songId} />
 
       <section>
         <div className="flex items-center justify-between mb-2 pb-2 border-b border-white/5">

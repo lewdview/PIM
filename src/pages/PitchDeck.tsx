@@ -290,7 +290,7 @@ export default function PitchDeck() {
                       },
                       {
                         title: "2. Gameplay Unlocks Ownership",
-                        desc: "Accuracy runs (Bronze 40%, Silver 60%, Gold 80%, Platinum 93%) earn prize packs by tier — and every pack fires a bonus Vault Finds roll against hard print caps."
+                        desc: "Every song pays cards once for a clear, for 80% and for 93%, against hard print caps. 97% opens its Deluxe chart, and 93% there pays that song’s Bombshell."
                       },
                       {
                         title: "3. Ownership Unlocks Status",

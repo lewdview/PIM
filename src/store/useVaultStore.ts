@@ -797,7 +797,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         gameplayRes,
         fragmentsRes,
         milestonesRes,
-        campaignClearsRes
+        campaignClearsRes,
+        payoutsRes
       ] = await Promise.all([
         fetchAllVaultCards(userId),
         supabase.from('global_supply').select('*').range(0, 9999),
@@ -805,6 +806,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         supabase.from('user_fragments').select('*').eq('user_id', userId).range(0, 9999),
         supabase.from('campaign_milestone_claims').select('*').eq('user_id', userId).range(0, 9999),
         supabase.from('campaign_clears').select('song_id, medal, score').eq('user_id', userId).range(0, 9999),
+        supabase.from('gameplay_reward_payouts').select('song_id, tier').eq('user_id', userId).range(0, 9999),
       ]);
       
       const profile = profileRes.data;
@@ -1002,9 +1004,6 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
       // --- USER PROGRESS MERGING & MIGRATION ---
       const MEDAL_ORDER = ['', 'NONE', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM'] as const;
-      const TIER_ORDER: Record<string, number> = {
-        none: 0, free: 1, taste: 2, special_picks: 3, alpha: 4, prophecy: 5
-      };
       const dbHighScores: Record<string, number> = {};
       const dbMedals: Record<string, string> = {};
       const dbFragments: Record<string, number> = {};
@@ -1022,24 +1021,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           if (MEDAL_ORDER.indexOf(row.medal as any) > MEDAL_ORDER.indexOf(currentMedal as any)) {
             dbMedals[songId] = row.medal;
           }
-          if (row.pack_rewarded && row.reward_tier && row.reward_tier !== 'none') {
-            if (!dbClaimedRewards[songId]) {
-              dbClaimedRewards[songId] = [];
-            }
-            const DB_TO_APP_TIER: Record<string, string> = {
-              common: 'free',
-              enhanced: 'taste',
-              rare: 'special_picks',
-              epic: 'alpha',
-              legendary: 'prophecy'
-            };
-            const mappedTier = DB_TO_APP_TIER[row.reward_tier] || row.reward_tier;
-            if (!dbClaimedRewards[songId].includes(mappedTier)) {
-              dbClaimedRewards[songId].push(mappedTier);
-            }
-          }
         }
       }
+      // The payouts ledger is the only record of score rewards. Read them through src/lib/scoreRewards.ts.
+      for (const row of payoutsRes.data ?? []) (dbClaimedRewards[row.song_id] ??= []).push(row.tier);
 
       if (fragmentsRes.data && Array.isArray(fragmentsRes.data)) {
         for (const row of fragmentsRes.data) {
@@ -1125,23 +1110,6 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           if (localCount > dbCount) {
             finalFragments[songId] = localCount;
             syncUserFragmentToDb(userId, songId, localCount);
-          }
-        } else if (key.startsWith('reward_tier_')) {
-          const songId = key.substring(12);
-          const localTier = localStorage.getItem(key) || '';
-          if (localTier && localTier !== 'none') {
-            if (!finalClaimedRewards[songId]) {
-              finalClaimedRewards[songId] = [];
-            }
-            const valLimit = TIER_ORDER[localTier] ?? 0;
-            const TIERS = ['free', 'taste', 'special_picks', 'alpha', 'prophecy'];
-            for (const t of TIERS) {
-              if (TIER_ORDER[t] <= valLimit) {
-                if (!finalClaimedRewards[songId].includes(t)) {
-                  finalClaimedRewards[songId].push(t);
-                }
-              }
-            }
           }
         } else if (key.startsWith('campaign_clear_')) {
           // Local clears the DB lacks (or holds at a lower medal/score) are pushed up.

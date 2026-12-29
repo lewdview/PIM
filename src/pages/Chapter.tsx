@@ -1,3 +1,4 @@
+import { allScoreRewards } from '@/lib/scoreRewards';
 import { useEffect, useState, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { loadCatalog, isSongTimeLocked, getModifierForSong } from "@/game/api";
@@ -365,7 +366,7 @@ export default function Chapter() {
   // Card ownership (strict: replay requires owning the card)
   const ownsCard = selectedSong ? ownsCardForDay(collection, selectedSong.day) : false;
   const isCleared = selectedSong ? hasCleared(selectedSong) : false;
-  const isAllPrizesClaimed = selectedSong ? (claimedRewards[selectedSong.id]?.includes('prophecy') || localStorage.getItem(`reward_tier_${selectedSong.id}`) === 'prophecy') : false;
+  const isAllPrizesClaimed = selectedSong ? allScoreRewards(claimedRewards, selectedSong.day) : false;
 
   // Check locks
   const isTimeLocked = selectedSong ? isSongTimeLocked(selectedSong) : false;
@@ -754,7 +755,7 @@ export default function Chapter() {
                           const nodeMedal = getCampaignMedal(song.id);
                           const isSel = selectedIdx === globalIdx;
                           const isBonus = globalIdx >= regularSongs.length;
-                          const nodeAllClaimed = claimedRewards[song.id]?.includes('prophecy') || localStorage.getItem(`reward_tier_${song.id}`) === 'prophecy';
+                          const nodeAllClaimed = allScoreRewards(claimedRewards, song.day);
                           
                           const nColor = MEDAL_COLOR[nodeMedal] ?? '#1a1a1a';
                           

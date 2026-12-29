@@ -9,6 +9,7 @@
 // chapter name slams in, the mood arc scans across, and each act sweeps in as
 // it scrolls into view.
 
+import { allScoreRewards } from '@/lib/scoreRewards';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Lock, Pause, Play, Film, CheckCircle2, Gift } from 'lucide-react';
@@ -180,7 +181,7 @@ export default function ChapterStory() {
       modifier: getModifierForSong(selected),
       medal: getCampaignRecord(selected.id)?.medal ?? '',
       score: getCampaignRecord(selected.id)?.score ?? 0,
-      prophecy: claimedRewards[selected.id]?.includes('prophecy') || localStorage.getItem(`reward_tier_${selected.id}`) === 'prophecy',
+      allRewards: allScoreRewards(claimedRewards, selected.day),
     };
   }, [songs, progress, selected, selectedIdx, collection, monthNum, meta, claimedRewards]);
 
@@ -438,7 +439,7 @@ export default function ChapterStory() {
                       <div className="cs-detail-grid">
                         <div><small>Level · {levelToTier(status.level).toLowerCase()}</small><b>{status.level}</b></div>
                         <div><small>Best</small><b>{status.score ? status.score.toLocaleString() : '—'}</b></div>
-                        <div><small>Medal</small><b style={{ color: MEDAL_COLOR[status.medal] ?? undefined }}>{status.medal && status.medal !== 'NONE' ? status.medal.toLowerCase() : '—'}{status.prophecy ? ' 👑' : ''}</b></div>
+                        <div><small>Medal</small><b style={{ color: MEDAL_COLOR[status.medal] ?? undefined }}>{status.medal && status.medal !== 'NONE' ? status.medal.toLowerCase() : '—'}{status.allRewards ? ' 👑' : ''}</b></div>
                       </div>
                       {s.description && tr?.hasLyrics && <p className="cs-hook">{s.description}</p>}
                       {status.lockReason && <div className="cs-lock-note">{status.lockReason}</div>}

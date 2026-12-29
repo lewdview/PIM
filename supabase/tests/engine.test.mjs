@@ -211,6 +211,27 @@ test('server prices match the ones in the shop', async () => {
   }
 });
 
+test('score rewards pay 1, 2 and 3 Gen 0 cards, and 93% always has a Rare or better', async () => {
+  const good = ['rare', 'legendary', 'mythic'];
+  for (let i = 0; i < 150; i++) for (const [step, n] of [['score_clear', 1], ['score_80', 2], ['score_93', 3]]) {
+    const cards = await pull(step, { echoes: [echo('a', 5, 'common')] }, 365);
+    assert.equal(cards.length, n);
+    assert.ok(cards.every((c) => c.card_id.startsWith('card-') && !c.is_echo && c.source === 'score_reward' && c.rarity !== 'mythic'));
+    if (step === 'score_93') assert.ok(good.includes(cards[0].rarity));
+  }
+});
+
+test('a Deluxe chart pays its own song\'s Bombshell', async () => {
+  const get = (options) => engine.mintReceipt(database(options), { ...spec, category: 'score_bombshell', details: { recordId: 'run', songId: 'day-288_deluxe' } }, 365);
+  for (let i = 0; i < 100; i++) {
+    const { cards } = await get({});
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].card_id, 'bombshell-288');
+    assert.ok(cards[0].fingerprint.includes('288'), cards[0].fingerprint);
+  }
+  await assert.rejects(engine.mintReceipt(database(), { ...spec, category: 'score_bombshell', details: { songId: 'day-288' } }, 365), /Invalid fulfillment song/);
+});
+
 test('Bombshell packs only hold Bombshells', async () => {
   for (const category of ['bombshell', 'bombshell_token']) for (let i = 0; i < 100; i++) {
     const cards = await pull(category, { echoes: [echo('a', 5, 'legendary')] });
@@ -430,4 +451,22 @@ test('the claw holds wax packs once Gen 1 is out, and a hobby box about 1 pull i
   const n = 1000000, seen = roll(n, 1, 30);
   assert.ok(seen.box > n / 2600 && seen.box < n / 1600, `1 in ${Math.round(n / seen.box)}`);
   assert.ok(Math.abs(seen.single / n - 0.0699) < 0.004, `${seen.single / n}`);
+});
+
+test('a weekly song pays once it is out, the same reward for Standard and Deluxe', () => {
+  assert.equal(g1.weeklyRewardSong('audius-timezone-kisses_deluxe', 1), 'audius-timezone-kisses');
+  assert.equal(g1.weeklyRewardSong('audius-timezone-kisses', 40), 'audius-timezone-kisses');
+  assert.throws(() => g1.weeklyRewardSong('audius-timezone-kisses', 0), /not out yet/);
+  assert.throws(() => g1.weeklyRewardSong('audius-christ-conciousness', 7), /not out yet/);
+  assert.equal(g1.weeklyRewardSong('audius-christ-conciousness', 8), 'audius-christ-conciousness');
+  assert.throws(() => g1.weeklyRewardSong('audius-success', 40), /no Gen 1 reward/);
+  assert.throws(() => g1.weeklyRewardSong('day-012', 40), /no Gen 1 reward/);
+});
+
+test('the weekly reward is one Gen 1 card', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 0, 2) });
+  const cards = await pull('score_gen1', {}, 365);
+  assert.equal(cards.length, 1);
+  assert.match(cards[0].card_id, /^genone-/);
+  assert.notEqual(cards[0].rarity, 'mythic');
 });

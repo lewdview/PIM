@@ -176,7 +176,7 @@ export function isReleased(day: number, today: number): boolean {
   return Number.isFinite(day) && day >= 1 && day <= today;
 }
 
-const NO_ECHO_PACKS = ['free', 'prophecy', 'bombshell', 'bombshell_token', 'foil', 'elite', 'completer'];
+const NO_ECHO_PACKS = ['free', 'prophecy', 'bombshell', 'bombshell_token', 'foil', 'elite', 'completer', 'score_clear', 'score_80', 'score_93', 'score_bombshell'];
 
 /** How many Gen 1 days are out: 0 until the Gen 0 year ends, then 1, 2, 3 ... up to 365. */
 export function getGen1Day(index = getDayIndex()): number {
@@ -234,6 +234,15 @@ export function assertWeeklyOpen(week: unknown, gen1Day = getGen1Day()): number 
   const open = [gen1Day - 1, gen1Day, gen1Day + 1].some((d) => Math.floor((d - 1) / 7) + 1 === w);
   if (!open) throw new Error('That song can only be claimed during its own week');
   return w;
+}
+
+/** The weekly new song a run was on, Standard or Deluxe, as the id its score reward is kept under. Throws until it's out. */
+export function weeklyRewardSong(songId: string, gen1Day = getGen1Day()): string {
+  const song = songId.replace(/_deluxe$/, '');
+  const week = Number(Object.keys(GEN1_WEEKLY).find((w) => `audius-${GEN1_WEEKLY[Number(w)]}` === song));
+  if (!week) throw new Error('This song has no Gen 1 reward');
+  if ((week - 1) * 7 + 1 > gen1Day) throw new Error('That song is not out yet');
+  return song;
 }
 
 // ── Gen 1 print runs ──
@@ -496,6 +505,9 @@ export function rollPackCard(category: string, index: number, missingCount: numb
   }
   // Fewer gaps than cards: the spare cards are repeats, so they come as Rare or better.
   if (category === 'completer' && index >= missingCount) return getRarityRoll('special_picks', undefined, null);
+  // Score rewards roll Foil Pack odds. The three cards for 93% start with a Rare or better.
+  if (category === 'score_93' && index === 0) return getRarityRoll('special_picks', undefined, null);
+  if (category.startsWith('score_')) return getRarityRoll(category === 'score_bombshell' ? 'bombshell' : 'foil', ctx, null);
   // Elite odds are printed on the pack, so nothing in the admin settings changes them.
   if (category === 'elite') return getRarityRoll('elite');
   return getRarityRoll(category, ctx, adminConfig);
