@@ -54,15 +54,12 @@
 .cr-card[data-tone='prize'] .cr-card-tab { background: #ffd23f; }
 .cr-claim { width: 100%; white-space: normal; text-align: center; line-height: 1.2; }
 .cr-claim[data-tone='gold']:not(:disabled) { animation: cr-claim-glow 1.2s ease-in-out infinite; }
-.cr-bundle { display: flex; flex-wrap: wrap; gap: 6px; }
-.cr-bundle span {
-  padding: 6px 8px;
-  font: 400 8px/1.2 var(--pixel); text-transform: uppercase;
-  color: #fff;
-  background: color-mix(in srgb, var(--tier) 22%, #000);
-  border: 2px solid var(--tier);
-  box-shadow: 2px 2px 0 var(--ink);
-}
+.cr-steps { list-style: none; margin: 0; padding: 0; }
+.cr-steps li { display: grid; grid-template-columns: 58px 1fr auto; gap: 10px; align-items: baseline; padding: 9px 0; border-top: 1px solid #ffffff2e; font: 500 15px/1.35 'Space Grotesk', system-ui, sans-serif; color: #fff; }
+.cr-steps li:first-child { border-top: 0; }
+.cr-steps i { font-style: normal; font-weight: 700; white-space: nowrap; }
+.cr-steps [data-state='ready'] i { color: #FFC21A; }
+.cr-steps [data-state='got'] i { color: #39FF14; }
 .cr-spin {
   width: 14px; height: 14px; border-radius: 50%;
   border: 2px solid currentColor; border-top-color: transparent;

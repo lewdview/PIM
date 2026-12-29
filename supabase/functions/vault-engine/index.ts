@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import Stripe from "https://esm.sh/stripe@17.5.0?target=deno";
 import {
-  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, MYTHIC_CHANCE, MYTHIC_FINISHES, addMythics, mythicCap, mythicKey, mythicLeft, type MythicFinish, type WaxCard, getGen1Day, WAX_CARDS, BOX_CARDS, drawWax, drawTopper, toppersLeft, gen1Run, weeklyCardId, assertWeeklyOpen, newestDayFor, supplyKey, drawCardDays, packDays, rollPackCard, RARITY_CONFIG, rollDailyClaimRarity,
+  getCurrentDay, getDayIndex, calendarDay, dailyClaimIndex, getRarityRoll, cardDay, echoFitsPack, isReleased, isGen1Card, dailyCardId, GEN1_SUPPLY, gen1Edition, MYTHIC_CHANCE, MYTHIC_FINISHES, addMythics, mythicCap, mythicKey, mythicLeft, type MythicFinish, type WaxCard, getGen1Day, WAX_CARDS, BOX_CARDS, drawWax, drawTopper, toppersLeft, gen1Run, weeklyCardId, assertWeeklyOpen, weeklyRewardSong, newestDayFor, supplyKey, drawCardDays, packDays, rollPackCard, RARITY_CONFIG, rollDailyClaimRarity,
   degradeRarity, upgradeRarity, getEchoSpawnChance, getEffectiveBurnYield,
   getPityFloor, TARGETED_PULL_COST, RARITY_UPGRADE_COST,
   RC1_DAILY_STANDARD_LIMIT, RC1_DAILY_PREMIUM_LIMIT, DEFAULT_DAILY_TOKEN_LIMIT,
@@ -394,6 +394,8 @@ const PACK_TIER_COUNTS: Record<string, Record<string, number>> = {
   bombshell_token: { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
   bombshell:     { single: 1, double: 2, five: 5, triple: 5, ten: 10, twentyfive: 25, fifty: 50 },
   wax:           { single: WAX_CARDS, box: BOX_CARDS + 1 },
+  // Paid by score, never sold. See 20261229180000_score_rewards.sql.
+  score_clear: { single: 1 }, score_80: { single: 2 }, score_93: { single: 3 }, score_bombshell: { single: 1 }, score_gen1: { single: 1 },
 };
 
 // ── Bonus claw ────────────────────────────────────────────────────
@@ -486,7 +488,9 @@ async function generateWax(svc: any, userId: string, count: number, settlement?:
   const isBox = count > BOX_CARDS;
   const topper = isBox ? [drawTopper(day, minted)] : [];
   const mythics = await openMythics(svc);
-  const packs = addMythics(drawWax(isBox ? BOX_CARDS : count, day, minted), mythics.ids, mythics.minted, { free: !settlement?.paid, box: isBox });
+  const wax = drawWax(isBox ? BOX_CARDS : count, day, minted);
+  // Mythics come one try per pack, so a single card has none.
+  const packs = count < WAX_CARDS ? wax : addMythics(wax, mythics.ids, mythics.minted, { free: !settlement?.paid, box: isBox });
   const drawn: WaxCard[] = [...topper, ...packs];
   for (const { card_id, rarity, finish } of drawn) {
     // A Mythic counts inside its finish's range, so the number itself says which finish it is.
@@ -506,10 +510,12 @@ async function generateWax(svc: any, userId: string, count: number, settlement?:
   return data;
 }
 
-async function generateCards(svc: any, userId: string, packType: string, count: number, today: number, ctx: ModifierContext, settlement?: Fulfillment & { result?: any; paid?: boolean }) {
-  if (packType === 'wax') return generateWax(svc, userId, count, settlement);
+async function generateCards(svc: any, userId: string, packType: string, count: number, today: number, ctx: ModifierContext, settlement?: Fulfillment & { result?: any; paid?: boolean }, onlyDay?: number) {
+  if (packType === 'wax' || packType === 'score_gen1') return generateWax(svc, userId, count, settlement);
   const missed = packType === 'miss_out' || packType === 'completer' ? await missingDays(svc, userId, today) : [];
-  const pool = packDays(packType, today, missed);
+  const pool = onlyDay ? [onlyDay] : packDays(packType, today, missed);
+  const isBombshell = ['bombshell', 'bombshell_token', 'score_bombshell'].includes(packType);
+  const source = packType.startsWith('score_') ? 'score_reward' : `pack_${packType}`;
 
   let echoChance = 15;
   let ultraRewardChance = 0.003;
@@ -528,7 +534,7 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
     }
   } catch { /* use default */ }
 
-  const days = drawCardDays(packType, count, today, missed);
+  const days = onlyDay ? Array(count).fill(onlyDay) : drawCardDays(packType, count, today, missed);
   const cards: any[] = [];
   const selectedEchoes = new Set<string>();
   // Kept up to date as this pack fills, so one pack can't promise the same last copy twice.
@@ -558,7 +564,7 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
         cards.push({
           ...(settlement ? { _echo_id: String(echo.id) } : {}),
           owner_id: userId, card_id: echoCardId, rarity: echoRarity,
-          source: `pack_${packType}`, is_echo: true, echo_generation: echoGen,
+          source, is_echo: true, echo_generation: echoGen,
           echo_source_day: echoSourceDay, edition: resolveEdition(supplyData, echoMaxSupply),
           max_supply: echoMaxSupply, proof: null, claimed_at: new Date().toISOString()
         });
@@ -624,12 +630,12 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
           ultra_reward = { type: 'custom_song', label: 'Custom Song', description: 'You unlocked an ultra-rare custom song!' };
         }
         rolledCard = {
-          owner_id: userId, card_id: (packType === 'bombshell' || packType === 'bombshell_token') ? `bombshell-${day}` : `card-${day}`, rarity, source: `pack_${packType}`,
+          owner_id: userId, card_id: isBombshell ? `bombshell-${day}` : `card-${day}`, rarity, source,
           is_echo: false, echo_generation: 0, echo_source_day: null,
           edition, max_supply, proof, ultra_reward, claimed_at: new Date().toISOString()
         };
 
-        if (packType === 'bombshell' || packType === 'bombshell_token') {
+        if (isBombshell) {
           const dayEntry = (bombshellCoversMap as any)[String(day)];
           let selectedFile = '';
           if (dayEntry) {
@@ -654,7 +660,7 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
       }
 
       // If fully sold out for this day, draw a new random day and retry the roll
-      day = drawCardDays(packType === 'completer' ? 'foil' : packType, 1, today, missed)[0];
+      day = onlyDay ?? drawCardDays(packType === 'completer' ? 'foil' : packType, 1, today, missed)[0];
       rollAttempts++;
     }
 
@@ -666,11 +672,11 @@ async function generateCards(svc: any, userId: string, packType: string, count: 
       const { data } = settlement ? { data: 1 } : await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: max_supply });
       const edition = resolveEdition(data, max_supply);
       rolledCard = {
-        owner_id: userId, card_id: (packType === 'bombshell' || packType === 'bombshell_token') ? `bombshell-${day}` : `card-${day}`, rarity, source: `pack_${packType}`,
+        owner_id: userId, card_id: isBombshell ? `bombshell-${day}` : `card-${day}`, rarity, source,
         is_echo: false, echo_generation: 0, echo_source_day: null,
         edition, max_supply, proof: null, ultra_reward: null, claimed_at: new Date().toISOString()
       };
-      if (packType === 'bombshell' || packType === 'bombshell_token') {
+      if (isBombshell) {
         const padDay = String(day).padStart(3, '0');
         const selectedFile = `lb day ${padDay} - 01.jpg`;
         rolledCard.fingerprint = selectedFile;
@@ -723,7 +729,10 @@ async function mintReceipt(svc: any, spec: any, today: number): Promise<any> {
       pullsSinceRarePlus: profile.pulls_since_rare_plus || 0, isFirstPack: !profile.total_pulls,
       currentHour: now.getUTCHours(), currentMinute: now.getUTCMinutes(), currentDayOfWeek: now.getUTCDay(), currentVaultDay: getDayIndex(),
     };
-    await generateCards(svc, spec.owner, category, count, today, ctx, op);
+    // A Deluxe chart pays the Bombshell of its own song.
+    const onlyDay = category === 'score_bombshell' ? Number(/^day-(\d{3})_deluxe$/.exec(reserved.details?.songId)?.[1]) : undefined;
+    if (category === 'score_bombshell' && !onlyDay) throw new Error('Invalid fulfillment song');
+    await generateCards(svc, spec.owner, category, count, today, ctx, op, onlyDay);
     return op.result;
   } catch (err) {
     await releaseFulfillment(svc, op);
@@ -1201,7 +1210,8 @@ serve(async (req) => {
           if (rewardRecordId) {
             const { data: rec, error } = await svc.from('gameplay_records').select('song_id,user_id').eq('id', rewardRecordId).maybeSingle();
             if (error || rec?.user_id !== user.id) throw new Error('Run record not found');
-            key = `run:${user.id}:${canonicalSongId(rec.song_id)}:${packType}`;
+            const song = packType === 'score_gen1' ? weeklyRewardSong(rec.song_id) : canonicalSongId(rec.song_id);
+            key = `run:${user.id}:${song}:${packType}`;
             kind = 'run_reward'; details = { recordId: String(rewardRecordId) };
           } else if (reward?.type === 'campaign') {
             key = `campaign:${user.id}:${reward.month}:${reward.milestone}`;

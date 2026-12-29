@@ -1,3 +1,4 @@
+import { allScoreRewards } from '@/lib/scoreRewards';
 import { useLocation } from "wouter";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { loadCatalog, isSongTimeLocked, getModifierForSong } from "@/game/api";
@@ -255,7 +256,7 @@ export default function SongSelect() {
 
   const selectedUnlocked = selected ? isSongUnlocked(selected) : false;
   const isAllPrizesClaimed = selected
-    ? (claimedRewards[selected.id]?.includes('prophecy') || localStorage.getItem(`reward_tier_${selected.id}`) === 'prophecy')
+    ? allScoreRewards(claimedRewards, selected.day)
     : false;
 
   const parallaxBgRef = useRef<HTMLDivElement>(null);
@@ -998,7 +999,7 @@ export default function SongSelect() {
                           data-testid="button-play-deluxe"
                           disabled={!deluxeOpen}
                           onClick={() => handlePlaySong(undefined, true)}
-                          title={deluxeOpen ? 'Play the Deluxe chart' : `Hit ${DELUXE_UNLOCK_ACCURACY}% on this song or open a Deluxe pack`}
+                          title={deluxeOpen ? 'Play the Deluxe chart' : `Hit ${DELUXE_UNLOCK_ACCURACY}% on this song to open it`}
                           className="btn-3d justify-center font-mono tracking-[0.18em] uppercase"
                           data-tone={deluxeOpen ? 'gold' : 'quiet'}
                           data-size="lg"

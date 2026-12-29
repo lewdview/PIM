@@ -1,3 +1,4 @@
+import type { ScoreStep } from '../lib/scoreRewards';
 import { getCurrentDay, getDailyClaimIndex, getDayIndex, getFeaturedDay } from '../utils/dayCalc';
 import { cardSetOf, dailyCardId, gen1Label, gen1Number, isBoxTopper, weeklyCardId, weeklySongOf, getGen1CoverUrl, isGen1Card, isGen1CardId, type CardSet } from '../lib/gen1';
 import {
@@ -643,7 +644,7 @@ export function getLastPurchasePackVerified(): boolean {
  *   through submit_score). The server verifies the run earned the tier, pays each tier once
  *   per song, and skips the daily pack caps for it.
  */
-export async function purchasePack(category: PackCategory, size: PackSize = 'single', sessionId?: string, txHash?: string, isGameplayReward?: boolean, rewardRecordId?: string, reward?: { type: 'campaign'; month: number; milestone: number }): Promise<OwnedCard[]> {
+export async function purchasePack(category: PackCategory | ScoreStep, size: PackSize = 'single', sessionId?: string, txHash?: string, isGameplayReward?: boolean, rewardRecordId?: string, reward?: { type: 'campaign'; month: number; milestone: number }): Promise<OwnedCard[]> {
   lastPurchasePackError = '';
   lastPurchasePackVerified = false;
   try {

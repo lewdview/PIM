@@ -2,6 +2,7 @@
 
 pip install pgserver psycopg2-binary
 python supabase/tests/reward_payment_reconciliation.py
+Or set PIM_TEST_PG_BIN to an installed PostgreSQL 16's bin folder instead of installing pgserver.
 
 The bootstrap models the referenced Supabase tables/RPCs; it is not a production-schema dump.
 No network service other than a temporary local PostgreSQL is contacted.
@@ -17,7 +18,6 @@ import time
 import unittest
 import uuid
 
-import pgserver
 import psycopg2
 from psycopg2.extras import Json
 
@@ -99,7 +99,7 @@ class SettlementTests(unittest.TestCase):
         return str(sql("insert into gameplay_records(user_id,song_id,accuracy,medal,timestamp) values(%s,%s,%s,%s,now()-%s::interval) returning id",
                        (owner,song,accuracy,medal,age))[0][0])
 
-    def reward(self, rec, tier='prophecy', song='day-001', owner=A):
+    def reward(self, rec, tier='score_93', song='day-001', owner=A):
         return begin(f'run:{owner}:{song}:{tier}', 'run_reward', tier, {'recordId': rec}, owner)
 
     def test_browser_webhook_race_credits_tokens_once(self):
@@ -286,23 +286,64 @@ class SettlementTests(unittest.TestCase):
         self.assertFalse(r['won']);self.assertEqual(r['credits'],0)
         self.assertEqual(sql('select count(*) from vault_collections')[0][0],0)
 
-    def test_all_platinum_tiers_pay_once_and_keep_highest(self):
+    def test_one_great_run_pays_every_step_once(self):
         rec=self.record()
-        tiers=['prophecy','free','alpha','taste','special_picks']
-        for t in tiers: complete(self.reward(rec,t),[card()])
-        self.assertEqual(sql('select count(*) from gameplay_reward_payouts')[0][0],5)
-        self.assertEqual(sql('select reward_tier from gameplay_records')[0][0],'legendary')
+        for t in ['score_93','score_clear','score_80']: complete(self.reward(rec,t),[card()])
+        self.assertEqual(sql('select count(*) from gameplay_reward_payouts')[0][0],3)
+        self.assertEqual(sql('select reward_tier from gameplay_records')[0][0],'epic')
         rec2=self.record()
         self.assertEqual(self.reward(rec2)['status'],'completed')
-        self.assertEqual(sql('select count(*) from vault_collections')[0][0],5)
+        self.assertEqual(sql('select count(*) from vault_collections')[0][0],3)
+
+    def test_each_step_needs_its_own_accuracy(self):
+        for acc,paid in [(45,['score_clear']),(79.99,['score_clear']),(80,['score_clear','score_80']),(92.99,['score_clear','score_80']),(93,['score_clear','score_80','score_93'])]:
+            self.setUp(); rec=self.record(accuracy=acc,medal='GOLD')
+            for t in ['score_clear','score_80','score_93']:
+                if t in paid: self.assertTrue(complete(self.reward(rec,t),[card()])['success'])
+                else:
+                    with self.assertRaisesRegex(psycopg2.Error,'Unearned'): self.reward(rec,t)
+
+    def test_old_payouts_cover_the_steps_they_paid(self):
+        for old,left in [('free',['score_80','score_93']),('taste',['score_80','score_93']),('special_picks',['score_93']),('alpha',[]),('prophecy',[])]:
+            self.setUp(); rec=self.record()
+            sql("insert into gameplay_reward_payouts(user_id,song_id,tier) values(%s,'day-001',%s)",(A,old))
+            for t in ['score_clear','score_80','score_93']:
+                if t in left: self.assertEqual(self.reward(rec,t)['status'],'reserved')
+                else:
+                    with self.assertRaisesRegex(psycopg2.Error,'already paid'): self.reward(rec,t)
+
+    def test_the_old_reward_packs_ask_for_a_reload(self):
+        rec=self.record()
+        for t in ['free','taste','special_picks','alpha','prophecy']:
+            with self.assertRaisesRegex(psycopg2.Error,'Reload the page'): self.reward(rec,t)
+
+    def test_deluxe_pays_its_bombshell_once_and_nothing_else(self):
+        rec=self.record(song='day-001_deluxe',accuracy=93); song='day-001_deluxe'
+        for t in ['score_clear','score_80','score_93','score_gen1']:
+            with self.assertRaisesRegex(psycopg2.Error,'Unsupported'): self.reward(rec,t,song)
+        op=self.reward(rec,'score_bombshell',song)
+        self.assertEqual(op['details']['songId'],song)
+        complete(op,[card(name='bombshell-1')])
+        self.assertEqual(self.reward(self.record(song=song),'score_bombshell',song)['status'],'completed')
+        self.assertEqual(sql('select count(*) from vault_collections')[0][0],1)
+        with self.assertRaisesRegex(psycopg2.Error,'Unearned'): self.reward(self.record(song='day-001_deluxe',accuracy=92,owner=A),'score_bombshell','day-001_deluxe-x')
+        with self.assertRaisesRegex(psycopg2.Error,'Unsupported'): self.reward(self.record(),'score_bombshell')
+
+    def test_a_weekly_song_pays_once_across_both_charts_without_owning_it(self):
+        song='audius-timezone-kisses'
+        with self.assertRaisesRegex(psycopg2.Error,'Unearned'): self.reward(self.record(owner=B,song=song,accuracy=92),'score_gen1',song,B)
+        complete(self.reward(self.record(owner=B,song=song+'_deluxe',accuracy=93),'score_gen1',song,B),[card(B,name='genone-77')])
+        self.assertEqual(self.reward(self.record(owner=B,song=song),'score_gen1',song,B)['status'],'completed')
+        with self.assertRaisesRegex(psycopg2.Error,'Unsupported'): self.reward(self.record(owner=B,song=song),'score_93',song,B)
+        with self.assertRaisesRegex(psycopg2.Error,'Unsupported'): self.reward(self.record(),'score_gen1')
 
     def test_bad_run_proof_is_refused(self):
         for args in [dict(owner=B),dict(age='31 minutes'),dict(age='-2 minutes'),dict(medal='NONE'),dict(accuracy=80,medal='GOLD')]:
             rec=self.record(**args)
             with self.assertRaises(psycopg2.Error): self.reward(rec)
         rec=self.record(accuracy=80,medal='GOLD')
-        with self.assertRaises(psycopg2.Error): self.reward(rec,'free')
-        self.assertTrue(complete(self.reward(rec,'special_picks'),[card()])['success'])
+        with self.assertRaises(psycopg2.Error): self.reward(rec,'score_93')
+        self.assertTrue(complete(self.reward(rec,'score_80'),[card()])['success'])
 
     def test_failed_reward_can_retry_without_false_ledger(self):
         rec=self.record();op=self.reward(rec)
@@ -402,7 +443,10 @@ class SettlementTests(unittest.TestCase):
 
 def main():
     global URI
-    binaries=Path(pgserver.__file__).parent/'pginstall'/'bin'
+    if os.environ.get('PIM_TEST_PG_BIN'): binaries=Path(os.environ['PIM_TEST_PG_BIN'])
+    else:
+        import pgserver
+        binaries=Path(pgserver.__file__).parent/'pginstall'/'bin'
     with tempfile.TemporaryDirectory(prefix='pim-settlement-') as folder:
         subprocess.run([str(binaries/'initdb'),'-D',folder,'-A','trust','--no-locale','-E','UTF8'],check=True,capture_output=True)
         port=int(os.environ.get('PIM_TEST_PG_PORT','55462'))
@@ -428,7 +472,7 @@ def main():
                     add column if not exists is_anonymous boolean default false, add column if not exists created_at timestamptz default now();
                     alter table profiles add column if not exists display_name text, add column if not exists username text;
                     alter table stripe_orders add column if not exists pack_size text, add column if not exists currency text, add column if not exists completed_at timestamptz;""")
-                for name in ['20261217160000_player_invites.sql','20261229120000_friend_packs_and_gen1_dashboard.sql','20261229120000_friend_packs_and_gen1_dashboard.sql']:
+                for name in ['20261217160000_player_invites.sql','20261229120000_friend_packs_and_gen1_dashboard.sql','20261229120000_friend_packs_and_gen1_dashboard.sql','20261229180000_score_rewards.sql','20261229180000_score_rewards.sql']:
                     sql((ROOT/'supabase/migrations'/name).read_text())
                 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SettlementTests))
                 if not result.wasSuccessful(): raise SystemExit(1)

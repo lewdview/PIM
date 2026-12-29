@@ -149,7 +149,7 @@ const fanW=()=>Math.min(innerWidth*.235,innerHeight*.17,140);
 const foil=()=>mode!='sealed'&&mode!='unwrap'&&mode!='cards';
 // One tap runs the whole unwrap. Times are in seconds.
 const OPEN=.6,T={flip:[.07,.42],ends:[.26,.48],right:[.38,.58],left:[.44,.66],go:.92,end:1.34};
-const unwrap=()=>{if(mode!='sealed')return;mode='unwrap';spin=Math.atan2(Math.sin(spin),Math.cos(spin));u=still?T.go-.01:0;audio();if(navigator.vibrate)navigator.vibrate([12,150,18,60,18]);say(`${cards.length} cards inside.`,'Next card');
+const unwrap=()=>{if(mode!='sealed')return;mode='unwrap';spin=Math.atan2(Math.sin(spin),Math.cos(spin));u=still?T.go-.01:0;audio();if(navigator.vibrate)navigator.vibrate([12,150,18,60,18]);say(`${cards.length} card${cards.length===1?"":"s"} inside.`,'Next card');
  cues=[[0,()=>bump(.4)],[T.ends[0],()=>snap(1)],[T.right[0],()=>snap(.8)],[T.left[0],()=>snap(.9)],[T.go,()=>{snap(.6);$('fan').className='on';mode='cards';lay();$('rays').className='';setTimeout(()=>show(0),still?0:200)}]]};
 // Turn a card over: its art, its colours, its song. The rare one winds up first.
 const show=i=>{const c=cards[i],e=$('fan').children[i],turn=()=>{e.classList.remove('charge');e.classList.add('up');paint(PALETTES[c.day%5]);snap(c.hit?1:.45);if(c.hit){$('rays').className='on';if(navigator.vibrate)navigator.vibrate([30,40,60])}playSong(c);

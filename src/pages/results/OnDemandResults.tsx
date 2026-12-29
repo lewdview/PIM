@@ -13,7 +13,6 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { ArrowLeft, Film, Home, Lock, Play, RotateCcw, Share2 } from 'lucide-react';
 import type { GameSong } from '@/game/api';
 import { audioManager, type SfxName } from '@/game/audio';
-import { PACK_CONFIGS } from '@/utils/rarity';
 import SongLeaderboard from '@/components/SongLeaderboard';
 import AudiusClaimReveal from '@/components/audius/AudiusClaimReveal';
 import { hideBroken } from '../campaign/hideBroken';
@@ -110,8 +109,8 @@ export interface OnDemandResultsProps {
     /** Why the prize is disabled, when not eligible. */
     blockedReason: string;
     status: ClaimStatus;
-    tiers: string[];
-    currentTier: string;
+    /** Everything this chart can pay, easiest first. Empty when it pays nothing. */
+    steps: { id: string; at: string; need: number; what: string; cards: number; state: 'got' | 'ready' | 'next' }[];
     onClaim: () => void;
   };
   account: {
@@ -137,9 +136,10 @@ export default function OnDemandResults(p: OnDemandResultsProps) {
   const medalColor = MEDAL_COLOR[medal] ?? accent;
   const rank = rankFor(accuracy);
   const fullCombo = passed && result.goods === 0 && result.misses === 0;
-  const hasPrize = passed && !!medal;
+  const hasPrize = passed && !!medal && reward.steps.length > 0;
+  const readyCards = reward.steps.reduce((n, s) => n + (s.state === 'ready' ? s.cards : 0), 0);
+  const cardsText = readyCards === 1 ? '1 card' : `${readyCards} cards`;
   const showRecord = passed && (p.isNewBest || (result.continuesUsed ?? 0) > 0);
-  const prizeLabel = (t: string) => PACK_CONFIGS[t]?.label || t.toUpperCase();
   const bannerOn = hasPrize && reward.eligible && reward.status === 'ready';
   const bannerRef = useRef(bannerOn);
   bannerRef.current = bannerOn;
@@ -405,10 +405,8 @@ export default function OnDemandResults(p: OnDemandResultsProps) {
 
       {bannerOn && (
         <div className={`cr-banner cr-in${on(S.banner)}`} role="note">
-          <div className="cr-banner-head">{reward.tiers.length > 1 ? 'Platinum bundle!' : 'Prize unlocked!'}</div>
-          <div className="cr-banner-sub">
-            {reward.tiers.length > 1 ? `${reward.tiers.length} PRIZES READY TO CLAIM` : `${prizeLabel(reward.tiers[0] || reward.currentTier)} READY TO CLAIM`}
-          </div>
+          <div className="cr-banner-head">You won {cardsText}!</div>
+          <div className="cr-banner-sub">Ready to claim</div>
         </div>
       )}
 
@@ -511,41 +509,31 @@ export default function OnDemandResults(p: OnDemandResultsProps) {
 
         {hasPrize && !p.weeklyCard && (
           <div className="cr-card" data-tone="prize">
-            <div className="cr-card-tab">Prize</div>
+            <div className="cr-card-tab">Score rewards</div>
             {!reward.eligible ? (
               <div className="cs-lock-note">
                 <Lock size={14} style={{ verticalAlign: '-2px' }} /> {reward.blockedReason}
               </div>
             ) : reward.status === 'ready' ? (
-              <>
-                <button type="button" className="btn-3d cr-claim" data-tone="gold" onClick={reward.onClaim}>
-                  {reward.tiers.length > 1
-                    ? `Claim platinum bundle (${reward.tiers.length})`
-                    : `Claim ${prizeLabel(reward.tiers[0] || reward.currentTier)}`}
-                </button>
-                {reward.tiers.length > 1 && (
-                  <div className="cr-bundle">
-                    {reward.tiers.map((t) => (
-                      <span key={t} style={{ ['--tier' as string]: PACK_CONFIGS[t]?.accent || '#ff1493' } as CSSProperties}>
-                        {PACK_CONFIGS[t]?.icon || '🎁'} {prizeLabel(t)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </>
+              <button type="button" className="btn-3d cr-claim" data-tone="gold" onClick={reward.onClaim}>Claim {cardsText}</button>
             ) : reward.status === 'claiming' ? (
               <button type="button" className="btn-3d cr-claim" data-tone="quiet" disabled>
-                <span className="cr-spin" /> Claiming reward…
+                <span className="cr-spin" /> Getting your cards…
               </button>
-            ) : reward.status === 'claimed' ? (
-              <button type="button" className="btn-3d cr-claim" data-tone="quiet" disabled>✓ Reward claimed</button>
             ) : reward.status === 'failed' ? (
-              <button type="button" className="btn-3d cr-claim" data-tone="vermilion" onClick={reward.onClaim}>
-                Claim failed · tap to retry
-              </button>
-            ) : (
-              <p className="cs-hook">Checking your prize…</p>
+              <>
+                <div className="cs-lock-note">Your cards couldn’t be added just now. Nothing is lost.</div>
+                <button type="button" className="btn-3d cr-claim" data-tone="vermilion" onClick={reward.onClaim}>Try again</button>
+              </>
+            ) : reward.status === 'claimed' ? null
+            : (
+              <p className="cs-hook">Checking your cards…</p>
             )}
+            <ul className="cr-steps">
+              {reward.steps.map((s) => (
+                <li key={s.id} data-state={s.state === 'ready' && !reward.eligible ? 'locked' : s.state}><b>{s.at}</b><span>{s.what}</span><i>{s.state === 'got' ? 'Got it' : s.state === 'ready' ? (reward.eligible ? 'Won' : 'Locked') : `${(s.need - accuracy).toFixed(1)}% to go`}</i></li>
+              ))}
+            </ul>
           </div>
         )}
 

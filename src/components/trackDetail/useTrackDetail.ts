@@ -7,6 +7,7 @@
  * so every entry point (collection, codex, daily drop, archive, campaign,
  * award play, search) shows the same thing.
  */
+import { allScoreRewards } from '@/lib/scoreRewards';
 import { useEffect, useMemo, useState } from 'react';
 import { getSongById, type GameSong } from '@/game/api';
 import { getHighScore, getMedalForSong, getScoreHistory } from '@/game/progress';
@@ -51,7 +52,6 @@ export function useTrackDetail(day: number, songIdHint?: string) {
   const highScores = useVaultStore((s) => s.highScores);
   const medals = useVaultStore((s) => s.medals);
   const claimedRewards = useVaultStore((s) => s.claimedRewards);
-  const progression = useVaultStore((s) => s.progression);
 
   useEffect(() => {
     if (!hasLoadedData && (!collection || collection.length === 0)) {
@@ -102,13 +102,10 @@ export function useTrackDetail(day: number, songIdHint?: string) {
     const highScore = getHighScore(songId);
     const history = getScoreHistory(songId);
     const best = history.length > 0 ? Math.max(...history, highScore) : highScore;
-    const rewardTiers = progression?.rewardTiers || {};
-    const allPrizes = aliasIds.some(
-      (id) => claimedRewards[id]?.includes('prophecy') || rewardTiers[id] === 'prophecy' || localStorage.getItem(`reward_tier_${id}`) === 'prophecy',
-    );
+    const allPrizes = allScoreRewards(claimedRewards, day);
     return { medal, highScore, history, best, isCleared: best > 0 || !!medal, allPrizes };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songId, highScores, medals, claimedRewards, progression, aliasIds]);
+  }, [songId, highScores, medals, claimedRewards, day]);
 
   const preferredCover = getCustomBombshellCover(day);
   const today = getFeaturedDay();

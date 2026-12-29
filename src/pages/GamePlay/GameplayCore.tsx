@@ -12695,7 +12695,7 @@ export default function Game() {
                 <p className="font-mono text-[10px] text-white/50 mb-8 leading-relaxed uppercase tracking-widest">
                   {lockedReason === "deluxe"
                     ? (lockedSong.day > 0
-                      ? `Day ${lockedSong.day} · hit ${DELUXE_UNLOCK_ACCURACY}% on the standard chart or open a Deluxe pack`
+                      ? `Day ${lockedSong.day} · hit ${DELUXE_UNLOCK_ACCURACY}% on the standard chart to open it`
                       : `Hit ${DELUXE_UNLOCK_ACCURACY}% on the standard chart to unlock Deluxe`)
                     : `Day ${lockedSong.day} · own the card to play this transmission`}
                 </p>
