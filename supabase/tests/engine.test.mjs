@@ -185,7 +185,7 @@ test('a Set Completer moves to another gap when a copy is gone, and still never 
 test('foil odds are the printed ones, whatever the hour, streak or admin boosts', () => {
   const n = 200000; const seen = {};
   const ctx = { streak: 30, collectionSize: 9000, totalPulls: 0, pullsSinceRarePlus: 0, isFirstPack: true, currentHour: 0, currentMinute: 5, currentDayOfWeek: 6, currentVaultDay: 367 };
-  const boosts = { modifiers: [{ enabled: true, condition: { type: 'streak', threshold: 7 }, effect: { type: 'rate_boost', target: 'rare', value: 5 } }] };
+  const boosts = { rollRates: { foil: [0, 0, 0, 0, 100] }, dropRateOverrides: { foil: [0, 0, 0, 100, 0] }, modifiers: [{ enabled: true, condition: { type: 'streak', threshold: 7 }, effect: { type: 'rate_boost', target: 'rare', value: 5 } }] };
   for (let i = 0; i < n; i++) { const { rarity } = engine.getRarityRoll('foil', ctx, boosts); seen[rarity] = (seen[rarity] || 0) + 1; }
   for (const [r, pct] of [['common', 60], ['uncommon', 25], ['rare', 12], ['legendary', 3]]) assert.ok(Math.abs(seen[r] / n * 100 - pct) < 0.6, `${r} ${seen[r] / n}`);
   assert.equal(seen.mythic, undefined);

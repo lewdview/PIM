@@ -72,6 +72,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 
 // ── Lazy-loaded Route Components (Chunk-split for instant initial load) ─────
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
+const GiftPage = lazyWithRetry(() => import('./pages/GiftPage'));
 const VaultShopPage = lazyWithRetry(() => import('./pages/vaultShop/VaultShopPage'));
 const BonusClawPage = lazyWithRetry(() => import('./pages/vaultShop/BonusClawPage'));
 const ClawLandingPage = lazyWithRetry(() => import('./pages/vaultShop/ClawLandingPage'));
@@ -228,6 +229,8 @@ export default function App() {
     location === '/pitch-deck' ||
     // The claw funnel hands /claw visitors straight to the machine; don't detour them to the tutorial.
     location === '/bonus-claw' ||
+    // Someone opening a friend's pack sees the pack first.
+    location.startsWith('/gift/') || location === '/vault/reveal' ||
     isVRRoute ||
     isLaunchRoute ||
     (location.startsWith('/play/') &&
@@ -397,6 +400,7 @@ export default function App() {
                 {/* 1. Primary Public Landing & PIM Rhythm Routes */}
                 <Route path="/" component={LandingPage} />
                 <Route path="/next-vault" component={VaultShopPage} />
+                <Route path="/gift/:code" component={GiftPage} />
                 <Route path="/bonus-claw" component={BonusClawPage} />
                 <Route path="/claw" component={ClawLandingPage} />
                 <Route path="/claw-bot" component={ClawLandingPage} />

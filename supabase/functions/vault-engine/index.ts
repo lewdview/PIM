@@ -2003,6 +2003,14 @@ serve(async (req) => {
         });
       }
 
+      case 'getGen1Dashboard': {
+        assertAdmin(user, payload);
+        const { data, error } = await svc.rpc('admin_gen1_dashboard');
+        if (error) throw error;
+        return new Response(JSON.stringify({ success: true, data }),
+          { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+      }
+
       case 'getAnalyticsSummary': {
         const { passphrase } = payload || {};
         assertAdmin(user, payload);
@@ -2446,6 +2454,15 @@ serve(async (req) => {
         const won = Math.random() < (oddsRow ? Number(oddsRow.hold_chance) : 1);
         const result = await mintReceipt(svc, { key: `claw:${user.id}:${requestId}`, owner: user.id,
           kind: 'claw', category: packType, size, details: { won } }, today);
+        return new Response(JSON.stringify(result), { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
+      }
+
+      // A pack sent by a friend. Who may open it is decided in reserve_gift().
+      case 'openGift': {
+        const code = String(payload?.code || '').trim().toLowerCase();
+        if (!/^[a-z0-9]{12}$/.test(code)) throw new Error("That link doesn't match a pack");
+        const result = await mintReceipt(svc, { key: `gift:${code}`, owner: user.id, kind: 'gift',
+          category: getGen1Day() > 0 ? 'wax' : 'foil', size: 'single', details: { code } }, today);
         return new Response(JSON.stringify(result), { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
       }
 

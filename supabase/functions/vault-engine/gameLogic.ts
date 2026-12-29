@@ -381,6 +381,8 @@ export function echoFitsPack(packType: string, echo: any, today: number): boolea
   return true;
 }
 
+const PRINTED_ODDS = ['foil', 'bombshell', 'elite', 'completer'];
+
 export function getRarityRoll(packCategory: string, ctx?: ModifierContext, adminConfig?: any): { rarity: Rarity; proof: ProofType } {
   // Loaded dynamically from packs.json configuration
   const ROLL_RATES: Record<string, number[]> = {};
@@ -395,6 +397,9 @@ export function getRarityRoll(packCategory: string, ctx?: ModifierContext, admin
 
   let baseRates = ROLL_RATES[packCategory] || ROLL_RATES.taste;
   
+  // Packs on sale print their odds, so only the rewards can be tuned from the admin page.
+  if (PRINTED_ODDS.includes(packCategory)) adminConfig = null;
+
   // Admin drop rate overrides
   if (adminConfig?.rollRates?.[packCategory]) {
     baseRates = adminConfig.rollRates[packCategory];

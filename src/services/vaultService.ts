@@ -721,7 +721,7 @@ export async function purchasePack(category: PackCategory, size: PackSize = 'sin
 }
 
 /** Map vault_collections rows returned by vault-engine into OwnedCards. */
-async function mapEdgeCards(rawCards: any[]): Promise<OwnedCard[]> {
+export async function mapEdgeCards(rawCards: any[]): Promise<OwnedCard[]> {
   const pool = await fetchAllCards();
   return rawCards.map((c: any) => {
     const isBombshell = isBombshellCard(c);
@@ -970,7 +970,7 @@ export async function verifyStripeSession(
   return res.cards;
 }
 
-async function extractDetailedError(error: any) {
+export async function extractDetailedError(error: any) {
   if (!error) return null;
   if (typeof error === 'object' && 'context' in error) {
     try {

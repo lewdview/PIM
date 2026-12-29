@@ -22,6 +22,7 @@ import {
 import PrizeCounter, { type CounterTab } from './PrizeCounter';
 import Gen1Storefront from './Gen1Storefront';
 import Gen0Storefront from './Gen0Storefront';
+import GiftPanel from './GiftPanel';
 import { usePackStock } from '../../hooks/usePackStock';
 import { getGen1Day } from '../../lib/gen1';
 import { isPackOnSale } from '../../utils/rarity';
@@ -270,6 +271,8 @@ export default function VaultShopPage() {
           </section>
         </aside>}
       </main>
+
+      <div className="claw-counter-wide"><GiftPanel onMessage={setToast} /></div>
 
       {gen === 0 && <>
         <div className="claw-counter-wide">

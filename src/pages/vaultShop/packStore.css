@@ -67,3 +67,8 @@
 .g0>.g0-free{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:20px 24px;border-radius:8px;background:#1c1826;font-size:17px}
 @media(max-width:1000px){.g0-row{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.g0-item{grid-template-columns:minmax(0,118px) minmax(0,1fr);gap:14px 16px}.g0-item .g0-info{display:contents}.g0-item h3{align-self:end;font-size:28px}.g0-art{grid-row:1/3}.g0-info>p:first-of-type{align-self:start}.g0-item .g0-odds,.g0-item .g0-buy,.g0-item .g0-left{grid-column:1/-1}.g0>.g0-free{grid-template-columns:minmax(0,1fr)}}
+.claw-counter-wide .claw-invite{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between;padding:22px 24px;border-radius:8px;background:#1c1826;color:#fff;font-size:16px;line-height:1.45}
+.claw-counter-wide .claw-invite h2{display:flex;gap:9px;align-items:center;margin:0 0 4px;font:400 28px/1.15 Anton,Impact,sans-serif}
+.claw-counter-wide .claw-invite p{margin:0;max-width:56ch;font-size:16px;color:#cfc8dc}
+.claw-counter-wide .claw-invite .claw-btn{min-height:50px;padding:0 20px;border-radius:6px;font-size:16px}
+.claw-counter-wide .claw-code{flex:1 1 300px;margin-left:0;flex-wrap:wrap}.claw-counter-wide .claw-code input{min-height:50px;flex:1 1 180px;min-width:0;font-size:15px}
