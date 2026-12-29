@@ -154,6 +154,7 @@ export default function Navbar() {
           <Link to="/story" aria-current={isHere('/story') ? 'page' : undefined} onClick={() => tap(0.2)}>Gen 1 story</Link>
           <Link to="/campaign" aria-current={isHere('/campaign') || location.startsWith('/chapter') ? 'page' : undefined} onClick={() => tap(0.2)}>Gen 0 campaign</Link>
           <Link to="/chain" aria-current={isHere('/chain') ? 'page' : undefined} onClick={() => tap(0.2)}>Poem maker</Link>
+          <Link to="/next-vault" aria-current={location === '/next-vault' ? 'page' : undefined} onClick={() => tap(0.2)}>Shop</Link>
         </nav>
         <div className="bar-right">
           <LiveActivity />

@@ -454,8 +454,8 @@ export default function App() {
                 <Route path="/legal" component={LegalPage} />
                 <Route path="/vault/earn" component={EarnPage} />
                 <Route path="/earn" component={EarnPage} />
-                <Route path="/shop" component={EarnPage} />
-                <Route path="/store" component={EarnPage} />
+                <Route path="/shop"><Redirect to="/next-vault" replace /></Route>
+                <Route path="/store"><Redirect to="/next-vault" replace /></Route>
                 <Route path="/vault/:userId" component={VoyeurPage} />
 
                 {/* 3. Identity, Audio & Universal 365 Sub-Routes */}

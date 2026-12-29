@@ -6,7 +6,8 @@
 .bar-gens a{display:flex;align-items:center;height:100%;padding:0 18px;color:#fff;text-decoration:none;transition:background-color .15s,color .15s}
 .bar-gens a:first-child:hover,.bar-gens a:first-child[aria-current]{background:#1d4bff}
 .bar-gens a:nth-child(2):hover,.bar-gens a:nth-child(2)[aria-current]{background:#ff4f1a;color:var(--ink)}
-.bar-gens a:last-child:hover,.bar-gens a:last-child[aria-current]{background:#ffe11c;color:var(--ink)}
+.bar-gens a:nth-child(3):hover,.bar-gens a:nth-child(3)[aria-current]{background:#ffe11c;color:var(--ink)}
+.bar-gens a:last-child:hover,.bar-gens a:last-child[aria-current]{background:#ff2e63;color:var(--ink)}
 .bar-right{display:flex;align-items:center;gap:10px;margin-left:auto}
 .bar-icon{display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:#fff;cursor:pointer}
 .bar-sparks{display:flex;align-items:center;min-height:44px;padding:0 6px;color:#ffe11c;text-decoration:none;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -49,7 +50,7 @@
 .menu-me img,.menu-me span{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;object-fit:cover;font-weight:700}
 .menu-me button{min-height:44px;padding:0 14px;border:2px solid #fff;background:none;font:700 16px/1 'Space Grotesk',sans-serif;cursor:pointer}
 .bar .pim-live{min-height:44px;border:0;background:none;box-shadow:none}
-@media(max-width:1000px){.bar-gens{display:none}}
+@media(max-width:1100px){.bar-gens{display:none}}
 @media(max-width:767px){
   .bar{padding-inline:14px 12px;gap:8px}.bar-logo img{height:31px;max-width:126px}.bar-right{gap:4px}
   .bar .pim-live{display:none}

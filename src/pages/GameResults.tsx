@@ -118,7 +118,7 @@ function QuickReturnGrid({ onNavigate }: { onNavigate: (path: string) => void })
   const options = [
     { label: 'Collection', path: '/vault/collection', iconType: 'collection', color: '#ff3800' },
     { label: 'Vault', path: '/vault', iconType: 'vault', color: '#ffb800' },
-    { label: 'Shop', path: '/vault/earn', iconType: 'shop', color: '#39FF14' },
+    { label: 'Shop', path: '/next-vault', iconType: 'shop', color: '#39FF14' },
     { label: 'Arcade', path: '/arcade', iconType: 'arcade', color: '#00E5FF' },
     { label: 'Award Play', path: '/songs', iconType: 'songs', color: '#FF007F' },
     { label: 'Weekly story', path: '/story', iconType: 'songs', color: '#7d9bff' },

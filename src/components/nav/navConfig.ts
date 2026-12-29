@@ -73,6 +73,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: 'cards', label: 'Cards', accent: '#FFB800', icon: Layers, home: '/vault/collection',
     items: [
+      { id: 'pack-shop', label: 'Pack shop', to: '/next-vault', icon: Disc3, desc: 'Buy packs from the record: daily card, free pack and sparks', keywords: ['shop', 'store', 'buy', 'packs', 'record', 'daily', 'free pack'] },
       { id: 'collection', label: 'My cards', to: '/vault/collection', icon: Layers, desc: 'Your cards, foils and proofs', keywords: ['collection', 'binder', 'inventory', 'cards', 'proofs'] },
       { id: 'reveal', label: 'Open packs', to: '/vault/reveal', icon: Package, desc: 'Rip the packs you’ve earned', keywords: ['reveal', 'unbox', 'rip', 'pack', 'foil'] },
       { id: 'bonus-claw', label: 'Bonus claw', to: '/bonus-claw', icon: Gamepad2, desc: '99¢ a pull, and every pull wins a pack', keywords: ['claw', 'crane', 'bonus', 'pull', 'prize', 'arcade'] },
@@ -88,7 +89,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: 'profile', label: 'Profile', to: '/profile', icon: User, desc: 'Your name, picture and achievements', keywords: ['identity', 'wallet', 'avatar', 'th3scr1b3', 'account'] },
       { id: 'rewards', label: 'Daily rewards', to: '/vault/claim', icon: Gift, desc: 'Streaks and bonus codes', keywords: ['claim', 'streak', 'redeem', 'crate', 'free', 'code'] },
-      { id: 'shop', label: 'Get sparks', to: '/vault/earn', icon: Zap, desc: 'Spark bundles and cosmetics', keywords: ['earn', 'tokens', 'buy', 'store', 'bundles', 'market', 'shop'] },
+      { id: 'shop', label: 'Get sparks', to: '/vault/earn', icon: Zap, desc: 'Spark bundles and cosmetics', keywords: ['earn', 'tokens', 'buy', 'store', 'bundles', 'market'] },
       { id: 'notifications', label: 'Messages', action: 'notifications', icon: Bell, desc: 'News and alerts', keywords: ['notifications', 'alerts', 'news', 'inbox', 'transmissions'] },
       { id: 'options', label: 'Sound and settings', action: 'options', icon: SlidersHorizontal, desc: 'Timing, volume, lanes and skins', keywords: ['settings', 'options', 'latency', 'audio', 'offset', 'volume', 'keys', 'calibration'] },
       { id: 'hdr', label: 'HDR display', action: 'hdr', icon: Monitor, desc: 'Brighter highlights on HDR screens', keywords: ['4k', 'hdr', 'graphics', 'display', 'shaders'] },

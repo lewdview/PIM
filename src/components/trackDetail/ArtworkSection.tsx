@@ -159,7 +159,7 @@ export default function ArtworkSection({ data, activeCover, onSelectCover, previ
                 </button>
               )}
               {unlockedCovers.size < total && (
-                <button type="button" className="btn-3d" data-size="sm" data-tone="quiet" onClick={() => { onNavigateAway?.(); setLocation('/shop'); }}>
+                <button type="button" className="btn-3d" data-size="sm" data-tone="quiet" onClick={() => { onNavigateAway?.(); setLocation('/next-vault?gen=0'); }}>
                   Shop Bombshell packs
                 </button>
               )}
