@@ -52,7 +52,7 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
               : 'Find it in packs, or claim it on its release day.'}
           </p>
           <div className="flex flex-wrap gap-2 pt-2">
-            <button type="button" className="btn-3d" data-size="sm" data-tone="gold" onClick={() => { onNavigateAway?.(); setLocation(data.weekly ? '/next-vault?gen=1' : '/shop'); }}>Shop packs</button>
+            <button type="button" className="btn-3d" data-size="sm" data-tone="gold" onClick={() => { onNavigateAway?.(); setLocation(data.weekly ? '/next-vault?gen=1' : '/next-vault?gen=0'); }}>Shop packs</button>
             <button type="button" className="btn-3d" data-size="sm" data-tone="quiet" onClick={() => { onNavigateAway?.(); setLocation('/vault'); }}>Open vault</button>
           </div>
         </div>
