@@ -395,7 +395,23 @@ export function isAwardPlayUnlocked(
   return getShardsForDay(fragments, day) >= AWARD_PLAY_SHARD_THRESHOLD;
 }
 
-async function syncUserFragmentToDb(userId: string, songId: string, count: number) {
+// Loading a big vault can top up hundreds of songs. Sent all at once, they use up the browser's connections and
+// other files fail to load, and two saves for one song can both insert. So three go out at a time.
+const fragmentQueue: (() => Promise<void>)[] = [];
+let fragmentWorkers = 0;
+function syncUserFragmentToDb(userId: string, songId: string, count: number): Promise<void> {
+  return new Promise((resolve) => {
+    fragmentQueue.push(() => saveUserFragment(userId, songId, count).finally(resolve));
+    if (fragmentWorkers >= 3) return;
+    fragmentWorkers++;
+    void (async () => {
+      for (let job = fragmentQueue.shift(); job; job = fragmentQueue.shift()) await job();
+      fragmentWorkers--;
+    })();
+  });
+}
+
+async function saveUserFragment(userId: string, songId: string, count: number) {
   if (!userId || !songId) return;
   try {
     // 1. Query for existing fragment record using the actual database columns (fragment_id, amount)
@@ -404,6 +420,8 @@ async function syncUserFragmentToDb(userId: string, songId: string, count: numbe
       .select('id, amount')
       .eq('user_id', userId)
       .eq('fragment_id', songId)
+      .order('amount', { ascending: false })
+      .limit(1) // Some songs were saved twice in the past; the highest count is the real one.
       .maybeSingle();
 
     if (selectErr) {
@@ -1026,9 +1044,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       if (fragmentsRes.data && Array.isArray(fragmentsRes.data)) {
         for (const row of fragmentsRes.data) {
           const sId = row.song_id || row.fragment_id;
-          const cnt = typeof row.count === 'number' ? row.count : (typeof row.amount === 'number' ? row.amount : 0);
+          // `amount` holds the shards; `count` is an old column that is always 0. Shards only go up, so the highest row wins.
+          const cnt = Math.max(Number(row.amount) || 0, Number(row.count) || 0);
           if (sId) {
-            dbFragments[sId] = cnt;
+            dbFragments[sId] = Math.max(dbFragments[sId] ?? 0, cnt);
           }
         }
       }

@@ -16,7 +16,7 @@ type Tab = 'targeted' | 'upgrade' | 'fusion' | 'code' | 'sparks';
 
 const TABS: Array<{ id: Tab; label: string; icon: string }> = [
   { id: 'sparks', label: 'Get V⚡', icon: '⚡' },
-  { id: 'targeted', label: 'Targeted', icon: '🎯' },
+  { id: 'targeted', label: 'Pick a song', icon: '🎯' },
   { id: 'upgrade', label: 'Upgrade', icon: '⬆️' },
   { id: 'fusion', label: 'Fusion', icon: '🔥' },
   { id: 'code', label: 'Promo code', icon: '🔑' },
@@ -194,7 +194,7 @@ export default function PrizeCounter({ today, tab, onTab }: { today: number; tab
   return (
     <section className="claw-counter" id="prize-counter">
       <header className="claw-counter-head">
-        <h2>Prize counter</h2>
+        <h2>Sparks</h2>
         <button type="button" className="claw-link" onClick={() => setLocation('/vault/forge')}>
           <Flame size={14} /> Burn cards in the Forge
         </button>
@@ -223,7 +223,7 @@ export default function PrizeCounter({ today, tab, onTab }: { today: number; tab
         </div>
       ) : (
         <div className="claw-counter-body">
-          {tab === 'sparks' && <TokenBundleShelf onPurchased={loadVaultData} />}
+          {tab === 'sparks' && <TokenBundleShelf plain onPurchased={loadVaultData} />}
 
           {tab === 'targeted' && (
             <>
@@ -242,7 +242,7 @@ export default function PrizeCounter({ today, tab, onTab }: { today: number; tab
                   Pull · 275 V⚡
                 </button>
               </div>
-              {day > today && <p className="claw-warn">Day {day} hasn’t dropped yet. Future days come from the Prophecy pit.</p>}
+              {day > today && <p className="claw-warn">Day {day} hasn’t dropped yet. </p>}
               {tokenBalance < 275 && <p className="claw-warn">You need {275 - tokenBalance} more V⚡.</p>}
             </>
           )}

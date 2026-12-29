@@ -11,6 +11,8 @@ import type { PackSize } from '../utils/rarity';
 interface TokenBundleShelfProps {
   onPurchased?: () => void;
   className?: string;
+  /** A quiet list, for pages with a look of their own. */
+  plain?: boolean;
 }
 
 interface BundleTierConfig {
@@ -112,7 +114,7 @@ const BUNDLE_TIERS: BundleTierConfig[] = [
   },
 ];
 
-export default function TokenBundleShelf({ onPurchased, className = '' }: TokenBundleShelfProps) {
+export default function TokenBundleShelf({ onPurchased, className = '', plain = false }: TokenBundleShelfProps) {
   const { loadVaultData } = useVaultStore();
   const [selectedBundle, setSelectedBundle] = useState<BundleTierConfig | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -168,6 +170,25 @@ export default function TokenBundleShelf({ onPurchased, className = '' }: TokenB
       }
     }
   };
+
+  if (plain) return (
+    <div className={className} id="token-bundle-shelf">
+      <p>Spend them on Foil Packs, Set Completers, Bombshells, or one exact song.</p>
+      <ul className="spark-list">
+        {BUNDLE_TIERS.map((t) => (
+          <li key={t.size}>
+            <b>{t.tokenAmount.toLocaleString()} V⚡</b>
+            <span>{t.packsUnlocked ? `Enough for ${t.packsUnlocked} Foil Packs` : 'Enough for one level up'}{t.bonus > 0 && `, with ${t.bonus.toLocaleString()} bonus sparks`}</span>
+            <button type="button" className="rec-btn" disabled={isProcessing} onClick={() => handleSelectBundle(t)} aria-label={`Buy ${t.tokenAmount} sparks for ${t.price}`}>{t.price}</button>
+          </li>
+        ))}
+      </ul>
+      {selectedBundle && (
+        <PaymentSelectModal isOpen onClose={() => setSelectedBundle(null)} onSelect={handlePaymentMethod}
+          packLabel={`${selectedBundle.tokenAmount.toLocaleString()} V⚡`} price={selectedBundle.price} priceValue={selectedBundle.priceValue} accent="#ff4f1a" />
+      )}
+    </div>
+  );
 
   return (
     <div className={`w-full ${className}`} id="token-bundle-shelf">
