@@ -84,7 +84,7 @@ const GamePlay = lazyWithRetry(() => import('./pages/GamePlay'));
 const GameResults = lazyWithRetry(() => import('./pages/GameResults'));
 const Campaign = lazyWithRetry(() => import('./pages/campaign/CampaignStory'));
 const Chapter = lazyWithRetry(() => import('./pages/campaign/ChapterStory'));
-const WordChain = lazyWithRetry(() => import('./pages/WordChain'));
+const PoemPage = lazyWithRetry(() => import('./pages/poem/PoemPage'));
 // Previous map-style campaign screens, kept reachable while the story screens settle in.
 const CampaignMap = lazyWithRetry(() => import('./pages/Campaign'));
 const ChapterMap = lazyWithRetry(() => import('./pages/Chapter'));
@@ -423,7 +423,8 @@ export default function App() {
                 <Route path="/songs" component={SongSelect} />
                 <Route path="/play/:songId" component={GamePlay} />
                 <Route path="/results/:songId" component={GameResults} />
-                <Route path="/chain" component={WordChain} />
+                <Route path="/chain" component={PoemPage} />
+                <Route path="/poem" component={PoemPage} />
                 <Route path="/story" component={StoryPage} />
                 <Route path="/story/:week" component={StoryPage} />
                 <Route path="/campaign" component={Campaign} />

@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════
 // Navbar.tsx: the slim bar at the top of every page, and the one menu behind it.
 // The menu is split down the middle: Gen 1 and its weekly story, Gen 0 and its campaign,
-// then everything else in three short lists. Destinations live in nav/navConfig.ts.
+// then the poem maker, then everything else in three short lists. Destinations live in nav/navConfig.ts.
 // ════════════════════════════════════════════════════════════════════════════════
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,6 +14,7 @@ import { useNotificationStore } from '../store/useNotificationStore';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
 import GuideModal from './GuideModal';
 import LiveActivity from './LiveActivity';
+import PoemStarter from './PoemStarter';
 import { haptics } from '../utils/haptics';
 import { farcasterService } from '../services/farcasterService';
 import { getIdenticon } from '../utils/identicon';
@@ -152,6 +153,7 @@ export default function Navbar() {
         <nav className="bar-gens" aria-label="Modes">
           <Link to="/story" aria-current={isHere('/story') ? 'page' : undefined} onClick={() => tap(0.2)}>Gen 1 story</Link>
           <Link to="/campaign" aria-current={isHere('/campaign') || location.startsWith('/chapter') ? 'page' : undefined} onClick={() => tap(0.2)}>Gen 0 campaign</Link>
+          <Link to="/chain" aria-current={isHere('/chain') ? 'page' : undefined} onClick={() => tap(0.2)}>Poem maker</Link>
         </nav>
         <div className="bar-right">
           <LiveActivity />
@@ -169,6 +171,7 @@ export default function Navbar() {
             {half('gen1', story.title, story.line, story.open ? 'Open this week' : 'See what’s coming')}
             {half('gen0', 'Campaign', 'The year in twelve chapters. Clear one to open the next.', 'Play the campaign')}
           </div>
+          <PoemStarter title="Make a poem" onGo={() => { tap(0.3); setOpen(false); }} />
           <div className="menu-rest">
             {(['play', 'cards', 'you'] as const).map((id) => (
               <section key={id} aria-labelledby={`menu-${id}`}>

@@ -1,0 +1,8 @@
+.poem-start{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px clamp(24px,4vw,64px);align-items:center;min-height:148px;padding:26px clamp(16px,3.4vw,52px);background:#ffe11c;color:#170705;font:400 17px/1.4 'Space Grotesk',system-ui,sans-serif}
+.poem-start h2.poem-start-h,.poem-start h2{margin:0 0 6px;font:900 clamp(26px,2.4vw,36px)/1 'Anybody',sans-serif;font-stretch:115%;letter-spacing:-.02em}
+.poem-start p{margin:0;max-width:44ch}
+.poem-start .poem-start-line{max-width:none;font:900 clamp(26px,3.5vw,56px)/1.12 'Anybody',sans-serif;font-stretch:88%;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:break-word}
+.poem-start button{display:inline;padding:0;border:0;background:linear-gradient(#ff2e63,#ff2e63) 0 96%/100% .1em no-repeat;color:inherit;font:inherit;font-stretch:inherit;letter-spacing:inherit;cursor:pointer;transition:background-size .15s,color .15s}
+.poem-start button:hover{background-size:100% 100%;color:#fff}
+.poem-start :focus-visible{outline:3px solid #170705;outline-offset:3px}
+@media(max-width:767px){.poem-start{grid-template-columns:minmax(0,1fr);padding-block:22px}}

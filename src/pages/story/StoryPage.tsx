@@ -8,6 +8,7 @@ import { useVaultStore } from '../../store/useVaultStore';
 import { getHighScore, getMedalForSong } from '../../game/progress';
 import { audioManager } from '../../game/audio';
 import { ACTS, WEEK_COUNT, actOf, getStoryWeek, opensText, storySongs, storyWeekNow, weekDate, type StorySong } from '../../lib/gen1Story';
+import PoemStarter from '../../components/PoemStarter';
 import { useSongs } from '../vaultShop/record/recordData';
 import './story.css';
 
@@ -92,6 +93,8 @@ export default function StoryPage() {
         {songs.map((s) => <Panel key={s.slot} s={s} week={week} />)}
       </ol>
       {flip?.open && flip.title && <p className="st-flip">On the other side of Friday’s song: <Link href={`/play/${flip.route}`}>{flip.title}</Link>, from the 365.</p>}
+
+      {now > 0 && <div className="st-poem"><PoemStarter title="Make a poem from this week" days={songs.filter((s) => s.open && !s.weekend && s.song).map((s) => s.song!).reverse()} /></div>}
 
       <section className="st-year" aria-labelledby="st-year-h">
         <h2 id="st-year-h">The year</h2>
