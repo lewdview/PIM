@@ -296,6 +296,10 @@ export function isPackOnSale(category: string, now = Date.now()): boolean {
   return category !== 'prophecy' || now < PROPHECY_CLOSES_AT;
 }
 
+/** Stripe refuses card payments under $0.50, so a tier that costs less can only be won, never bought. */
+export const CARD_MINIMUM = 0.5;
+export const isSellable = (t: { priceValue: number }) => t.priceValue <= 0 || t.priceValue >= CARD_MINIMUM;
+
 // Display ordering for the carousel (vault_token NOT in carousel — it has its own Token Shop section)
 export const PACK_CAROUSEL_ORDER: PackCategory[] = ([
   'free', 'bombshell', 'taste', 'light', 'dark', 'miss_out', 'month',
