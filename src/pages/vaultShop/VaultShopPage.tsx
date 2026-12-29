@@ -26,7 +26,7 @@ import Gen0Packs from './Gen0Packs';
 import { usePackStock } from '../../hooks/usePackStock';
 import { getGen1Day } from '../../lib/gen1';
 import { packsLeft } from '../../lib/packStock';
-import { isPackOnSale } from '../../utils/rarity';
+import { isPackOnSale, isSellable } from '../../utils/rarity';
 import { sparkCost, vendingSlots, type PitPack } from './clawPits';
 import '../../styles/vaultShop.css';
 
@@ -42,7 +42,7 @@ export default function VaultShopPage() {
   const today = getFeaturedDay();
 
   const [bombshellArt, setBombshellArt] = useState<'dark' | 'light'>('dark');
-  const vendRows = useMemo(() => vendingSlots(bombshellArt), [bombshellArt]);
+  const vendRows = useMemo(() => vendingSlots(bombshellArt).map((row) => row.map((slot) => (slot.pack && !isSellable(slot.pack) ? { ...slot, pack: null } : slot))), [bombshellArt]);
 
   const [freeTaken, setFreeTaken] = useState(false);
   const lockedIds = useMemo(() => new Set(freeTaken ? ['free:single'] : []), [freeTaken]);

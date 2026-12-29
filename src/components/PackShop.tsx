@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, useMotionValue, animate, AnimatePresence, type PanInfo } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Users, Info, X } from 'lucide-react';
 import {
-  PACK_CONFIGS, PACK_CAROUSEL_ORDER,
+  PACK_CONFIGS, PACK_CAROUSEL_ORDER, isSellable,
   type PackCategory, type PackSize,
   ROLL_RATES, PROOF_RATES, RARITY_CONFIG,
   type Rarity
@@ -106,7 +106,9 @@ export function ClassicFoilPackBag({
   const [showInfo, setShowInfo] = useState(false);
   const [rippedCount, setRippedCount] = useState<number>(0);
 
-  const cfg = PACK_CONFIGS[category];
+  const base = PACK_CONFIGS[category];
+  // A pack that was won keeps its size; only packs for sale skip the ones card payments refuse.
+  const cfg = { ...base, tiers: forcedSize ? base.tiers : base.tiers.filter(isSellable) };
   const accent = cfg.accent;
   const activeTierIndex = forcedSize ? Math.max(0, cfg.tiers.findIndex(t => t.size === forcedSize)) : tierIdx;
   const tier = cfg.tiers[activeTierIndex] || cfg.tiers[0];

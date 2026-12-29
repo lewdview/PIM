@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, useMotionValue, animate, AnimatePresence } from 'framer-motion';
 import { ChevronRight, ChevronDown, Cpu, ShieldCheck, Zap, Info, X, Users } from 'lucide-react';
 import {
-  PACK_CONFIGS,
+  PACK_CONFIGS, isSellable,
   type PackCategory, type PackSize,
   ROLL_RATES, PROOF_RATES, RARITY_CONFIG,
 } from '../utils/rarity';
@@ -184,7 +184,8 @@ export default function CyberPackBag({
   const [showInfo, setShowInfo] = useState(false);
   const [rippedCount, setRippedCount] = useState<number>(0);
 
-  const cfg = PACK_CONFIGS[category] || PACK_CONFIGS.taste;
+  const base = PACK_CONFIGS[category] || PACK_CONFIGS.taste;
+  const cfg = { ...base, tiers: forcedSize ? base.tiers : base.tiers.filter(isSellable) };
   const accent = cfg.accent;
   const activeTierIndex = forcedSize ? Math.max(0, cfg.tiers.findIndex(t => t.size === forcedSize)) : tierIdx;
   const tier = cfg.tiers[activeTierIndex] || cfg.tiers[0];
