@@ -55,6 +55,7 @@ export default function Navbar() {
   const [location] = useLocation();
   const query = useSearch();
   const tokenBalance = useVaultStore((s) => s.tokenBalance);
+  const sparksKnown = useVaultStore((s) => s.hasLoadedData || s.tokenBalance > 0);
   const setOptionsModalOpen = useVaultStore((s) => s.setOptionsModalOpen);
   const setCommandPaletteOpen = useVaultStore((s) => s.setCommandPaletteOpen);
   const unread = useNotificationStore((s) => s.unreadCount);
@@ -159,7 +160,7 @@ export default function Navbar() {
         <div className="bar-right">
           <LiveActivity />
           <button type="button" className="bar-icon" onClick={search} aria-label="Search songs, cards and modes" title="Search ( / )"><Search size={20} /></button>
-          <Link to="/vault/earn" className="bar-sparks" onClick={() => tap(0.2)} aria-label={`${tokenBalance.toLocaleString()} sparks. Get more`}>{tokenBalance.toLocaleString()} V⚡</Link>
+          <Link to="/vault/earn" className="bar-sparks" onClick={() => tap(0.2)} aria-label={sparksKnown ? `${tokenBalance.toLocaleString()} sparks. Get more` : 'Sparks. Get more'}>{sparksKnown ? tokenBalance.toLocaleString() : '…'} V⚡</Link>
           <button ref={trigger} type="button" className="bar-menu" aria-expanded={open} aria-controls="pim-menu" onClick={() => { tap(); setOpen(!open); }}>
             {open ? 'Close' : 'Menu'}{!open && unread > 0 && <i aria-label={`${unread} new messages`} role="img" />}
           </button>

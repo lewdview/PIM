@@ -58,7 +58,7 @@ export default function VoyeurPage() {
       let from = 0;
       const pageSize = 1000;
       while (true) {
-        const { data } = await supabase.from('vault_collections').select('*').eq('owner_id', userId).range(from, from + pageSize - 1);
+        const { data } = await supabase.from('vault_collections').select('*').eq('owner_id', userId).order('claimed_at').order('id').range(from, from + pageSize - 1);
         if (!data || data.length === 0) break;
         vault.push(...data);
         if (data.length < pageSize) break;

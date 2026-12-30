@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import IdentitySetup from '../components/IdentitySetup';
 import { useAuthStore } from '../store/useAuthStore';
+import VaultLoadNotice from '../components/VaultLoadNotice';
 import { useVaultStore } from '../store/useVaultStore';
 import { supabase } from '../services/supabaseClient';
 import { Wallet as EthersWallet } from 'ethers';
@@ -65,8 +66,10 @@ const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 export default function ProfilePage() {
   const { user, signOut, registerPasskey, ensureProfileAndWallet, isPasskeySupported, signInWithPrivateKey } = useAuthStore();
   const isAnonymous = user?.is_anonymous ?? false;
-  const { collection, tokenBalance, totalPulls, streakCount, loadVaultData, username, avatarUrl: vaultAvatarUrl } = useVaultStore();
+  const { collection, tokenBalance, totalPulls, streakCount, loadVaultData, hasLoadedData, loadFailed, username, avatarUrl: vaultAvatarUrl } = useVaultStore();
   const [, navigate] = useLocation();
+  // A zero here reads as "your cards are gone", so nothing is counted until it has loaded.
+  const stat = (n: number | undefined) => (n || hasLoadedData ? n || 0 : loadFailed ? '?' : '…');
 
   const currentDay = getFeaturedDay();
   const [displayName, setDisplayName] = useState('');
@@ -402,7 +405,7 @@ export default function ProfilePage() {
         </section>
 
         {/* ═══════════ SECTION 1.5 : CREATE YOUR PIM ID ═══════════ */}
-        {(!username || isAnonymous) && (
+        {((hasLoadedData && !username) || isAnonymous) && (
           <section className="profile-glass-panel border-l-4 border-[#E5B800] mt-6 mb-6">
             <div className="profile-panel-header text-[#E5B800]">
               <Sparkles size={18} /> {isAnonymous ? "PRESERVE YOUR 365 PROGRESS" : "LOCK IN YOUR PILOT @USERNAME"}
@@ -418,24 +421,25 @@ export default function ProfilePage() {
 
         {/* ═══════════ SECTION 2 : LIVE COLLECTOR STATS ═══════════ */}
         <section>
+          <VaultLoadNotice />
           <div className="profile-stats-grid">
             <div className="profile-stat-card" onMouseEnter={() => audioManager.playSfx('tap_nav', 0.15)}>
-              <span className="profile-stat-val">{collection?.length || 0}</span>
+              <span className="profile-stat-val">{stat(collection?.length)}</span>
               <span className="profile-stat-lbl">Cards Collected</span>
             </div>
 
             <div className="profile-stat-card" onMouseEnter={() => audioManager.playSfx('tap_nav', 0.15)}>
-              <span className="profile-stat-val">{tokenBalance || 0}</span>
+              <span className="profile-stat-val">{stat(tokenBalance)}</span>
               <span className="profile-stat-lbl">V⚡ Tokens</span>
             </div>
 
             <div className="profile-stat-card" onMouseEnter={() => audioManager.playSfx('tap_nav', 0.15)}>
-              <span className="profile-stat-val">{totalPulls || 0}</span>
+              <span className="profile-stat-val">{stat(totalPulls)}</span>
               <span className="profile-stat-lbl">Packs Opened</span>
             </div>
 
             <div className="profile-stat-card" onMouseEnter={() => audioManager.playSfx('tap_nav', 0.15)}>
-              <span className="profile-stat-val">{streakCount || 0}</span>
+              <span className="profile-stat-val">{stat(streakCount)}</span>
               <span className="profile-stat-lbl">Daily Streak</span>
             </div>
           </div>

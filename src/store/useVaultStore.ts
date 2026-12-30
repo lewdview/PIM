@@ -111,6 +111,8 @@ interface VaultState {
   // Loading
   isLoading: boolean;
   hasLoadedData: boolean;
+  /** The last load didn't finish. What's on screen may be out of date; nothing is lost. */
+  loadFailed: boolean;
   // The user id the cached vault data belongs to. Guards against serving
   // stale guest-session data after the user signs into a real identity
   // (previously required a manual refresh to pick up the new profile).
@@ -508,6 +510,10 @@ async function syncMilestoneClaimToDb(userId: string, monthNum: number, mileston
   }
 }
 
+interface VaultLoad { userId: string; done: Promise<void>; again?: Promise<void> }
+/** The load in progress, if any. */
+let vaultLoad: VaultLoad | null = null;
+
 export const useVaultStore = create<VaultState>((set, get) => ({
   dailyCard: null,
   hasClaimed: false,
@@ -519,6 +525,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   revealPackMeta: null,
   isLoading: false,
   hasLoadedData: false,
+  loadFailed: false,
   loadedUserId: null,
   tokenBalance: 0,
   supplyMap: {},
@@ -751,7 +758,22 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
     if (get().hasLoadedData && !force && get().loadedUserId === userId) return;
 
+    // Several screens ask at once on arrival. They share one load. A forced refresh waits for it, then
+    // reads again, because it's asked for right after something changed.
+    if (vaultLoad?.userId === userId) {
+      if (!force) return vaultLoad.done;
+      vaultLoad.again ??= vaultLoad.done.then(() => get().loadVaultData(true));
+      return vaultLoad.again;
+    }
+    let finish = () => {};
+    const thisLoad: VaultLoad = { userId, done: new Promise<void>((resolve) => { finish = resolve; }) };
+    vaultLoad = thisLoad;
+
+    // Another player's cards never stand in for this one's.
+    if (get().loadedUserId && get().loadedUserId !== userId) set({ collection: [], hasLoadedData: false, loadedUserId: null });
     set({ isLoading: true });
+    let loaded = false;
+    const stillSignedIn = async () => (await supabase.auth.getSession()).data.session?.user.id === userId;
     try {
       const { getDayIndex } = await import('../utils/dayCalc');
       const { initAdminConfig } = await import('../utils/adminConfig');
@@ -772,23 +794,31 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         profileRes = await supabase.from('profiles').select('tokens, daily_standard_purchased, daily_premium_purchased, last_purchase_day, has_onboarded, streak_count, total_pulls, pulls_since_rare_plus, total_burns, unlocked_skins, display_name, username, avatar_url').eq('id', userId).single();
       }
 
-      // Helper function to fetch full collection across all pages (bypassing Supabase 1,000 row default cap)
+      // No row yet is normal for a brand-new guest. Anything else is a failed read, not an empty account.
+      if (profileRes.error && profileRes.error.code !== 'PGRST116') throw new Error(`Profile didn't load: ${profileRes.error.message}`);
+
+      // The whole collection, 1,000 rows at a time. The order keeps a card from being skipped or repeated between pages.
+      // A failed page is retried, then thrown: a partial collection must never look like a complete one.
       const fetchAllVaultCards = async (uid: string) => {
-        let allCards: any[] = [];
-        let from = 0;
+        const allCards: any[] = [];
         const pageSize = 1000;
-        while (true) {
-          const { data, error } = await supabase
-            .from('vault_collections')
-            .select('*')
-            .eq('owner_id', uid)
-            .range(from, from + pageSize - 1);
-          if (error || !data || data.length === 0) break;
-          allCards.push(...data);
-          if (data.length < pageSize) break;
-          from += pageSize;
+        for (let from = 0; ; from += pageSize) {
+          let page: any[] | null = null;
+          for (let attempt = 0; !page; attempt++) {
+            const { data, error } = await supabase
+              .from('vault_collections')
+              .select('*')
+              .eq('owner_id', uid)
+              .order('claimed_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, from + pageSize - 1);
+            if (!error && data) page = data;
+            else if (attempt >= 2) throw new Error(`Cards didn't load: ${error?.message ?? 'no data'}`);
+            else await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+          }
+          allCards.push(...page);
+          if (page.length < pageSize) return allCards;
         }
-        return allCards;
       };
 
       const [
@@ -809,6 +839,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         supabase.from('gameplay_reward_payouts').select('song_id, tier').eq('user_id', userId).range(0, 9999),
       ]);
       
+      if (!(await stillSignedIn())) return;
       const profile = profileRes.data;
       const supplyData = supplyRes.data;
 
@@ -994,6 +1025,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       const validMappedCards = mappedCards.filter(c => c && c.card);
       const currentBurns = profileRes?.data?.total_burns ?? (parseInt(localStorage.getItem('th3vault_total_burns') || '0', 10) || 0);
       const calculatedScore = calculatePrestigeScore(validMappedCards, currentStreak, currentPulls, currentBurns);
+      if (!(await stillSignedIn())) return;
       // Single set to update collection and computed prestige score simultaneously
       set({ 
         collection: validMappedCards,
@@ -1001,6 +1033,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         prestigeScore: calculatedScore,
         echoPrestigeScore: calculatedScore
       });
+      loaded = true;
 
       // --- USER PROGRESS MERGING & MIGRATION ---
       const MEDAL_ORDER = ['', 'NONE', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM'] as const;
@@ -1240,8 +1273,14 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         claimedRewards: finalClaimedRewards,
       });
 
+    } catch (err) {
+      console.error('[Vault] Load failed:', err);
     } finally {
-      set({ isLoading: false, hasLoadedData: true, loadedUserId: userId });
+      if (loaded) set({ isLoading: false, hasLoadedData: true, loadFailed: false, loadedUserId: userId });
+      // Keep whatever was already on screen, and leave it open to be tried again.
+      else set({ isLoading: false, ...(await stillSignedIn() ? { loadFailed: true } : {}) });
+      if (vaultLoad === thisLoad) vaultLoad = null;
+      finish();
     }
   },
 
@@ -1602,6 +1641,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     revealPackMeta: null,
     isLoading: false,
     hasLoadedData: false,
+    loadFailed: false,
     loadedUserId: null,
     tokenBalance: 0,
     supplyMap: {},
