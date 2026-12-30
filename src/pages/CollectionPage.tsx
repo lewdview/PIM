@@ -12,6 +12,7 @@ import TrackDetailModal from '../components/trackDetail/TrackDetailModal';
 import MobileCardActionSheet from '../components/MobileCardActionSheet';
 import FusionAnimation from '../components/FusionAnimation';
 import { type OwnedCard, fuseDuplicates, sellCard } from '../services/vaultService';
+import VaultLoadNotice from '../components/VaultLoadNotice';
 import { useVaultStore } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { RARITIES, RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../utils/rarity';
@@ -51,6 +52,7 @@ export default function CollectionPage() {
   const supplyMap = useVaultStore((s) => s.supplyMap);
   const streakCount = useVaultStore((s) => s.streakCount);
   const echoPrestigeScore = useVaultStore((s) => s.echoPrestigeScore);
+  const hasLoadedData = useVaultStore((s) => s.hasLoadedData);
   const { addToCollection, removeFromCollection, loadVaultData } = useVaultStore();
 
   const [, setLocation] = useLocation();
@@ -249,7 +251,7 @@ export default function CollectionPage() {
                   ? `${stats.bombshellUniqueCovers} COVERS (${stats.bombshellUniqueDays}/365 DAYS)` 
                   : setFilter === 'gen-1'
                   ? `${stats.gen1Unique} / 365 GEN-1 UNIQUE`
-                  : `${stats.gen0Unique} / 365 GEN-0 UNIQUE`}
+                  : `${hasLoadedData || collection.length ? stats.gen0Unique : "…"} / 365 GEN-0 UNIQUE`}
               </span>
             </div>
             <div className="sticker-gun-tag sticker-slits" style={{ background: 'var(--color-neon-gold)', '--slit-color': 'rgba(0,0,0,0.2)', transform: 'rotate(2deg)', padding: '4px 10px' } as any}>
@@ -411,8 +413,10 @@ export default function CollectionPage() {
         </div>
       </div>
 
+      <VaultLoadNotice />
+
       {/* Cards Grid */}
-      {filtered.length === 0 ? (
+      {!hasLoadedData && collection.length === 0 ? null : filtered.length === 0 ? (
         <div
           className="flex flex-col items-center justify-center py-16 rounded-xl"
           style={{ background: 'var(--color-surface-3)', border: '1px solid var(--color-border-subtle)' }}
