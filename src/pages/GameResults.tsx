@@ -11,7 +11,7 @@ import { claimCardForRun, contestCardForSong } from "@/lib/audiusCards";
 import { weekStart } from "@/lib/audiusContest";
 import type { WeeklyCardState } from "@/pages/results/OnDemandResults";
 import { DELUXE_UNLOCK_ACCURACY, contestBaseSongId, deluxeSongId, hasEarnedDeluxe, hasEarnedSongDeluxe, isDeluxeSongId, isDeluxeUnlocked, markDeluxeEarned, markSongDeluxeEarned } from "@/lib/deluxe";
-import { useVaultStore, ownsCardForDay, isAwardPlayUnlocked, getShardsForDay } from "@/store/useVaultStore";
+import { useVaultStore, ownsCardForDay, getShardsForDay, SONG_SHARDS_NEEDED } from "@/store/useVaultStore";
 import CampaignResults from "./campaign/CampaignResults";
 import { supabase } from "@/services/supabaseClient";
 import { purchasePack, getLastPurchasePackError, requestRunToken, submitGameplayRecord, type OwnedCard } from "@/services/vaultService";
@@ -559,10 +559,9 @@ export default function Results() {
 
   // Card ownership check (centralized) + Award Play unlock (10 shards for this song)
   const ownsCard = song ? ownsCardForDay(collection, song.day) : false;
-  const awardUnlocked = song ? isAwardPlayUnlocked(fragments, song.day) : false;
   const shardCount = song ? getShardsForDay(fragments, song.day) : 0;
 
-  // The card or 10 shards of the song, at normal difficulty with no modifier. A Gen 1 weekly song is open to everyone.
+  // The song's card, at normal difficulty with no modifier. A Gen 1 weekly song is open to everyone.
   const openToAll = rewards[0]?.id === 'score_gen1';
   const activeMod = sessionStorage.getItem(`active_modifier_type_${songId}`);
   const hasModifier = activeMod && activeMod !== 'none';
@@ -570,13 +569,13 @@ export default function Results() {
   const diffVal = diffOverride ? parseInt(diffOverride, 10) : NaN;
   // Difficulty modifier only disqualifies in Award Play (fromFreePlay)
   const hasDiffModified = fromFreePlay && !isNaN(diffVal) && song && diffVal !== song.difficultyLevel;
-  const isEligibleForReward = (openToAll || ownsCard || awardUnlocked) && !hasModifier && !hasDiffModified;
+  const isEligibleForReward = (openToAll || ownsCard) && !hasModifier && !hasDiffModified;
 
   const rOpts = loadOpts();
   const isPractice = !!rOpts.noteGenerationSource && rOpts.noteGenerationSource !== 'auto';
   const blockedReason = hasModifier || hasDiffModified
     ? 'Score rewards need normal difficulty and no modifier card'
-    : `Get this song’s card, or 10 of its shards, to earn cards by score. You have ${shardCount} of 10`;
+    : `Get this song’s card to earn cards by score. Packs also drop shards, and ${SONG_SHARDS_NEEDED} make the card. You have ${shardCount}`;
 
   // ── ON-DEMAND path (cleared and failed, classic and avant-garde) ────────
   return (

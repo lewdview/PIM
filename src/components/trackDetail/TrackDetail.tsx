@@ -16,7 +16,7 @@ import { DELUXE_UNLOCK_ACCURACY, deluxeSongId, isDeluxeUnlocked, loadEarnedDelux
 import { useAuthStore } from '@/store/useAuthStore';
 import type { OwnedCard } from '../../services/vaultService';
 import { useGlobalPlayer } from '../../store/useGlobalPlayer';
-import { useVaultStore, ownsDropForDay } from '../../store/useVaultStore';
+import { useVaultStore, ownsDropForDay, getShardsForDay, SONG_SHARDS_NEEDED } from '../../store/useVaultStore';
 import { RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../../utils/rarity';
 import { getCoverUrlForRarity, useSmartCoverArt } from '../../utils/rarityArtwork';
 import { getBombshellCoverUrl, getOwnBombshellCoverFile, isBombshellCard } from '../../utils/bombshellCards';
@@ -72,6 +72,7 @@ export default function TrackDetail({
   const { song, songId, ownedCopies, isOwned, unlockedCovers, stats, today } = data;
 
   const collection = useVaultStore((s) => s.collection);
+  const fragments = useVaultStore((s) => s.fragments);
   const equippedCardId = useVaultStore((s) => s.equippedCardId);
   const setPreferredCardCover = useVaultStore((s) => s.setPreferredCardCover);
   const silentClaimDailyDrop = useVaultStore((s) => s.silentClaimDailyDrop);
@@ -175,7 +176,7 @@ export default function TrackDetail({
     ? `Day ${day} hasn't been released yet.`
     : isChapter
       ? 'Replaying a cleared stage needs the card.'
-      : 'Own this card to play it. Find it in packs or the vault.';
+      : `Get its card to play. You have ${getShardsForDay(fragments, day)} of ${SONG_SHARDS_NEEDED} shards.`;
 
   const handlePlay = async (opts: { deluxe?: boolean; exportVideo?: boolean } = {}) => {
     if (!canPlay || !song) return;
@@ -290,8 +291,8 @@ export default function TrackDetail({
 
   // A Gen 1 card (or a weekly song, which only exists in Gen 1) shows its real printed front.
   const gen1Copy = !previewRarity && coverMode === 'copy' && focused && isGen1Card(focused) ? focused : null;
-  const gen1Face = gen1Copy?.card ?? (weekly ? (focused?.card ?? weeklyVaultCard(`genone-${day}`, isBoxTopper(day) ? 'legendary' : 'uncommon')) : null);
-  const focusedGen1 = gen1Face ? gen1Number(day) : null;
+  const gen1Face = gen1Copy?.card ?? (focused?.card.fromShards && !previewRarity ? focused.card : null) ?? (weekly ? (focused?.card ?? weeklyVaultCard(`genone-${day}`, isBoxTopper(day) ? 'legendary' : 'uncommon')) : null);
+  const focusedGen1 = gen1Face && !gen1Face.fromShards ? gen1Number(day) : null;
 
   const identity = (
     <div className="space-y-3 mb-6">

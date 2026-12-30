@@ -162,7 +162,6 @@ interface VaultState {
   setDailyCard: (card: VaultCard | null) => void;
   setHasClaimed: (claimed: boolean) => void;
   silentClaimDailyDrop: (day: number) => Promise<OwnedCard | null>;
-  grantCardShards: (card: OwnedCard | null | undefined) => Promise<void>;
   setCollection: (cards: OwnedCard[]) => void;
   addToCollection: (cards: OwnedCard[]) => void;
   removeFromCollection: (ownedId: string) => void;
@@ -197,7 +196,6 @@ interface VaultState {
   // Database Sync Actions
   syncHighScore: (songId: string, score: number, accuracy: number, maxCombo: number, medal: string, telemetry?: any, runToken?: string) => Promise<void>;
   syncMedal: (songId: string, medal: string) => Promise<void>;
-  syncFragments: (songId: string, count: number) => Promise<void>;
   syncMilestoneClaim: (monthNum: number, milestoneNum: number) => Promise<void>;
   syncCampaignClear: (songId: string, medal: string, score: number) => Promise<void>;
   syncClaimedRewards: (songId: string, tiers: string[]) => void;
@@ -302,153 +300,34 @@ export function getHighestOwnedCard(
   return best;
 }
 
-// ── Award Play shard helpers ────────────────────────────────────────────────
-// Shards are earned per song from pack pulls (common 2 / uncommon 3 / rare 5 /
-// legendary+mythic 10) and recorded in the fragments map. 10 shards unlocks
-// Award Play for that song: high scores earn prize packs.
+// ── Song shards ─────────────────────────────────────────────────────────────
+// Every card pulled drops shards on one random song the player doesn't own, and the tenth turns into that
+// song's card. The server picks and counts them (song_shards, migration 20261230040000), so this only reads.
 
-export const AWARD_PLAY_SHARD_THRESHOLD = 10;
+export const SONG_SHARDS_NEEDED = 10;
+const shardKey = (day: number) => `card-${day}`;
 
-/** Shard gain per card rarity — single source of truth for the shard economy. */
-export const SHARD_GAIN_BY_RARITY: Record<string, number> = {
-  common: 2,
-  uncommon: 3,
-  rare: 5,
-  legendary: 10,
-  mythic: 10,
-};
-
-/** Shards earned when a card of the given rarity is granted (pack pull or silent claim). */
-export function shardGainForRarity(rarity: string | undefined | null): number {
-  return SHARD_GAIN_BY_RARITY[String(rarity || 'common').toLowerCase()] ?? 2;
+/** Shards saved up toward a song the player doesn't own yet. */
+export function getShardsForDay(fragments: Record<string, number> | null | undefined, day: number): number {
+  return fragments?.[shardKey(day)] ?? 0;
 }
 
-/** Read one fragments bucket, treating missing/non-numeric as 0. */
-function shardBucket(
-  fragments: Record<string, number> | null | undefined,
-  key: string
-): number {
-  if (!fragments) return 0;
-  const v = fragments[key];
-  return typeof v === 'number' && v > 0 ? v : 0;
-}
-
-/**
- * Gen-0 shard count for a 365 day: the `card-{day}` bucket, with the legacy
- * `day-*` key spellings as aliases of that same gen-0 count.
- */
-export function getGen0ShardsForDay(
-  fragments: Record<string, number> | null | undefined,
-  day: number
-): number {
-  if (!fragments || !Number.isFinite(day)) return 0;
-  return Math.max(
-    shardBucket(fragments, `card-${day}`),
-    shardBucket(fragments, `day-${String(day).padStart(3, '0')}`),
-    shardBucket(fragments, `day-${day}`)
-  );
-}
-
-/**
- * Bombshell shard count for a 365 day: the `bombshell-{day}` bucket.
- * Bombshell shards are their own count, like bombshell supply — they
- * never add into the gen-0 numbers.
- */
-export function getBombshellShardsForDay(
-  fragments: Record<string, number> | null | undefined,
-  day: number
-): number {
-  if (!fragments || !Number.isFinite(day)) return 0;
-  return shardBucket(fragments, `bombshell-${day}`);
-}
-
-/** Gen 1 shard count for a 365 day: the `genone-{day}` bucket. Its own count, like Bombshells. */
-export function getGen1ShardsForDay(
-  fragments: Record<string, number> | null | undefined,
-  day: number
-): number {
-  if (!fragments || !Number.isFinite(day)) return 0;
-  return shardBucket(fragments, `genone-${day}`);
-}
-
-/**
- * Award Play shard count for a 365 day: the highest of the day's three separate
- * counts (gen-0, bombshell and gen-1). The buckets are never summed — either
- * set's count reaching the threshold on its own unlocks Award Play.
- */
-export function getShardsForDay(
-  fragments: Record<string, number> | null | undefined,
-  day: number
-): number {
-  return Math.max(
-    getGen0ShardsForDay(fragments, day),
-    getBombshellShardsForDay(fragments, day),
-    getGen1ShardsForDay(fragments, day)
-  );
-}
-
-/** True when the song has enough shards to unlock Award Play prizes. */
-export function isAwardPlayUnlocked(
-  fragments: Record<string, number> | null | undefined,
-  day: number
-): boolean {
-  return getShardsForDay(fragments, day) >= AWARD_PLAY_SHARD_THRESHOLD;
-}
-
-// Loading a big vault can top up hundreds of songs. Sent all at once, they use up the browser's connections and
-// other files fail to load, and two saves for one song can both insert. So three go out at a time.
-const fragmentQueue: (() => Promise<void>)[] = [];
-let fragmentWorkers = 0;
-function syncUserFragmentToDb(userId: string, songId: string, count: number): Promise<void> {
-  return new Promise((resolve) => {
-    fragmentQueue.push(() => saveUserFragment(userId, songId, count).finally(resolve));
-    if (fragmentWorkers >= 3) return;
-    fragmentWorkers++;
-    void (async () => {
-      for (let job = fragmentQueue.shift(); job; job = fragmentQueue.shift()) await job();
-      fragmentWorkers--;
-    })();
-  });
-}
-
-async function saveUserFragment(userId: string, songId: string, count: number) {
-  if (!userId || !songId) return;
-  try {
-    // 1. Query for existing fragment record using the actual database columns (fragment_id, amount)
-    const { data: existing, error: selectErr } = await supabase
-      .from('user_fragments')
-      .select('id, amount')
-      .eq('user_id', userId)
-      .eq('fragment_id', songId)
-      .order('amount', { ascending: false })
-      .limit(1) // Some songs were saved twice in the past; the highest count is the real one.
-      .maybeSingle();
-
-    if (selectErr) {
-      // If table or column doesn't exist, exit quietly
-      return;
-    }
-
-    if (existing?.id) {
-      // Update existing record
-      await supabase
-        .from('user_fragments')
-        .update({ amount: count, acquired_at: new Date().toISOString() })
-        .eq('id', existing.id);
-    } else {
-      // Insert new record
-      await supabase
-        .from('user_fragments')
-        .insert({
-          user_id: userId,
-          fragment_id: songId,
-          amount: count,
-          acquired_at: new Date().toISOString()
-        });
-    }
-  } catch (err) {
-    console.warn('[VaultSync] Fragment DB sync failed (non-fatal):', err);
+/** Counts after these pulls. Each pull carries the server's total, in the order they were dealt. */
+function withShards(fragments: Record<string, number>, cards: (OwnedCard | null | undefined)[]): Record<string, number> {
+  const next = { ...fragments };
+  for (const c of cards) {
+    if (c?.card?.day) delete next[shardKey(c.card.day)]; // It's theirs now, and its shards moved on.
+    if (c?.shards) next[shardKey(c.shards.day)] = c.shards.total;
   }
+  return next;
+}
+
+/** Cards that ten shards completed come attached to the pull that finished them. Put them in the collection too. */
+async function addFinishedCards(cards: (OwnedCard | null | undefined)[]) {
+  const rows = cards.flatMap((c) => (c?.shards?.card ? [c.shards.card] : []));
+  if (rows.length === 0) return;
+  const { mapEdgeCards } = await import('../services/vaultService');
+  useVaultStore.getState().addToCollection(await mapEdgeCards(rows));
 }
 
 async function syncCampaignClearToDb(userId: string, songId: string, medal: string, score: number) {
@@ -595,20 +474,6 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   setDailyCard: (card) => set({ dailyCard: card }),
   setHasClaimed: (claimed) => set({ hasClaimed: claimed }),
-  // Grant shards for a newly-granted card (silent claims, etc.) — same economy
-  // as pack pulls. Without this, a silently-claimed card leaves its song short
-  // of the 10-shard Award Play unlock and prizes silently never fire.
-  grantCardShards: async (card: OwnedCard | null | undefined) => {
-    const key = card?.card?.id;
-    if (!card || !key) return;
-    const gain = shardGainForRarity((card.card as { rarity?: string }).rarity);
-    const oldTotal = get().fragments[key] ?? 0;
-    const newTotal = Math.min(10, oldTotal + gain);
-    if (newTotal > oldTotal) {
-      await get().syncFragments(key, newTotal);
-    }
-  },
-
   silentClaimDailyDrop: async (day: number) => {
     const currentState = get();
 
@@ -634,20 +499,19 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       const { claimDailyCard } = await import('../services/vaultService');
       const card = await claimDailyCard(day);
       if (card) {
+        void addFinishedCards([card]);
         set((state) => {
           const filtered = state.collection.filter(c => c && c.id !== card.id);
           const nextCollection = [...filtered, card];
           const newScore = calculatePrestigeScore(nextCollection, state.streakCount, state.totalPulls, state.totalBurns);
           return {
             collection: nextCollection,
+            fragments: withShards(state.fragments, [card]),
             hasClaimed: true,
             prestigeScore: newScore,
             echoPrestigeScore: newScore,
           };
         });
-        // Silent grants must carry shards too — otherwise the song sits under
-        // the 10-shard Award Play unlock and prizes never fire.
-        await get().grantCardShards(card);
       }
       return card;
     } else {
@@ -661,18 +525,19 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
       const card = await silentClaimGuestDailyCard(day);
       if (card) {
+        void addFinishedCards([card]);
         set((state) => {
           const exists = state.collection.some(c => c && c.id === card.id);
           const nextCollection = exists ? state.collection : [...state.collection, card];
           const newScore = calculatePrestigeScore(nextCollection, state.streakCount, state.totalPulls, state.totalBurns);
           return {
             collection: nextCollection,
+            fragments: withShards(state.fragments, [card]),
             hasClaimed: true,
             prestigeScore: newScore,
             echoPrestigeScore: newScore,
           };
         });
-        await get().grantCardShards(card);
       }
       return card;
     }
@@ -686,7 +551,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       echoPrestigeScore: newScore,
     };
   }),
-  addToCollection: (cards) => set((state) => {
+  addToCollection: (cards) => { void addFinishedCards(cards); set((state) => {
     const valid = cards.filter(c => c && c.card);
     const existingIds = new Set(state.collection.map(c => c.id));
     const uniqueNewCards = valid.filter(c => !existingIds.has(c.id));
@@ -694,10 +559,11 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     const newScore = calculatePrestigeScore(nextCollection, state.streakCount, state.totalPulls, state.totalBurns);
     return {
       collection: nextCollection,
+      fragments: withShards(state.fragments, uniqueNewCards),
       prestigeScore: newScore,
       echoPrestigeScore: newScore,
     };
-  }),
+  }); },
   removeFromCollection: (ownedId) => set((state) => {
     const nextCollection = state.collection.filter(c => c && c.id !== ownedId && c.card);
     const newScore = calculatePrestigeScore(nextCollection, state.streakCount, state.totalPulls, state.totalBurns);
@@ -803,7 +669,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         fetchAllVaultCards(userId),
         supabase.from('global_supply').select('*').range(0, 9999),
         supabase.from('gameplay_records').select('*').eq('user_id', userId).range(0, 9999),
-        supabase.from('user_fragments').select('*').eq('user_id', userId).range(0, 9999),
+        supabase.from('song_shards').select('day, amount').eq('user_id', userId),
         supabase.from('campaign_milestone_claims').select('*').eq('user_id', userId).range(0, 9999),
         supabase.from('campaign_clears').select('song_id, medal, score').eq('user_id', userId).range(0, 9999),
         supabase.from('gameplay_reward_payouts').select('song_id, tier').eq('user_id', userId).range(0, 9999),
@@ -973,7 +839,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
            return {
              id: c.id,
              cardId: parent.id,
-             card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+             card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell), fromShards: c.source === 'shards' || undefined },
              cardSet: cardSetOf(c, isBombshell),
              coverArtwork: parent.coverArtwork,
              source: c.source,
@@ -983,6 +849,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
              isEcho: c.is_echo,
              echoGeneration: c.echo_generation,
              echoSourceDay: c.echo_source_day,
+             shards: c.shards ?? undefined,
              proof: sanitizedProof,
              ultraReward: c.ultra_reward,
              blockchainStatus: c.blockchain_status,
@@ -1026,16 +893,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       // The payouts ledger is the only record of score rewards. Read them through src/lib/scoreRewards.ts.
       for (const row of payoutsRes.data ?? []) (dbClaimedRewards[row.song_id] ??= []).push(row.tier);
 
-      if (fragmentsRes.data && Array.isArray(fragmentsRes.data)) {
-        for (const row of fragmentsRes.data) {
-          const sId = row.song_id || row.fragment_id;
-          // `amount` holds the shards; `count` is an old column that is always 0. Shards only go up, so the highest row wins.
-          const cnt = Math.max(Number(row.amount) || 0, Number(row.count) || 0);
-          if (sId) {
-            dbFragments[sId] = Math.max(dbFragments[sId] ?? 0, cnt);
-          }
-        }
-      }
+      for (const row of fragmentsRes.data ?? []) dbFragments[shardKey(row.day)] = row.amount;
 
       if (milestonesRes.data && Array.isArray(milestonesRes.data)) {
         for (const row of milestonesRes.data) {
@@ -1103,14 +961,6 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           if (MEDAL_ORDER.indexOf(localMedal as any) > MEDAL_ORDER.indexOf(dbMedal as any)) {
             finalMedals[songId] = localMedal;
           }
-        } else if (key.startsWith('fragments_')) {
-          const songId = key.substring(10);
-          const localCount = parseInt(localStorage.getItem(key) || '0', 10);
-          const dbCount = dbFragments[songId] || 0;
-          if (localCount > dbCount) {
-            finalFragments[songId] = localCount;
-            syncUserFragmentToDb(userId, songId, localCount);
-          }
         } else if (key.startsWith('campaign_clear_')) {
           // Local clears the DB lacks (or holds at a lower medal/score) are pushed up.
           const songId = key.substring(15);
@@ -1175,49 +1025,12 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         console.warn('[Migrate] Error migrating guest cards:', err);
       }
 
-      // ── Award Play shard self-heal ──────────────────────────────────────
-      // Shards grant at pack-open time, but pulls from before the Oct 3
-      // economy (or a failed sync) can leave a song short of the shards its
-      // owned cards earned. Recompute the floor from the owned collection and
-      // top up anything below it. Additive only, capped at 10 per song, never
-      // reduces an existing count. Echo cards are excluded: burns don't grant.
-      {
-        const SHARD_GAIN_BY_RARITY: Record<string, number> = {
-          common: 2, uncommon: 3, rare: 5, legendary: 10, mythic: 10
-        };
-        const ownedFloor: Record<string, number> = {};
-        for (const oc of validMappedCards) {
-          if (!oc?.card || oc.isEcho) continue;
-          const key = (oc.card as { id?: string }).id;
-          if (!key) continue;
-          const gain = SHARD_GAIN_BY_RARITY[String(oc.card.rarity || 'common').toLowerCase()] ?? 0;
-          if (gain > 0) ownedFloor[key] = Math.min(10, (ownedFloor[key] ?? 0) + gain);
-        }
-        const healWrites: Promise<void>[] = [];
-        for (const [songId, floor] of Object.entries(ownedFloor)) {
-          if (floor > (finalFragments[songId] ?? 0)) {
-            finalFragments[songId] = floor;
-            healWrites.push(syncUserFragmentToDb(userId, songId, floor));
-          }
-        }
-        if (healWrites.length > 0) {
-          console.log(`[ShardHeal] Topping up ${healWrites.length} song(s) from owned collection.`);
-          Promise.allSettled(healWrites).then((results) => {
-            const failed = results.filter(r => r.status === 'rejected').length;
-            if (failed > 0) console.warn(`[ShardHeal] ${failed} shard sync(s) failed; will retry next login.`);
-          });
-        }
-      }
-
       // Keep localStorage in sync with merged database state
       Object.entries(finalHighScores).forEach(([songId, score]) => {
         localStorage.setItem(`hs_${songId}`, String(score));
       });
       Object.entries(finalMedals).forEach(([songId, medal]) => {
         localStorage.setItem(`medal_${songId}`, medal);
-      });
-      Object.entries(finalFragments).forEach(([songId, count]) => {
-        localStorage.setItem(`fragments_${songId}`, String(count));
       });
       Object.entries(finalMilestoneClaims).forEach(([k, val]) => {
         if (val) localStorage.setItem(k, 'true');
@@ -1419,18 +1232,6 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       return {};
     });
     // Medals are saved with actual gameplay scores in syncHighScore to avoid duplicate zero-score rows
-  },
-
-  syncFragments: async (songId, count) => {
-    set((state) => ({
-      fragments: { ...state.fragments, [songId]: count }
-    }));
-
-    const session = await supabase.auth.getSession();
-    const userId = session.data.session?.user.id;
-    if (userId) {
-      await syncUserFragmentToDb(userId, songId, count);
-    }
   },
 
   syncMilestoneClaim: async (monthNum, milestoneNum) => {

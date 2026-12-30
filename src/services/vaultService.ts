@@ -39,6 +39,8 @@ export interface VaultCard {
   maxSupply: number;
   cardSet?: CardSet;
   coverArtwork?: string;
+  /** A Shard card: finished from ten shards, never sold. Its own front and numbers. */
+  fromShards?: boolean;
 }
 
 // Helper to resolve supabase / local paths based on day_file_map (Task 2B: shared utility)
@@ -227,6 +229,8 @@ export interface OwnedCard {
   isEcho?: boolean;
   echoGeneration?: number;      // 0 = original, 1+ = echo
   echoSourceDay?: number;       // Day of the card that was burned to create this echo
+  /** The shards this pull dropped on a song the player didn't own. `card` is that song's card, when they finished it. */
+  shards?: { day: number; added: number; total: number; card?: Record<string, unknown> };
 }
 
 /** Generate NFT-compatible metadata (OpenSea standard) */
@@ -698,7 +702,7 @@ export async function purchasePack(category: PackCategory | ScoreStep, size: Pac
       return {
         id: c.id || crypto.randomUUID(),
         cardId: parent.id,
-        card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+        card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell), fromShards: c.source === 'shards' || undefined },
         source: c.source || `pack_${category}`,
         cardSet: cardSetOf(c, isBombshell),
         coverArtwork: parent.coverArtwork,
@@ -708,6 +712,7 @@ export async function purchasePack(category: PackCategory | ScoreStep, size: Pac
         isEcho: c.is_echo,
         echoGeneration: c.echo_generation,
         echoSourceDay: c.echo_source_day,
+        shards: c.shards ?? undefined,
         proof: sanitizedProof,
         ultraReward: c.ultra_reward,
         blockchainStatus: c.blockchain_status,
@@ -731,7 +736,7 @@ export async function mapEdgeCards(rawCards: any[]): Promise<OwnedCard[]> {
     return {
       id: c.id || crypto.randomUUID(),
       cardId: parent.id,
-      card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+      card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell), fromShards: c.source === 'shards' || undefined },
       source: c.source,
       cardSet: cardSetOf(c, isBombshell),
       coverArtwork: parent.coverArtwork,
@@ -741,6 +746,7 @@ export async function mapEdgeCards(rawCards: any[]): Promise<OwnedCard[]> {
       isEcho: c.is_echo,
       echoGeneration: c.echo_generation,
       echoSourceDay: c.echo_source_day,
+      shards: c.shards ?? undefined,
       proof: c.proof,
       ultraReward: c.ultra_reward,
       blockchainStatus: c.blockchain_status,
@@ -1123,7 +1129,7 @@ export async function buyWithSparks(packType: PackCategory, size: PackSize = 'si
       return {
         id: c.id || crypto.randomUUID(),
         cardId: parent.id,
-        card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+        card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell), fromShards: c.source === 'shards' || undefined },
         source: c.source || packType,
         cardSet: cardSetOf(c, isBombshell),
         coverArtwork: parent.coverArtwork,
@@ -1133,6 +1139,7 @@ export async function buyWithSparks(packType: PackCategory, size: PackSize = 'si
         isEcho: c.is_echo,
         echoGeneration: c.echo_generation,
         echoSourceDay: c.echo_source_day,
+        shards: c.shards ?? undefined,
         proof: sanitizedProof,
         ultraReward: c.ultra_reward,
         blockchainStatus: c.blockchain_status,
@@ -1344,7 +1351,7 @@ export async function redeemBonusCode(code: string): Promise<{ success: boolean;
           const mappedCard: OwnedCard = {
             id: c.id || crypto.randomUUID(),
             cardId: parent.id,
-            card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+            card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell), fromShards: c.source === 'shards' || undefined },
             cardSet: cardSetOf(c, isBombshell),
             coverArtwork: parent.coverArtwork,
             source: c.source || 'promo_code',
@@ -1354,6 +1361,7 @@ export async function redeemBonusCode(code: string): Promise<{ success: boolean;
             isEcho: !!c.is_echo,
             echoGeneration: c.echo_generation,
             echoSourceDay: c.echo_source_day,
+            shards: c.shards ?? undefined,
             proof: c.proof,
             ultraReward: c.ultra_reward,
             blockchainStatus: c.blockchain_status || 'offchain',
@@ -1369,7 +1377,7 @@ export async function redeemBonusCode(code: string): Promise<{ success: boolean;
             return {
               id: c.id || crypto.randomUUID(),
               cardId: parent.id,
-              card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell) },
+              card: { ...parent, rarity: c.rarity, cardSet: cardSetOf(c, isBombshell), fromShards: c.source === 'shards' || undefined },
               cardSet: cardSetOf(c, isBombshell),
               coverArtwork: parent.coverArtwork,
               source: c.source || 'promo_code',
@@ -1379,6 +1387,7 @@ export async function redeemBonusCode(code: string): Promise<{ success: boolean;
               isEcho: !!c.is_echo,
               echoGeneration: c.echo_generation,
               echoSourceDay: c.echo_source_day,
+              shards: c.shards ?? undefined,
               proof: c.proof,
               ultraReward: c.ultra_reward,
               blockchainStatus: c.blockchain_status || 'offchain',

@@ -8,7 +8,7 @@ import {
   ArrowLeft, Bomb, Sparkles, Zap, Image as ImageIcon,
   Trophy, ChevronRight, Moon, Sun, Package, Puzzle, Check, Loader2, Lock,
 } from 'lucide-react';
-import { useVaultStore, AWARD_PLAY_SHARD_THRESHOLD } from '../store/useVaultStore';
+import { useVaultStore, SONG_SHARDS_NEEDED } from '../store/useVaultStore';
 import { useAuthStore } from '../store/useAuthStore';
 import {
   getBombshellCoverUrl,
@@ -338,24 +338,22 @@ export default function BombshellsPage() {
           transition={{ duration: 0.6 }}
           className="mb-12"
         >
-          <SectionTitle icon={Puzzle} title="Shards & award play" accent="#ffd700"
-            sub="Bombshell packs drop shards. Shards unlock the stakes." />
+          <SectionTitle icon={Puzzle} title="Shards" accent="#ffd700"
+            sub="Every card you pull helps you finish another one." />
           <div className="p-5 md:p-6 rounded-xl bg-white/[0.03] border border-[#ffd700]/25">
             <div className="flex flex-col md:flex-row md:items-center gap-4">
               <div className="flex-1">
                 <div className="text-sm text-white/70 leading-relaxed">
-                  Every bombshell pull grants shards for that day
-                  <span className="font-mono text-white/40"> (bombshell-{'{day}'})</span> —
-                  common 2, uncommon 3, rare 5, legendary &amp; mythic 10.
+                  Every card you pull drops shards on a random song you don’t own: 2 for a Common, 3 for an
+                  Uncommon, 5 for a Rare, and 10 for a Legendary or Mythic.
                 </div>
                 <div className="mt-2 text-sm text-white/70 leading-relaxed">
-                  Collect <span className="font-bold text-[#ffd700]">{AWARD_PLAY_SHARD_THRESHOLD} shards</span> for a
-                  day and its <span className="font-bold">Award Play</span> unlocks — play the owned card for score prizes.
+                  At <span className="font-bold text-[#ffd700]">{SONG_SHARDS_NEEDED} shards</span> you get that song’s card, and it’s yours to play.
                 </div>
               </div>
               <div className="flex-shrink-0 flex items-center gap-2 px-4 py-3 rounded-lg bg-[#ffd700]/10 border border-[#ffd700]/40">
                 <Trophy size={20} className="text-[#ffd700]" />
-                <span className="font-mono text-sm font-bold text-[#ffd700]">10 = UNLOCKED</span>
+                <span className="font-mono text-sm font-bold text-[#ffd700]">10 = A CARD</span>
               </div>
             </div>
           </div>

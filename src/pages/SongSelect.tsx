@@ -5,7 +5,7 @@ import { loadCatalog, isSongTimeLocked, getModifierForSong } from "@/game/api";
 import type { GameSong } from "@/game/api";
 import { audioManager } from "@/game/audio";
 import { getActiveTheme } from "@/lib/options";
-import { useVaultStore, ownsCardForDay, ownsDropForDay, isAwardPlayUnlocked, getShardsForDay, AWARD_PLAY_SHARD_THRESHOLD } from "../store/useVaultStore";
+import { useVaultStore, ownsCardForDay, ownsDropForDay, getShardsForDay, SONG_SHARDS_NEEDED } from "../store/useVaultStore";
 import { getFeaturedDay, getMonthNumFromDay, getRelativeDay } from "../utils/dayCalc";
 import { CHAPTERS, type ChapterMeta } from "@/game/campaign";
 import { getMedalForSong, getHighScore, getScoreHistory } from "@/game/progress";
@@ -952,31 +952,10 @@ export default function SongSelect() {
                         🔒 Play locked // card required
                       </div>
                       <div className="font-mono text-[9.5px] text-white/65 mt-1 uppercase">
-                        Own this card to play — find it in packs or the vault
+                        {`Get its card to play. ${getShardsForDay(fragments, selected?.day ?? 0)} of ${SONG_SHARDS_NEEDED} shards so far`}
                       </div>
                     </div>
-                  ) : selected && (() => {
-                    const shards = getShardsForDay(fragments, selected.day);
-                    const unlocked = isAwardPlayUnlocked(fragments, selected.day);
-                    return (
-                      <div className={`hw-well p-4 text-center mb-4 ${unlocked ? 'border-[#FFB800]/45' : ''}`}>
-                        <div className={`font-mono text-xs font-black tracking-wider uppercase ${unlocked ? 'text-[#FFB800]' : 'text-white/75'}`}>
-                          {unlocked ? '🏆 Award play unlocked' : `◈ ${shards} / ${AWARD_PLAY_SHARD_THRESHOLD} shards`}
-                        </div>
-                        {!unlocked && (
-                          <div className="h-2 w-full bg-black/60 rounded-full overflow-hidden mt-2 mb-1 border border-white/10">
-                            <div className="h-full bg-gradient-to-r from-[#FFB800] to-[#FF3800] rounded-full transition-all duration-500"
-                              style={{ width: `${Math.min(100, (shards / AWARD_PLAY_SHARD_THRESHOLD) * 100)}%` }} />
-                          </div>
-                        )}
-                        <div className="font-mono text-[9.5px] text-white/60 mt-1 uppercase">
-                          {unlocked
-                            ? 'High scores earn prize packs'
-                            : 'Pull this card to unlock award play prizes'}
-                        </div>
-                      </div>
-                    );
-                  })()}
+                  ) : null}
 
                   <div className="flex flex-col sm:flex-row gap-3">
                     <button

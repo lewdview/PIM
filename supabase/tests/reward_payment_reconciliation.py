@@ -93,6 +93,8 @@ def stripe(key, owner=A, category='taste', **extra):
 class SettlementTests(unittest.TestCase):
     def setUp(self):
         sql('truncate vault_fulfillments,reward_restitution_approvals,gameplay_reward_payouts,vault_collections,global_supply,echo_pool,gameplay_records,campaign_clears,claw_purchases,claw_pulls,claw_credits,stripe_orders')
+        # These tests count exact cards. The shard tests turn the drops on.
+        sql('truncate song_shards; alter table vault_collections disable trigger drop_song_shards')
         sql('update profiles set tokens=0,tokens_earned_total=0,total_pulls=0,pulls_since_rare_plus=0,pity_counter=0')
 
     def record(self, owner=A, song='day-001', accuracy=98, medal='PLATINUM', age='0 minutes'):
@@ -100,7 +102,10 @@ class SettlementTests(unittest.TestCase):
                        (owner,song,accuracy,medal,age))[0][0])
 
     def reward(self, rec, tier='score_93', song='day-001', owner=A):
-        return begin(f'run:{owner}:{song}:{tier}', 'run_reward', tier, {'recordId': rec}, owner)
+        # Player A owns Day 1. The card is only there for the check, so the tests can count what gets paid.
+        own=sql("insert into vault_collections(owner_id,card_id,rarity,source) values(%s,'card-1','common','own') returning id",(A,))[0][0]
+        try: return begin(f'run:{owner}:{song}:{tier}', 'run_reward', tier, {'recordId': rec}, owner)
+        finally: sql('delete from vault_collections where id=%s',(own,))
 
     def test_browser_webhook_race_credits_tokens_once(self):
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
@@ -436,9 +441,78 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(sql('select count(*) from vault_collections')[0][0],0)
         self.assertEqual(sql('select supply from global_supply')[0][0],1)
 
-    def test_submitted_run_without_ownership_or_award_unlock_is_rejected(self):
+    def test_score_rewards_need_the_card_and_ignore_old_shards(self):
         rec=self.record(song='day-002')
+        sql("insert into user_fragments values(%s,'card-2',10)",(A,))
         with self.assertRaises(psycopg2.Error): self.reward(rec,song='day-002')
+
+    # ── Song shards ──
+    def pull(self, card='card-300', rarity='common', owner=A, source='pack_foil'):
+        return sql("insert into vault_collections(owner_id,card_id,rarity,source,is_echo) values(%s,%s,%s,%s,false) returning shards",(owner,card,rarity,source))[0][0]
+
+    def shards_on(self):
+        sql('truncate vault_collections; alter table vault_collections enable trigger drop_song_shards')
+
+    def test_shards_land_on_one_song_the_player_does_not_own(self):
+        for rarity,n in [('common',2),('uncommon',3),('rare',5)]:
+            self.setUp(); self.shards_on()
+            got=self.pull(rarity=rarity)
+            self.assertEqual((got['added'],got['total']),(n,n)); self.assertNotEqual(got['day'],300)
+            self.assertEqual(sql('select day,amount from song_shards where user_id=%s',(A,)),[(got['day'],n)])
+
+    def test_ten_shards_hand_over_the_card_once(self):
+        self.shards_on(); got=self.pull(rarity='legendary')
+        self.assertEqual(got['total'],10); self.assertEqual(got['card']['card_id'],f"card-{got['day']}")
+        self.assertEqual(sql("select card_id,rarity,edition,max_supply,shards from vault_collections where source='shards'"),[(f"card-{got['day']}",'common',1,None,None)])
+        self.assertEqual(sql('select count(*) from song_shards')[0][0],0)
+        self.assertEqual(sql('select card_id_rarity,supply from global_supply'),[(f"shard-{got['day']}",1)])
+
+    def test_shards_add_up_and_never_pass_nine_unfinished(self):
+        self.shards_on(); sql('insert into song_shards(user_id,day,amount) select %s,d,9 from generate_series(1,300) d where d<>300',(A,))
+        done=[g for g in (self.pull() for _ in range(30)) if g['total']==10]
+        self.assertGreater(len(done),10); self.assertTrue(all(g['added']==1 or g['day']>300 for g in done))
+        self.assertEqual(sql("select count(*),count(distinct card_id) from vault_collections where source='shards'")[0],(len(done),len(done)))
+
+    def test_pulling_a_card_moves_its_shards_on(self):
+        self.shards_on(); sql('insert into song_shards values(%s,300,4)',(A,))
+        got=self.pull(card='bombshell-300')
+        self.assertEqual(got['added'],6); self.assertEqual(sql('select count(*) from song_shards where day=300')[0][0],0)
+
+    def test_a_player_with_every_song_gets_no_shards(self):
+        sql("insert into vault_collections(owner_id,card_id,rarity,source) select %s,'card-'||d,'common','x' from generate_series(1,365) d",(A,))
+        sql('alter table vault_collections enable trigger drop_song_shards')
+        self.assertIsNone(self.pull()); self.assertEqual(sql('select count(*) from song_shards')[0][0],0)
+
+    def test_fusions_echoes_and_returned_cards_drop_nothing(self):
+        self.shards_on(); self.assertIsNone(self.pull(source='fusion'))
+        sql("insert into vault_collections(owner_id,card_id,rarity,source,is_echo) values(%s,'card-1','rare','pack_foil',true)",(A,))
+        sql("insert into vault_collections(owner_id,card_id,rarity,source,shards) values(%s,'card-1','rare','pack_foil','{\"day\":3}')",(A,))
+        self.assertEqual(sql('select count(*) from song_shards')[0][0],0)
+
+    def test_shard_cards_are_numbered_in_the_order_they_are_finished(self):
+        self.shards_on(); sql("insert into global_supply values('5-common',1000)")
+        for owner in (A,B):
+            sql("insert into vault_collections(owner_id,card_id,rarity,source,shards) select %s,'card-'||d,'common','x','{}' from generate_series(1,365) d where d<>5",(owner,))
+        self.assertEqual([self.pull(card='card-9',rarity='legendary',owner=o)['card']['edition'] for o in (A,B)],[1,2])
+
+    def test_a_hobby_box_pays_shards_in_one_settlement(self):
+        self.shards_on(); op=stripe('cs_box2',category='wax')
+        out=complete(op,[{**card(name=f'genone-{i%200+1}'),'_supply_key':f'genone-{i%200+1}-common'} for i in range(120)])
+        self.assertEqual(len(out['cards']),120); self.assertTrue(all(c['shards']['total']<=10 for c in out['cards']))
+        done=sum(1 for c in out['cards'] if c['shards']['total']==10)
+        self.assertEqual(sql("select count(*) from vault_collections where source='shards'")[0][0],done); self.assertGreater(done,5)
+        self.assertEqual(sql("select count(*) from (select card_id from vault_collections where source='shards' group by 1 having count(*)>1) z")[0][0],0)
+
+    def test_two_packs_at_once_keep_every_shard(self):
+        self.shards_on()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool: got=list(pool.map(lambda _: self.pull(),range(40)))
+        left=sql('select coalesce(sum(amount),0) from song_shards')[0][0]; done=sum(1 for g in got if g['total']==10)
+        self.assertEqual(sum(g['added'] for g in got), left+10*done)
+
+    def test_a_guest_keeps_shards_when_signing_up(self):
+        sql('insert into song_shards values(%s,5,7),(%s,6,2),(%s,5,3)',(B,B,A))
+        sql('select merge_song_shards(%s,%s)',(B,A))
+        self.assertEqual(sql('select day,amount from song_shards where user_id=%s order by 1',(A,)),[(5,7),(6,2)])
 
 
 def main():
@@ -452,7 +526,7 @@ def main():
         port=int(os.environ.get('PIM_TEST_PG_PORT','55462'))
         URI=f'postgresql://{os.environ.get("USER","agent")}@127.0.0.1:{port}/postgres'
         with open(Path(folder)/'server.log','w') as log:
-            process=subprocess.Popen([str(binaries/'postgres'),'-D',folder,'-h','127.0.0.1','-p',str(port),'-c','unix_socket_directories='],stdout=log,stderr=log)
+            process=subprocess.Popen([str(binaries/'postgres'),'-D',folder,'-h','127.0.0.1','-p',str(port),'-c','unix_socket_directories=','-c','timezone=UTC'],stdout=log,stderr=log)
             try:
                 for _ in range(100):
                     try: sql('select 1');break
@@ -460,7 +534,6 @@ def main():
                 sql(BOOTSTRAP)
                 sql('insert into auth.users values(%s),(%s)',(A,B))
                 sql('insert into profiles(id) values(%s),(%s)',(A,B))
-                sql("insert into user_fragments values(%s,'card-1',10)",(A,))
                 for name in ['20261104090000_claw_pulls.sql','20261106120000_gameplay_reward_payouts.sql','20261207090000_reward_payment_reconciliation.sql']:
                     sql((ROOT/'supabase/migrations'/name).read_text())
                 # Ensure the new migration can safely run twice.
@@ -472,7 +545,7 @@ def main():
                     add column if not exists is_anonymous boolean default false, add column if not exists created_at timestamptz default now();
                     alter table profiles add column if not exists display_name text, add column if not exists username text;
                     alter table stripe_orders add column if not exists pack_size text, add column if not exists currency text, add column if not exists completed_at timestamptz;""")
-                for name in ['20261217160000_player_invites.sql','20261229120000_friend_packs_and_gen1_dashboard.sql','20261229120000_friend_packs_and_gen1_dashboard.sql','20261229180000_score_rewards.sql','20261229180000_score_rewards.sql']:
+                for name in ['20261217160000_player_invites.sql','20261229120000_friend_packs_and_gen1_dashboard.sql','20261229120000_friend_packs_and_gen1_dashboard.sql','20261229180000_score_rewards.sql','20261229180000_score_rewards.sql','20261230040000_random_song_shards.sql','20261230040000_random_song_shards.sql']:
                     sql((ROOT/'supabase/migrations'/name).read_text())
                 result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(SettlementTests))
                 if not result.wasSuccessful(): raise SystemExit(1)

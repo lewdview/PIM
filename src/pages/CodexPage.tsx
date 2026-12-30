@@ -8,7 +8,7 @@ import {
 import PrizeRibbonSvg from '../components/ui/PrizeRibbonSvg';
 import { useLocation } from 'wouter';
 import { fetchAllCards, type VaultCard, type OwnedCard } from '../services/vaultService';
-import { useVaultStore, getGen0ShardsForDay } from '../store/useVaultStore';
+import { useVaultStore, getShardsForDay } from '../store/useVaultStore';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
 import { RARITY_CONFIG, type Rarity } from '../utils/rarity';
 import { isGen1Card, isGen1Live } from '../lib/gen1';
@@ -318,8 +318,8 @@ function CodexGridCardItem({
                 <span>Shards</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                   {hasClaimedAll && (
-                    <span title="5/5 Vault Gifts Obtained" style={{ color: '#f97316', fontWeight: 800, letterSpacing: '0.02em' }}>
-                      5/5 🎁
+                    <span title="Every score reward claimed" style={{ color: '#f97316', fontWeight: 800, letterSpacing: '0.02em' }}>
+                      🎁
                     </span>
                   )}
                   <span style={{ color: isOwned ? '#39FF14' : fragCount > 0 ? '#ffd700' : 'rgba(255,255,255,0.2)', fontWeight: 'bold' }}>
@@ -784,10 +784,7 @@ export default function CodexPage() {
   const today = getCurrentDay();
 
   const getFragmentsForDay = useCallback((day: number) => {
-    // The Codex is the gen-0 archive, so this is the gen-0 count only.
-    // Bombshell shards are a separate count (bombshell-{day}) and never
-    // add into gen-0 numbers.
-    return getGen0ShardsForDay(fragments, day);
+    return getShardsForDay(fragments, day);
   }, [fragments]);
 
   // Owned Gen-0 card IDs for quick lookup

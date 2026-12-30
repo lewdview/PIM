@@ -114,7 +114,7 @@ export default function CollectionPage() {
     for (const c of filtered) {
       if (!c.card) continue;
       const artKey = (c as any).coverArtwork || c.card.coverArtwork || '';
-      const key = `${c.cardId}-${c.card.rarity}${artKey ? `-${artKey}` : ''}`;
+      const key = `${c.cardId}-${c.card.fromShards ? 'shards' : c.card.rarity}${artKey ? `-${artKey}` : ''}`;
       if (!groups[key]) {
         groups[key] = [];
         order.push(key);
@@ -438,7 +438,7 @@ export default function CollectionPage() {
             const isFullSong = !audius;
             
             return (
-              <div key={`${mainCard.cardId}-${mainCard.card.rarity}`} className="relative group">
+              <div key={mainCard.id} className="relative group">
                 {/* Visual back stacks */}
                 {count > 2 && (
                   <div className="absolute inset-0 opacity-40 z-0 pointer-events-none" style={{ transform: 'translate(12px, 12px)' }}>
@@ -491,7 +491,7 @@ export default function CollectionPage() {
                     />
                     
                     {/* Edition Status badge */}
-                    {isGen1Card(mainCard) ? null : audius ? (
+                    {isGen1Card(mainCard) || mainCard.card.fromShards ? null : audius ? (
                       <div className="absolute bottom-1 right-1 z-30 pointer-events-none px-1.5 py-0.5 bg-black/85 border border-[#7C3AED]/60 text-[7px] font-black uppercase tracking-tighter text-[#c4b5fd] max-w-[70%] truncate" title={audiusInfo?.artist}>
                         {audiusInfo?.weekStart ? `WEEK OF ${audiusInfo.weekStart.slice(5)}` : 'WEEKLY TOP 5'}
                       </div>

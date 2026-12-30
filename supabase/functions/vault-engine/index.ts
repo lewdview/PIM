@@ -956,8 +956,8 @@ serve(async (req) => {
         // Previously: separate SELECT to check ownership, then DELETE later.
         // Now: single DELETE ... RETURNING * that fails if card doesn't exist or isn't owned.
         const { data: ownedCard, error: fetchErr } = await svc
-          .from('vault_collections').delete().eq('id', cardOwnedId).eq('owner_id', user.id).select('*').single();
-        if (fetchErr || !ownedCard) throw new Error('Card not found, not owned, or already burned');
+          .from('vault_collections').delete().eq('id', cardOwnedId).eq('owner_id', user.id).or('source.is.null,source.neq.shards').select('*').single();
+        if (fetchErr || !ownedCard) throw new Error('Card not found, already burned, or a Shard card, which can only be kept');
 
         // Get profile for anti-grind tracking
         const { data: prof } = await svc.from('profiles').select('*').eq('id', user.id).single();
@@ -1515,6 +1515,7 @@ serve(async (req) => {
         const { data: card, error: fetchErr } = await supabaseClient
           .from('vault_collections').select('*').eq('id', cardOwnedId).eq('owner_id', user.id).single();
         if (fetchErr || !card) throw new Error('Card not found or not owned');
+        if (card.source === 'shards') throw new Error('Shard cards can’t be upgraded');
         if (card.rarity === 'legendary' || card.rarity === 'mythic') throw new Error('Card already at max upgradeable tier');
 
         const cost = adminConfig?.rarityUpgradeCost || RARITY_UPGRADE_COST;
@@ -1564,6 +1565,10 @@ serve(async (req) => {
         // C3 FIX: Atomic delete-and-return to prevent double-spend race condition.
         const { data: cards, error: fetchErr } = await svc
           .from('vault_collections').delete().in('id', cardIds).eq('owner_id', user.id).select('*');
+        if (cards?.some((c: any) => c.source === 'shards')) {
+          await svc.from('vault_collections').insert(cards);
+          throw new Error('Shard cards can’t be fused');
+        }
         if (fetchErr || !cards || cards.length !== 3) throw new Error('Cards not found, not owned, or already consumed');
 
         // Verify all same card_id and rarity
@@ -1739,6 +1744,9 @@ serve(async (req) => {
           ? await svc.from('profiles').update(merged).eq('id', user.id)
           : await svc.from('profiles').insert({ id: user.id, ...merged });
         if (writeErr) throw new Error(`Failed to merge guest profile: ${writeErr.message}`);
+
+        const { error: shardErr } = await svc.rpc('merge_song_shards', { p_guest: guest.id, p_user: user.id });
+        if (shardErr) console.warn('[migrateGuestProfile] shards not merged:', shardErr.message);
 
         // Spend the guest's balance so the same guest can't be merged into a second account.
         await svc.from('profiles').update({ tokens: 0 }).eq('id', guest.id);

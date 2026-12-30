@@ -276,7 +276,7 @@ export default function ForgePage() {
 
   const sortedCollection = useMemo(() => {
     const rarityIdx: Record<string, number> = { mythic: 0, legendary: 1, rare: 2, uncommon: 3, common: 4 };
-    return [...collection].sort((a, b) => (rarityIdx[a.card.rarity] ?? 5) - (rarityIdx[b.card.rarity] ?? 5));
+    return collection.filter(c => !c.card.fromShards).sort((a, b) => (rarityIdx[a.card.rarity] ?? 5) - (rarityIdx[b.card.rarity] ?? 5));
   }, [collection]);
 
   // Filtered collection for burn station tabs
@@ -455,6 +455,7 @@ export default function ForgePage() {
   const fusableGroups = useMemo(() => {
     const groups: Record<string, OwnedCard[]> = {};
     for (const c of collection) {
+      if (c.card.fromShards) continue; // Shard cards can only be kept.
       const key = `${c.cardId}-${c.card.rarity}`;
       if (!groups[key]) groups[key] = [];
       groups[key].push(c);
@@ -464,7 +465,7 @@ export default function ForgePage() {
 
   // Upgradeable cards (not legendary or mythic)
   const upgradeableCards = useMemo(() =>
-    collection.filter(c => !['legendary', 'mythic'].includes(c.card.rarity)),
+    collection.filter(c => !c.card.fromShards && !['legendary', 'mythic'].includes(c.card.rarity)),
     [collection]
   );
 

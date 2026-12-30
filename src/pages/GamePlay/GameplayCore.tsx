@@ -11,7 +11,7 @@ import { loadOpts, activeLyricsMode, keyLabel, laneForKey, normalizeLaneKey, get
 import { gateShadows, shadowScaleFor } from './shadowGate';
 import { AdaptiveQuality, gfxAt, gfxRank } from './adaptiveQuality';
 import { audioManager, AudioManager, HEALING_LANE_FREQUENCIES } from "@/game/audio";
-import { useVaultStore, ownsCardForDay } from "@/store/useVaultStore";
+import { useVaultStore, ownsCardForDay, getShardsForDay, SONG_SHARDS_NEEDED } from "@/store/useVaultStore";
 import { useGlobalPlayer } from "@/store/useGlobalPlayer";
 import { haptics } from "../../utils/haptics";
 import { motion, AnimatePresence } from "framer-motion";
@@ -10964,7 +10964,8 @@ export default function Game() {
           );
         }
         if (bg === 'living_vault') {
-          const fragments = useVaultStore.getState().fragments[songId] ?? 0;
+          const vault = useVaultStore.getState();
+          const fragments = !song?.day || ownsCardForDay(vault.collection, song.day) ? SONG_SHARDS_NEEDED : getShardsForDay(vault.fragments, song.day);
           const fragmentProgress = Math.min(fragments, 10) / 10;
           const isCrystallized = fragments >= 10;
           const pulseSpeed = Math.max(0.18, 1.2 - Math.min(gs.combo, 100) * 0.0102);
@@ -12697,7 +12698,7 @@ export default function Game() {
                     ? (lockedSong.day > 0
                       ? `Day ${lockedSong.day} · hit ${DELUXE_UNLOCK_ACCURACY}% on the standard chart to open it`
                       : `Hit ${DELUXE_UNLOCK_ACCURACY}% on the standard chart to unlock Deluxe`)
-                    : `Day ${lockedSong.day} · own the card to play this transmission`}
+                    : `Get this song's card to play it. You have ${getShardsForDay(useVaultStore.getState().fragments, lockedSong.day)} of ${SONG_SHARDS_NEEDED} shards, and packs drop more`}
                 </p>
 
                 <div className="flex flex-col gap-4">

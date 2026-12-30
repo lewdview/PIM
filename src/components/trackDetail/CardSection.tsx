@@ -6,7 +6,6 @@
 import { useLocation } from 'wouter';
 import { Download, ExternalLink, Flame, ShieldCheck, Share2, Layers } from 'lucide-react';
 import { generateCardMetadata, type OwnedCard } from '../../services/vaultService';
-import { useVaultStore, getGen0ShardsForDay, getBombshellShardsForDay, getGen1ShardsForDay } from '../../store/useVaultStore';
 import { PRESTIGE_POINTS, RARITY_CONFIG, getMintableCap, getSupplyCap, getCardSupplyCap, type Rarity } from '../../utils/rarity';
 import { getArtTypeForDay, OUTFIT_STYLES } from '../../utils/artTypes';
 import { isBombshellCard } from '../../utils/bombshellCards';
@@ -35,7 +34,6 @@ interface Props {
 
 export default function CardSection({ data, selected, onSelect, onBurn, onShare, onNavigateAway }: Props) {
   const [, setLocation] = useLocation();
-  const fragments = useVaultStore((s) => s.fragments);
   const { day, ownedCopies } = data;
 
   if (ownedCopies.length === 0 || !selected) {
@@ -75,7 +73,6 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
   const bombshell = isBombshellCard(card);
   const gen1 = isGen1Card(card);
   const gen1No = gen1 ? gen1Number(day) : null;
-  const shards = gen1 ? getGen1ShardsForDay(fragments, day) : bombshell ? getBombshellShardsForDay(fragments, day) : getGen0ShardsForDay(fragments, day);
   const artworkName = card.coverArtwork || card.card.coverArtwork || '';
   // Stored proofs are 'proof_of_first' or 'proof_of_listen' (the type still says heard_first)
   const proof = card.proof as string | null | undefined;
@@ -151,14 +148,13 @@ export default function CardSection({ data, selected, onSelect, onBurn, onShare,
         <section className="hw-well p-4">
           <div className="flex items-center gap-2 td-label mb-2"><ShieldCheck size={12} /> Vault registry</div>
           {!data.weekly && <Row label="Song day"># {String(day).padStart(3, '0')} of 365</Row>}
-          <Row label="Playable edition">{gen1 && rarity === 'mythic' ? copyLabel(card.card, card.edition, supplyCap) : `${card.edition || '???'} of ${supplyCap}`}</Row>
+          <Row label="Playable edition">{card.card.fromShards ? `Shard card No. ${card.edition ?? '?'}` : gen1 && rarity === 'mythic' ? copyLabel(card.card, card.edition, supplyCap) : `${card.edition || '???'} of ${supplyCap}`}</Row>
           <Row label="Mintable limit">{getMintableCap(rarity) > 0 ? 'Coming soon' : 'Not mintable'}</Row>
           <Row label="Blockchain">{card.blockchainStatus === 'minted' ? 'Minted' : card.blockchainStatus === 'pending' ? 'Minting…' : 'Off-chain'}</Row>
-          <Row label="Card set" accent="#FF1493">{gen1 ? (isBoxTopper(day) ? 'Gen-1 Box Topper' : 'Gen-1') : bombshell ? '🔥 Bombshell Series' : 'Gen-0 Archive'}</Row>
+          <Row label="Card set" accent="#FF1493">{gen1 ? (isBoxTopper(day) ? 'Gen-1 Box Topper' : 'Gen-1') : bombshell ? '🔥 Bombshell Series' : card.card.fromShards ? 'Shard cards, earned only' : 'Gen-0 Archive'}</Row>
           {gen1No && <Row label="Gen 1 number">{gen1Code(gen1No)}</Row>}
           <Row label="Claimed">{new Date(card.claimedAt).toLocaleDateString()}</Row>
           <Row label="Source">{card.source.replace('pack_', '').replace(/_/g, ' ')}</Row>
-          <Row label="Decrypt shards" accent="#39FF14">{shards} / 10</Row>
           {gen1 ? null : bombshell ? (
             <>
               {artworkName && <Row label="Artwork" accent="#00E5FF">{artworkName}</Row>}
