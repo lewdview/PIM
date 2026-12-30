@@ -38,6 +38,8 @@ import { refineAndBlendEdges, disposeCanvas, drawMovingGasAura } from './drawHel
 import JudgmentBadge, { getJudgmentBadgeSvgHtml, getJudgmentStreamItemHtml } from './JudgmentBadge';
 import GameplayVisualizer from './GameplayVisualizer';
 import TutorialOverlay, { type TutorialStepType } from './TutorialOverlay';
+import PlayCoach from './PlayCoach';
+import { isFirstSong } from '@/lib/playCoach';
 import { loadLyricsForDay, drawTrackLyrics, drawLyricBackdrop, drawLyricTextHtml, type TimedLine, type LyricAvoidRect } from './trackLyrics';
 import { PoeticHtmlLayer, htmlInCanvasSupported, htmlLyricsWanted } from './poeticHtml';
 
@@ -1468,6 +1470,9 @@ export default function Game() {
   const isTutorialRef = useRef(new URLSearchParams(window.location.search).get("tutorial") === "true");
   const isTutorial = isTutorialRef.current;
   const activeTutorial = isTutorial;
+  // Practice from the Learn to play page teaches every move again.
+  const practiceRef = useRef(new URLSearchParams(window.location.search).has("coach"));
+  const [coachSaves, setCoachSaves] = useState(0);
   // Set when this run was launched from a campaign chapter (?mode=campaign).
   // Campaign runs play at the stage's campaign level and are the only runs
   // that clear campaign stages.
@@ -3370,6 +3375,15 @@ export default function Game() {
   function triggerGameFail(): boolean {
     const inRewindGrace = performance.now() < rewindGraceUntilWallRef.current || (rewindGraceUntilSongTimeRef.current > 0 && getT() < rewindGraceUntilSongTimeRef.current);
     if (inRewindGrace) return false;
+
+    // A first song can't be failed, and neither can practice. Contest songs pay prizes, so they play it straight.
+    if (missCountRef.current >= 3 && optsRef.current.missSystem && !songId?.startsWith('aud-') && (practiceRef.current || isFirstSong())) {
+      missCountRef.current = 0;
+      setMissCount(0);
+      [0, 1, 2].forEach(restoreLane);
+      setCoachSaves((n) => n + 1);
+      return false;
+    }
 
     if (missCountRef.current >= 3 && optsRef.current.missSystem && !activeTutorial) {
       audioManager.stopAllHoldTones();
@@ -9059,7 +9073,13 @@ export default function Game() {
             if (cancelled) return;
           }
           const collection = useVaultStore.getState().collection;
-          const isOwned = ownsCardForDay(collection, song.day);
+          let isOwned = ownsCardForDay(collection, song.day);
+          // Today's card is free, so take it and play instead of stopping to ask.
+          if (!isOwned && song.day === getFeaturedDay()) {
+            const card = await useVaultStore.getState().silentClaimDailyDrop(song.day).catch(() => null);
+            if (cancelled) return;
+            isOwned = !!card || ownsCardForDay(useVaultStore.getState().collection, song.day);
+          }
           console.log("[GamePlay Init] Ownership gate:", isOwned ? "OWNED" : "LOCKED", "for song day:", song.day, "date:", song.date);
           if (!isOwned) {
             console.warn("[GamePlay Init] Card not owned — showing locked state for day:", song.day);
@@ -10801,6 +10821,9 @@ export default function Game() {
           onDismissRewindModal={handleDismissRewindModal}
           onDismissHealthModal={handleDismissHealthModal}
         />
+      )}
+      {!activeTutorial && (
+        <PlayCoach notes={notesRef} phase={phaseRef} getTime={getT} keys={laneKeysRef} input={lastInputModalityRef} saves={coachSaves} fresh={practiceRef.current} />
       )}
       {/* Dynamic gameplay background system */}
       {(() => {
