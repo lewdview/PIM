@@ -527,6 +527,7 @@ export async function claimDailyCard(day: number): Promise<OwnedCard | null> {
       proof: result.card.proof,
       ultraReward: result.card.ultra_reward,
       blockchainStatus: result.card.blockchain_status,
+      shards: result.card.shards ?? undefined,
       fingerprint: result.card.fingerprint
     };
   } catch (err) {
@@ -544,7 +545,7 @@ export async function claimWeeklySong(week: number): Promise<OwnedCard> {
   }
   const c = data.card;
   const card = weeklyVaultCard(weeklyCardId(week), c.rarity)!;
-  return { id: c.id, cardId: card.id, card, source: 'weekly_claim', claimedAt: c.claimed_at, edition: c.edition, maxSupply: c.max_supply, cardSet: 'gen-1' };
+  return { id: c.id, cardId: card.id, card, source: 'weekly_claim', claimedAt: c.claimed_at, edition: c.edition, maxSupply: c.max_supply, cardSet: 'gen-1', shards: c.shards ?? undefined };
 }
 
 /** localStorage flag for a guest's claimed drop. Gen 1 repeats the days, so it gets its own flags. */
@@ -1207,6 +1208,7 @@ export async function targetedPull(day: number): Promise<OwnedCard | null> {
       source: 'targeted_pull', claimedAt: data.card.claimed_at,
       edition: data.card.edition, maxSupply: data.card.max_supply,
       proof: data.card.proof,
+      shards: data.card.shards ?? undefined,
       blockchainStatus: data.card.blockchain_status,
       fingerprint: data.card.fingerprint
     };
