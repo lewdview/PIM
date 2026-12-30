@@ -405,7 +405,7 @@ export default function ProfilePage() {
         </section>
 
         {/* ═══════════ SECTION 1.5 : CREATE YOUR PIM ID ═══════════ */}
-        {(!username || isAnonymous) && (
+        {((hasLoadedData && !username) || isAnonymous) && (
           <section className="profile-glass-panel border-l-4 border-[#E5B800] mt-6 mb-6">
             <div className="profile-panel-header text-[#E5B800]">
               <Sparkles size={18} /> {isAnonymous ? "PRESERVE YOUR 365 PROGRESS" : "LOCK IN YOUR PILOT @USERNAME"}
