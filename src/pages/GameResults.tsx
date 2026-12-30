@@ -17,7 +17,6 @@ import { supabase } from "@/services/supabaseClient";
 import { purchasePack, getLastPurchasePackError, requestRunToken, submitGameplayRecord, type OwnedCard } from "@/services/vaultService";
 import { PACK_CONFIGS } from "@/utils/rarity";
 import { logAnalyticsEvent } from "@/services/telemetryService";
-import OnboardingFlowModal from "@/components/OnboardingFlowModal";
 import OnDemandResults, { type DedicatedCardState } from "./results/OnDemandResults";
 import { dedicatedFor } from "@/lib/gen1Mythics";
 import { paidSteps, rewardsFor, rewardSongId, stepLabel, type ScoreStep } from "@/lib/scoreRewards";
@@ -335,7 +334,6 @@ export default function Results() {
   const syncHighScore = useVaultStore(s => s.syncHighScore);
   const [claimStatus, setClaimStatus] = useState<'idle' | 'checking' | 'ready' | 'claiming' | 'claimed' | 'failed'>('idle');
   const [paid, setPaid] = useState<Set<string>>(new Set());
-  const [isOnboardingModalOpen, setIsOnboardingModalOpen] = useState(false);
 
   const shareable = (): ShareableRun => ({
     songId: songId!,
@@ -553,7 +551,6 @@ export default function Results() {
     : 'VAULT';
 
   const medal = MEDALS[result.medal] ?? MEDALS.NONE;
-  const acc = Math.round(accuracy);
   const fromFreePlay = gameOrigin === 'songs';
   const backRoute = onDemandBack;
 
@@ -637,17 +634,6 @@ export default function Results() {
         onShare={handleShareRun}
         onNavigate={setLocation}
         quickReturn={<QuickReturnGrid onNavigate={setLocation} />}
-      />
-      <OnboardingFlowModal
-        isOpen={isOnboardingModalOpen}
-        onClose={() => setIsOnboardingModalOpen(false)}
-        gameStats={{
-          accuracy: acc,
-          notesHit: result.total,
-          maxCombo: result.maxCombo,
-          songTitle: song?.title,
-          dayNumber: song?.day,
-        }}
       />
     </>
   );

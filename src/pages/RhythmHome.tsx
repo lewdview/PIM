@@ -947,7 +947,7 @@ const DigitalClock = memo(() => {
                 className="btn-3d w-full justify-center font-mono tracking-[0.18em] uppercase"
                 data-tone="quiet"
               >
-                ? INTEL & GUIDE
+                Learn to play
               </button>
 
               <button
@@ -1065,7 +1065,7 @@ const DigitalClock = memo(() => {
                   { label: '▶ INITIATE CAMPAIGN', path: '/campaign', prefix: '01', tag: '[ HYPER_LANE ]', testId: 'button-start' },
                   { label: '◈ DIGITAL VAULT', path: '/vault', prefix: '02', tag: '[ VAULT_GATEWAY ]' },
                   { label: '◈ ARCHIVE — ALL 365 TRACKS', path: '/songs', prefix: '03', tag: '[ AUDIO_CORE ]' },
-                  { label: '? INTEL & TUTORIAL', path: '/tutorial', prefix: '04', tag: '[ DOCUMENTATION ]' },
+                  { label: 'Learn to play', path: '/tutorial', prefix: '04', tag: '[ DOCUMENTATION ]' },
                   { label: '⚙ SYSTEM CORE CONFIG', path: '/options', prefix: '05', tag: '[ CONFIG_IO ]' }
                 ].map((item) => (
                   <button

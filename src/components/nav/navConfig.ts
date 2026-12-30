@@ -67,7 +67,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'chain', label: 'Poem maker', to: '/chain', icon: Waypoints, desc: 'Join lyrics by the words songs share', keywords: ['word chain', 'words', 'connector', 'lyrics', 'poem', 'chain', 'radio', 'explore'] },
       { id: 'weekly-top5', label: 'Weekly top 5', to: '/audius', icon: Crown, desc: 'Play 5 trending Audius songs, win claw pulls', keywords: ['contest', 'weekly', 'audius', 'trending', 'top 5', 'claw', 'prize'] },
       { id: 'leaderboard', label: 'Leaderboard', to: '/vault/leaderboard', icon: BarChart3, desc: 'Global accuracy and prestige ranks', keywords: ['rank', 'scores', 'top', 'high score', 'prestige', 'compete'] },
-      { id: 'academy', label: 'Learn to play', to: '/tutorial', icon: GraduationCap, desc: 'Taps, holds and swipes', keywords: ['tutorial', 'learn', 'training', 'controls', 'mechanics', 'flight academy'] },
+      { id: 'academy', label: 'Learn to play', to: '/tutorial', icon: GraduationCap, desc: 'Three moves, one page', keywords: ['tutorial', 'learn', 'training', 'controls', 'mechanics', 'flight academy'] },
     ],
   },
   {
