@@ -149,7 +149,7 @@ export function gen1WeeklyBpm(slug: string): number | null {
 /** "12/400" for a copy, or "Wax Reflector 03/10" for a Gen 1 Mythic. */
 export function copyLabel(card: { rarity?: string } | null | undefined, edition: number | undefined, run: number): string {
   const mythic = card?.rarity === 'mythic' && isGen1Card(card) ? mythicCopy(edition) : null;
-  return mythic ? `${mythic.name} ${mythic.text}` : `${edition || '?'}/${run}`;
+  return mythic ? `${mythic.name} ${mythic.text}` : Number.isFinite(run) ? `${edition || '?'}/${run}` : `No. ${edition || '?'}`;
 }
 
 /** "gen1/wk1/day1" */

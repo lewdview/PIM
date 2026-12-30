@@ -1,0 +1,18 @@
+.learn { min-height: 100dvh; padding: clamp(24px, 6vw, 72px) clamp(18px, 6vw, 88px) 96px; background: #ffe11c; color: #14041f; font-family: 'Space Grotesk', system-ui, sans-serif; }
+.learn h1 { margin: 0 0 clamp(24px, 4vw, 48px); max-width: 14ch; font: 900 clamp(36px, 7vw, 84px)/1 'Anybody', 'Space Grotesk', sans-serif; text-wrap: balance; }
+.learn ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); max-width: 1100px; }
+.learn li { display: grid; grid-template-columns: 96px 1fr; grid-template-rows: auto 1fr; column-gap: 18px; }
+.learn .demo { grid-row: 1 / 3; position: relative; height: 150px; background: #14041f; overflow: hidden; }
+.learn .line { position: absolute; inset: auto 8px 26px; height: 4px; background: #fff; }
+.learn .note { position: absolute; left: 22px; width: 52px; height: 24px; bottom: 16px; background: #ff2e63; animation: learn-fall 1.6s linear infinite; }
+.learn [data-move='hold'] .note { height: 84px; background: #ffb81c; }
+.learn [data-move='swipe'] .note { height: 44px; background: #00d1f0; clip-path: polygon(50% 0, 100% 50%, 70% 50%, 70% 100%, 30% 100%, 30% 50%, 0 50%); }
+.learn h2 { margin: 0; font: 800 28px/1.1 'Anybody', 'Space Grotesk', sans-serif; }
+.learn p { margin: 6px 0 0; font-size: 17px; line-height: 1.45; }
+.learn .more { max-width: 56ch; margin: 32px 0 24px; }
+.learn button { min-height: 54px; padding: 12px 26px; border: 0; background: #14041f; color: #fff; font: 800 18px/1.2 'Anybody', 'Space Grotesk', sans-serif; cursor: pointer; }
+.learn button:hover { background: #ff2e63; }
+.learn button:active { transform: scale(.97); }
+.learn button:focus-visible { outline: 4px solid #ff2e63; outline-offset: 3px; }
+@keyframes learn-fall { from { transform: translateY(-150px); } 75%, to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .learn .note { animation: none; } }

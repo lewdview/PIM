@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import { BookOpen, Terminal } from 'lucide-react';
 import { getModifierForSong } from '@/game/api';
 import { audioManager } from '@/game/audio';
-import { useVaultStore, getShardsForDay, isAwardPlayUnlocked, AWARD_PLAY_SHARD_THRESHOLD } from '../../store/useVaultStore';
+import { useVaultStore, getShardsForDay, SONG_SHARDS_NEEDED } from '../../store/useVaultStore';
 import { getDateFromDay } from '../../utils/dayCalc';
 import PrizeProgressMenu from '../PrizeProgressMenu';
 import type { TrackDetailData } from './useTrackDetail';
@@ -137,7 +137,6 @@ export function StatsSection({ data }: { data: TrackDetailData }) {
   const { stats, day, isOwned } = data;
   const mc = MEDAL_COLOR[stats.medal] ?? '#666';
   const shards = getShardsForDay(fragments, day);
-  const awardUnlocked = isAwardPlayUnlocked(fragments, day);
   const history = stats.history.slice(0, 10);
   const top = history.length ? Math.max(...history) : 0;
 
@@ -160,19 +159,13 @@ export function StatsSection({ data }: { data: TrackDetailData }) {
         </div>
       </div>
 
-      {isOwned && (
-        <div className={`hw-well p-4 ${awardUnlocked ? 'border-[#FFB800]/45' : ''}`}>
-          <div className={`font-mono text-xs font-black tracking-wider uppercase ${awardUnlocked ? 'text-[#FFB800]' : 'text-white/75'}`}>
-            {awardUnlocked ? '🏆 Award play unlocked' : `◈ ${shards} / ${AWARD_PLAY_SHARD_THRESHOLD} shards to award play`}
+      {!isOwned && !data.weekly && (
+        <div className="hw-well p-4">
+          <div className="text-sm font-bold text-white">{shards} of {SONG_SHARDS_NEEDED} shards</div>
+          <div className="h-2 w-full bg-white/15 mt-2" aria-hidden="true">
+            <div className="h-full" style={{ width: `${shards * 10}%`, background: '#FFC21A' }} />
           </div>
-          {!awardUnlocked && (
-            <div className="h-2 w-full bg-black/60 rounded-full overflow-hidden mt-2 border border-white/10">
-              <div className="h-full bg-gradient-to-r from-[#FFB800] to-[#FF3800] rounded-full" style={{ width: `${Math.min(100, (shards / AWARD_PLAY_SHARD_THRESHOLD) * 100)}%` }} />
-            </div>
-          )}
-          <div className="font-mono text-[10px] text-white/55 mt-1.5">
-            {awardUnlocked ? 'High scores earn cards.' : 'Own this card, or get 10 of its shards, and high scores earn cards.'}
-          </div>
+          <div className="text-sm text-white/75 mt-2">Any pack can drop shards for this song. Ten make its card.</div>
         </div>
       )}
 

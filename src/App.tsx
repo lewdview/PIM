@@ -16,7 +16,6 @@ import Navbar from './components/Navbar';
 import LoadingToast from './components/LoadingToast';
 import { TransmissionToastContainer } from './components/TransmissionToastContainer';
 import GlobalPlayerBar from './components/GlobalPlayerBar';
-import OnboardingFlow from './components/OnboardingFlow';
 import AuthModal from './components/AuthModal';
 import IdentityModal from './components/IdentityModal';
 import SignedInConfirmModal from './components/SignedInConfirmModal';
@@ -204,56 +203,14 @@ export default function App() {
   const showAuthModal = useAuthStore((s) => s.showAuthModal);
   const setShowAuthModal = useAuthStore((s) => s.setShowAuthModal);
   
-  const hasOnboarded = useVaultStore((s) => s.hasOnboarded);
-  const completeOnboarding = useVaultStore((s) => s.completeOnboarding);
   const optionsModalOpen = useVaultStore((s) => s.optionsModalOpen);
   const setOptionsModalOpen = useVaultStore((s) => s.setOptionsModalOpen);
-  const tutorialCompleted = useVaultStore((s) => s.progression.tutorialCompleted);
 
-  // Automated Tutorial Detection & State Verification
-  const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-  const tutorialQuery = searchParams?.get('tutorial');
-  const isExplicitlyFalseQuery = tutorialQuery === 'false' || tutorialQuery === '0';
-  const isCompletedLocally = typeof window !== 'undefined' ? localStorage.getItem('pim_tutorial_completed') === 'true' : false;
-  const isTutorialDone = !isExplicitlyFalseQuery && (isCompletedLocally || tutorialCompleted);
-
-  // Active tutorial routes permitted without redirect (the tutorial page or active stage 1 gameplay).
-  // /pitch-deck is also exempt so the deck stays shareable via direct link.
   const isLaunchRoute = isLaunchPath(location);
-  // VR mode: headset visitors arrive by direct link and can't use the flat
-  // splash or tutorial, so /vr skips both.
+  // VR mode: headset visitors arrive by direct link and can't use the flat splash, so /vr skips it.
   const isVRRoute = location === '/vr' || location.startsWith('/vr/');
   // A song is loaded in VR: it owns the audio and covers the whole screen.
   const isVRGame = location.startsWith('/vr/');
-  const isTutorialRoute =
-    location === '/tutorial' ||
-    location === '/pitch-deck' ||
-    // The claw funnel hands /claw visitors straight to the machine; don't detour them to the tutorial.
-    location === '/bonus-claw' ||
-    // Someone opening a friend's pack sees the pack first.
-    location.startsWith('/gift/') || location === '/vault/reveal' ||
-    isVRRoute ||
-    isLaunchRoute ||
-    (location.startsWith('/play/') &&
-      (typeof window !== 'undefined' &&
-        (window.location.search.includes('tutorial=true') || window.location.search.includes('tutorial=1'))));
-
-  useEffect(() => {
-    // If explicitly instructed via ?tutorial=false, clear local storage and store state
-    if (isExplicitlyFalseQuery) {
-      localStorage.setItem('pim_tutorial_completed', 'false');
-      useVaultStore.getState().updateProgression({ tutorialCompleted: false }).catch(() => {});
-    }
-
-    // Force automatic redirect to /tutorial if tutorial is not done and splash is dismissed
-    if (!showArcadeSplash && !isTutorialDone && !isTutorialRoute) {
-      if (typeof window !== 'undefined' && location && location !== '/tutorial' && !sessionStorage.getItem('post_tutorial_redirect')) {
-        sessionStorage.setItem('post_tutorial_redirect', location);
-      }
-      setLocation('/tutorial');
-    }
-  }, [showArcadeSplash, isExplicitlyFalseQuery, isTutorialDone, isTutorialRoute, location, setLocation]);
-
   const subscribeNotifications = useNotificationStore((s) => s.subscribeRealtime);
 
   useEffect(() => {
@@ -295,7 +252,7 @@ export default function App() {
 
   // Stop global preview player on gameplay routes to prevent dual-audio
   useEffect(() => {
-    if (location.startsWith('/play/') || location.startsWith('/secret/') || location.startsWith('/vr/') || location === '/tutorial') {
+    if (location.startsWith('/play/') || location.startsWith('/secret/') || location.startsWith('/vr/')) {
       useGlobalPlayer.getState().stop();
     }
   }, [location]);
@@ -330,27 +287,10 @@ export default function App() {
           style={{ borderTopColor: '#ff3800' }}
         />
         <p className="font-mono text-[10px] tracking-widest text-[#ff3800] uppercase">
-          Initializing Neural Link...
+          Loading
         </p>
       </div>
     );
-  }
-
-  // Priority 3: Automated Tutorial Gate: If tutorial is not completed, immediately redirect to /tutorial
-  if (!isTutorialDone && !isTutorialRoute) {
-    if (typeof window !== 'undefined' && location && location !== '/tutorial' && !sessionStorage.getItem('post_tutorial_redirect')) {
-      sessionStorage.setItem('post_tutorial_redirect', location);
-    }
-    return <Redirect to="/tutorial" replace />;
-  }
-
-  // Priority 4: Onboarding fires for any authenticated session — signed-in users AND first-time
-  // guests — that hasn't completed it yet. Guests get the full walkthrough and a
-  // "connect identity to keep your cards" conversion screen at the end.
-  const isGameplayRoute =
-    location.startsWith('/play/') || location.startsWith('/results/') || location.startsWith('/secret/') || location === '/warp/runner' || location === '/tutorial' || isVRRoute;
-  if (user && hasOnboarded === false && !isGameplayRoute && !isLaunchRoute && isTutorialDone) {
-    return <OnboardingFlow onComplete={completeOnboarding} />;
   }
 
   // Hide the global navigation bar only in active gameplay, tutorial, editor, or hero landing pages
@@ -359,7 +299,6 @@ export default function App() {
     location.startsWith('/secret/') ||
     location.startsWith('/vr/') ||
     location === '/warp/runner' ||
-    location === '/tutorial' ||
     location === '/admin/editor' ||
     location === '/admin/card-designs' ||
     location === '/admin/drop-animations' ||

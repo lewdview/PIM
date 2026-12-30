@@ -36,6 +36,7 @@ function mapEngineCard(pool: Awaited<ReturnType<typeof fetchAllCards>>, c: any):
     isEcho: c.is_echo,
     echoGeneration: c.echo_generation,
     echoSourceDay: c.echo_source_day,
+    shards: c.shards ?? undefined,
     proof: c.proof,
     ultraReward: c.ultra_reward,
     blockchainStatus: c.blockchain_status,
@@ -57,13 +58,13 @@ export default function PrizeCounter({ today, tab, onTab }: { today: number; tab
   const [ageGateCode, setAgeGateCode] = useState<string | null>(null);
 
   const upgradeable = useMemo(
-    () => collection.filter(c => c?.card && !['legendary', 'mythic'].includes(c.card.rarity)),
+    () => collection.filter(c => c?.card && !c.card.fromShards && !['legendary', 'mythic'].includes(c.card.rarity)),
     [collection],
   );
   const fusable = useMemo(() => {
     const groups: Record<string, OwnedCard[]> = {};
     for (const c of collection) {
-      if (!c?.card) continue;
+      if (!c?.card || c.card.fromShards) continue;
       (groups[`${c.cardId}-${c.card.rarity}`] ??= []).push(c);
     }
     return Object.entries(groups).filter(([, cards]) => cards.length >= 3);

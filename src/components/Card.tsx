@@ -12,6 +12,7 @@ import OneOfOneOutline from './OneOfOneOutline';
 import { getAudiusCard, parseAudiusCardId } from '../lib/audiusCardRegistry';
 import { gen1Number, isGen1Card, weeklySongOf } from '../lib/gen1';
 import Gen1CardFront from './Gen1CardFront';
+import ShardCardFront from './ShardCardFront';
 import HoloSheen, { type HoloVariant } from './HoloSheen';
 import { useHoloTilt } from '../hooks/useHoloTilt';
 import MythicCardEffects, { MythicGodRays, MythicPrismFoil, MythicEmberParticles, MythicCrownBadge } from './MythicCardEffects';
@@ -554,9 +555,9 @@ export default memo(function Card({
   // aggregate claim counts — a filled print run makes its last copy a
   // trophy, not an excess copy. Nothing in PIM is minted yet, so no state
   // here is ever labelled "minted".
-  const isExcessEdition = edition !== undefined && edition > supply;
-  const isOnlyOne       = supply === 1 && (edition === 1 || (edition === undefined && claimed <= 1));
-  const isLastCopy      = !isExcessEdition && !isOnlyOne && edition !== undefined && edition === supply && supply > 1;
+  const isExcessEdition = !card.fromShards && edition !== undefined && edition > supply;
+  const isOnlyOne       = !card.fromShards && supply === 1 && (edition === 1 || (edition === undefined && claimed <= 1));
+  const isLastCopy      = !card.fromShards && !isExcessEdition && !isOnlyOne && edition !== undefined && edition === supply && supply > 1;
   const isBombshell     = !audiusId && Boolean(card.cardSet === 'bombshell' || (card.id && card.id.includes('bombshell')) || (coverUrl && (coverUrl.includes('girl-covers') || coverUrl.includes('rare_covers'))));
 
   const audiusSeal: 'standard' | 'deluxe' | undefined = audiusId ? (audiusId.deluxe ? 'deluxe' : 'standard') : undefined;
@@ -1542,7 +1543,15 @@ export default memo(function Card({
     </motion.div>
   );
 
-  const frontFace = gen1Front
+  const shardFront = card.fromShards && (
+    <motion.div style={{ ...sharedFrontStyle }}>
+      <ShardCardFront title={title} day={day} coverUrl={coverUrl} edition={edition}>
+        {showAudio && audioUrl && <AudioPreview audioUrl={audioUrl} title={title} rarity={card.rarity} coverUrl={coverUrl} day={day} dense />}
+      </ShardCardFront>
+    </motion.div>
+  );
+
+  const frontFace = shardFront && !showBackOnly ? shardFront : gen1Front
     ? (showBackOnly ? <div style={{ position: 'absolute', inset: 0, borderRadius: '12px', overflow: 'hidden' }}>{gen1Back}</div> : gen1Front)
     : showBackOnly
     ? <div style={{ position: 'absolute', inset: 0, borderRadius: '12px', overflow: 'hidden' }}>{renderCardBack(card, activeCardBack)}</div>

@@ -1,3 +1,4 @@
+import ShardDrops from '../components/ShardDrops';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation } from 'wouter';
@@ -639,6 +640,8 @@ export default function PackRevealPage() {
               );
             })}
           </div>
+
+          <ShardDrops cards={revealCards} />
 
           <div className="flex flex-wrap sm:flex-nowrap gap-3 w-full">
             <button

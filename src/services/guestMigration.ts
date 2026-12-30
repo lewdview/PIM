@@ -192,35 +192,6 @@ async function migrateProfiles(guest: SupabaseClient, guestId: string, userId: s
   console.log('[GuestMigration] Profile merged.');
 }
 
-async function migrateFragments(guest: SupabaseClient, guestId: string, userId: string): Promise<void> {
-  const { data: guestRows } = await guest.from('user_fragments').select('fragment_id, amount').eq('user_id', guestId);
-  if (!guestRows?.length) return;
-  for (const row of guestRows) {
-    try {
-      const { data: own } = await supabase
-        .from('user_fragments')
-        .select('id, amount')
-        .eq('user_id', userId)
-        .eq('fragment_id', row.fragment_id)
-        .maybeSingle();
-      const best = Math.max(num(row.amount), num((own as any)?.amount));
-      if ((own as any)?.id) {
-        await supabase.from('user_fragments').update({ amount: best }).eq('id', (own as any).id);
-      } else {
-        await supabase.from('user_fragments').insert({
-          user_id: userId,
-          fragment_id: row.fragment_id,
-          amount: best,
-          acquired_at: new Date().toISOString(),
-        });
-      }
-    } catch (err) {
-      console.warn('[GuestMigration] Fragment merge skipped for', row.fragment_id, err);
-    }
-  }
-  console.log(`[GuestMigration] Merged ${guestRows.length} fragment rows.`);
-}
-
 async function migrateMilestoneClaims(guest: SupabaseClient, guestId: string, userId: string): Promise<void> {
   const { data: guestRows } = await guest
     .from('campaign_milestone_claims')
@@ -398,7 +369,6 @@ export async function maybeMigrateGuestData(): Promise<MigrationResult> {
 
     await migrateProfiles(guest, stash.user_id, user.id);
     summary.push('profile');
-    await migrateFragments(guest, stash.user_id, user.id);
     await migrateMilestoneClaims(guest, stash.user_id, user.id);
     await migrateNotificationReads(guest, stash.user_id, user.id);
     // Scores are not copied: gameplay_records only accepts rows through the

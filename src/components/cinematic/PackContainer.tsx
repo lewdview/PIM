@@ -5,7 +5,7 @@ import { useVaultStore, type RevealPackMeta } from '../../store/useVaultStore';
 import type { OwnedCard } from '../../services/vaultService';
 import { audioManager } from '../../game/audio';
 import { RARITY_CONFIG, type Rarity } from '../../utils/rarity';
-import { getCoverUrlForRarity, useSmartCoverArt, resolveSmartCoverUrl } from '../../utils/rarityArtwork';
+import { getCoverUrlForRarity, resolveSmartCoverUrl } from '../../utils/rarityArtwork';
 import { get365CardVariantStyle, getPackCoverFallback, getPackMultiCovers } from '../../utils/cardVariants';
 import { getFeaturedBombshellFoilCover, getRandomBombshellPackCover, isBombshellBonusCard } from '../../utils/bombshellCards';
 import { farcasterService } from '../../services/farcasterService';
@@ -16,6 +16,7 @@ import { FOIL_TEAR_Y, FOIL_CONFETTI } from '../foil/foilTear';
 import { buildSlashCut, defaultSlashCut, stripClip, bodyClip, seamPath, seamYAt, type SlashCut, type SlashPoint } from './slashTear';
 import SlashTrail, { type TrailPoint } from './SlashTrail';
 import SongUnlockReveal from './SongUnlockReveal';
+import ShardDrops, { shardDrops } from '../ShardDrops';
 import RarityBadge from '../RarityBadge';
 import RarityRevealFX, { CardRimLight, type TierRevealState } from './RarityRevealFX';
 import { getRevealProfile, reduceProfile } from './rarityRevealProfiles';
@@ -726,7 +727,6 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
 
   const [showFragmentDecrypter, setShowFragmentDecrypter] = useState(false);
   const [hasDecryptedFragments, setHasDecryptedFragments] = useState(false);
-  const [shardsGranted, setShardsGranted] = useState(false);
   const [decrypterPhase, setDecrypterPhase] = useState<'idle' | 'shaking' | 'bursting' | 'revealed'>('idle');
   // Dock, player bar and 365 pill stay hidden for as long as the pack screen is up. The final
   // spread (layout / inspect) still has Continue, Cast and Share pinned to the bottom of this
@@ -839,110 +839,10 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
     };
   }, [showFragmentDecrypter]);
 
-  interface FragmentReward {
-    cardId: string;
-    title: string;
-    artist: string;
-    coverArt: string | null;
-    rarity: Rarity;
-    added: number;
-    oldTotal: number;
-    newTotal: number;
-    unlocked: boolean;
-  }
-
-  function FragmentRewardImgItem({ coverUrl, rarity, title }: { coverUrl: string | null; rarity: Rarity; title: string }) {
-    const { src, handleError } = useSmartCoverArt(coverUrl, rarity);
-    const rarityColor = RARITY_CONFIG[rarity]?.color || '#fff';
-
-    return src ? (
-      <img
-        src={src}
-        alt={title}
-        onError={handleError}
-        className="w-14 h-14 object-cover border-2 border-black flex-shrink-0"
-        style={{ boxShadow: '2px 2px 0 #000' }}
-      />
-    ) : (
-      <div
-        className="w-14 h-14 border-2 border-black flex-shrink-0 flex items-center justify-center font-black"
-        style={{
-          background: rarityColor,
-          color: '#000',
-          boxShadow: '2px 2px 0 #000',
-          fontFamily: 'Impact, sans-serif'
-        }}
-      >
-        {rarity.substring(0, 2).toUpperCase()}
-      </div>
-    );
-  }
-  const [fragmentRewards, setFragmentRewards] = useState<FragmentReward[]>([]);
-
-  // Grant shards for the current pack's cards. Called automatically on pack open;
-  // the decrypter button is now just a visual reveal, not the grant trigger.
-  // Granted per pack (never over accumulatedCards) so "buy another" repurchases
-  // can't re-grant earlier packs' shards.
-  const grantPackShards = useCallback(() => {
-    const grouped: { [cardId: string]: { card: OwnedCard['card']; totalGain: number } } = {};
-
-    cards.forEach((owned) => {
-      const card = owned.card;
-      const rarity = card.rarity as Rarity;
-      let gain = 2;
-      if (rarity === 'uncommon') gain = 3;
-      else if (rarity === 'rare') gain = 5;
-      else if (rarity === 'legendary' || rarity === 'mythic') gain = 10;
-
-      if (!grouped[card.id]) {
-        grouped[card.id] = {
-          card,
-          totalGain: 0
-        };
-      }
-      grouped[card.id].totalGain += gain;
-    });
-
-    const rewards: FragmentReward[] = Object.values(grouped).map(({ card, totalGain }) => {
-      const rarity = card.rarity as Rarity;
-      const oldTotal = useVaultStore.getState().fragments[card.id] ?? 0;
-      const newTotal = Math.min(10, oldTotal + totalGain);
-
-      // Sync fragment count to database and store state ONLY ONCE per pack session.
-      // Dev fixture packs show the tally but never write their mock cards' shards.
-      if (!meta.fixture) useVaultStore.getState().syncFragments(card.id, newTotal);
-
-      return {
-        cardId: card.id,
-        title: card.title,
-        artist: (card as any).artist || 'TH3SCR1B3',
-        coverArt: card.coverUrl || null,
-        rarity,
-        added: totalGain,
-        oldTotal,
-        newTotal,
-        unlocked: newTotal >= 10 && oldTotal < 10,
-      };
-    });
-
-    setFragmentRewards(rewards);
-    setShardsGranted(true);
-    return rewards;
-  }, [cards, meta.fixture]);
-
-  // Auto-grant shards when the pack opens — no manual decrypter click required.
-  // Re-fires for each new pack (shardsGranted is cleared by the cards-change reset).
-  useEffect(() => {
-    if (!shardsGranted && cards.length > 0) {
-      grantPackShards();
-    }
-  }, [shardsGranted, cards, grantPackShards]);
+  // The server already saved these pulls' shards (OwnedCard.shards). This only shows them.
+  const fragmentRewards = useMemo(() => shardDrops(cards).map((d) => ({ rarity: 'common' as Rarity, unlocked: d.done })), [cards]);
 
   const handleStartDecrypter = useCallback(() => {
-    // Shards are already granted on pack open; this just reveals the visual tally.
-    if (!shardsGranted) {
-      grantPackShards();
-    }
     if (hasDecryptedFragments) {
       setShowFragmentDecrypter(true);
       setDecrypterPhase('revealed');
@@ -952,7 +852,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
     setHasDecryptedFragments(true);
     setShowFragmentDecrypter(true);
     setDecrypterPhase('idle');
-  }, [hasDecryptedFragments, shardsGranted, grantPackShards]);
+  }, [hasDecryptedFragments]);
 
 
   // ── Manage Ambient Audio & State Reset ──────────────────────────
@@ -984,8 +884,6 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
     setShowFragmentDecrypter(false);
     setHasDecryptedFragments(false);
     setDecrypterPhase('idle');
-    setFragmentRewards([]);
-    setShardsGranted(false);
 
     return () => {
       clearTimeout(resetTimer);
@@ -2209,8 +2107,8 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
               )}
             </motion.button>
 
-            {/* Fragment Decrypter */}
-            <motion.button
+            {/* Shards */}
+            {fragmentRewards.length > 0 && <motion.button
               onClick={handleStartDecrypter}
               style={{
                 minHeight: '46px',
@@ -2227,11 +2125,11 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.98 }}
             >
-              {hasDecryptedFragments ? '[ VIEW FRAGMENTS ]' : '[ DECRYPT FRAGMENTS ]'}
-            </motion.button>
+              {hasDecryptedFragments ? 'See shards again' : 'Open your shards'}
+            </motion.button>}
 
             {/* Complete / Return */}
-            {hasDecryptedFragments && (
+            {(hasDecryptedFragments || fragmentRewards.length === 0) && (
               <motion.button
                 onClick={onComplete}
                 style={{
@@ -2249,7 +2147,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.98 }}
               >
-                [ COMPLETE ]
+                Done
               </motion.button>
             )}
           </motion.div>
@@ -2382,7 +2280,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
                     fontWeight: 900, color: '#ffb800', letterSpacing: '0.4em',
                     textShadow: '0 0 10px rgba(255,184,0,0.4)', textTransform: 'uppercase',
                   }}>
-                    [ NEURAL DECRYPTOR BAG v2.0 ]
+                    Shard bag
                   </div>
                   <div style={{
                     fontFamily: '"JetBrains Mono", monospace', fontSize: '8px',
@@ -2478,16 +2376,13 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
                       color: '#ffb800',
                     }}
                   >
-                    {decrypterPhase === 'shaking' ? '✦ DECRYPTING TRANSMISSION ✦' : '✦ CLICK BAG TO DECRYPT ✦'}
+                    {decrypterPhase === 'shaking' ? 'Opening…' : 'Tap the bag to open it'}
                   </motion.p>
                   <p style={{
                     fontFamily: '"JetBrains Mono", monospace', fontSize: '8px',
                     letterSpacing: '0.12em', opacity: 0.3, color: '#fff',
                   }}>
-                    EXTRACTS {accumulatedCards.map(c => {
-                      const rarity = c.card.rarity;
-                      return rarity === 'common' ? 2 : rarity === 'uncommon' ? 3 : rarity === 'rare' ? 5 : 10;
-                    }).reduce((a, b) => a + b, 0)} TOTAL FRAGMENTS
+                    {cards.reduce((n, c) => n + (c.shards?.added ?? 0), 0)} shards inside
                   </p>
                 </div>
               </div>
@@ -2535,131 +2430,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
                 animate={{ opacity: 1, y: 0 }}
                 className="w-full max-w-lg flex flex-col items-center gap-6 z-20"
               >
-                {/* Title */}
-                <div className="text-center space-y-1.5">
-                  <h3 style={{
-                    fontFamily: '"Impact", "Arial Black", sans-serif',
-                    fontSize: '28px', color: '#fff', textTransform: 'uppercase',
-                    letterSpacing: '0.05em', transform: 'scaleY(1.15)',
-                    textShadow: '0 0 20px rgba(0,240,255,0.4)', margin: 0
-                  }}>
-                    FRAGMENTS EXTRACTED
-                  </h3>
-                  <p style={{
-                    fontFamily: '"JetBrains Mono", monospace', fontSize: '9px',
-                    color: 'rgba(255,255,255,0.4)', letterSpacing: '0.15em',
-                    textTransform: 'uppercase'
-                  }}>
-                    Integrations synced to local cache
-                  </p>
-                </div>
-
-                {/* Rewards Grid */}
-                <div className="w-full space-y-4 max-h-[50vh] overflow-y-auto pr-1" style={{ scrollbarWidth: 'thin' }}>
-                  {fragmentRewards.map((rew, index) => {
-                    const rarityColor = RARITY_CONFIG[rew.rarity]?.color || '#fff';
-                    return (
-                      <motion.div
-                        key={`${rew.cardId}-${index}`}
-                        initial={{ opacity: 0, x: -20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: index * 0.15 }}
-                        className="flex items-center gap-4 border-2 border-black p-3.5 relative overflow-hidden"
-                        style={{
-                          background: '#0d0d0d',
-                          boxShadow: '4px 4px 0 #000',
-                          border: `1.5px solid ${rarityColor}35`,
-                        }}
-                      >
-                        <FragmentRewardImgItem
-                          coverUrl={rew.coverArt}
-                          rarity={rew.rarity}
-                          title={rew.title}
-                        />
-
-                        {/* Song Details & Progress */}
-                        <div className="flex-1 min-w-0 space-y-2">
-                          <div className="flex justify-between items-start gap-2">
-                            <div className="min-w-0">
-                              <div
-                                className="font-black truncate leading-tight text-sm uppercase"
-                                style={{ fontFamily: '"Impact", "Arial Black", sans-serif', color: '#fff' }}
-                              >
-                                {rew.title}
-                              </div>
-                              <div className="text-[9px] font-mono opacity-50 truncate uppercase tracking-wider">
-                                by {rew.artist}
-                              </div>
-                            </div>
-                            
-                            <div className="flex-shrink-0 text-right">
-                              <span
-                                className="text-xs font-black italic tracking-tight font-mono"
-                                style={{ color: '#00f0ff' }}
-                              >
-                                +{rew.added} FRAGS
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Progress Bar Container */}
-                          <div className="space-y-1">
-                            <div className="flex justify-between items-center text-[8px] font-mono">
-                              <span style={{ color: rarityColor }} className="uppercase font-bold tracking-widest">
-                                {rew.rarity}
-                              </span>
-                              <span style={{ color: '#fff' }} className="font-bold">
-                                {rew.newTotal} / 10 FRAGMENTS
-                              </span>
-                            </div>
-                            
-                            <div className="h-2 w-full bg-black/80 rounded-full overflow-hidden border border-white/5 relative">
-                              {/* Old Total Bar */}
-                              <div
-                                className="absolute left-0 top-0 bottom-0 rounded-full"
-                                style={{
-                                  width: `${(rew.oldTotal / 10) * 100}%`,
-                                  background: 'rgba(255,255,255,0.15)',
-                                }}
-                              />
-                              {/* Animated Added Bar */}
-                              <motion.div
-                                initial={{ width: `${(rew.oldTotal / 10) * 100}%` }}
-                                animate={{ width: `${(rew.newTotal / 10) * 100}%` }}
-                                transition={{ duration: 1.2, delay: index * 0.15 + 0.3, ease: 'easeOut' }}
-                                className="absolute left-0 top-0 bottom-0 rounded-full"
-                                style={{
-                                  background: `linear-gradient(90deg, ${rarityColor}, #00f0ff)`,
-                                  boxShadow: `0 0 8px ${rarityColor}`,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Blinking unlocked notification banner */}
-                        {rew.newTotal >= 10 && (
-                          <motion.div
-                            initial={{ opacity: 0, scale: 0.8 }}
-                            animate={{ opacity: [0, 1, 0.4, 1], scale: 1 }}
-                            transition={{ duration: 0.8, delay: index * 0.15 + 0.9 }}
-                            className="absolute right-3 bottom-2 px-2 py-0.5 text-[8px] font-mono font-black rounded"
-                            style={{
-                              background: 'rgba(0, 240, 255, 0.15)',
-                              border: '1px solid #00f0ff',
-                              color: '#00f0ff',
-                              boxShadow: '0 0 10px rgba(0, 240, 255, 0.3)',
-                              letterSpacing: '0.15em',
-                              textTransform: 'uppercase',
-                            }}
-                          >
-                            UNLOCKED — AWARD PLAY
-                          </motion.div>
-                        )}
-                      </motion.div>
-                    );
-                  })}
-                </div>
+                <div className="w-full max-h-[58vh] overflow-y-auto"><ShardDrops cards={cards} /></div>
 
                 {/* Social Share & Cast Actions */}
                 <div className="flex gap-2.5 w-full">
@@ -2729,7 +2500,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
                       boxShadow: '2px 2px 0 #000',
                     }}
                   >
-                    [ RETURN TO CARDS ]
+                    Back to cards
                   </motion.button>
 
                   <motion.button
@@ -2746,7 +2517,7 @@ export default function PackContainer({ meta, cards: rawCards, accumulatedCards 
                       boxShadow: '4px 4px 0 #000',
                     }}
                   >
-                    {meta.category === 'daily_claim' || meta.redirectPath === '/tutorial' || meta.redirectPath?.startsWith('/play/') ? '[ START PIM GATEWAY ]' : '[ COMPLETE SYNC ]'}
+                    {meta.category === 'daily_claim' || meta.redirectPath === '/tutorial' || meta.redirectPath?.startsWith('/play/') ? 'Play PIM' : 'Done'}
                   </motion.button>
                 </div>
               </motion.div>
