@@ -7,6 +7,7 @@ import { haptics } from "../utils/haptics";
 import { logAnalyticsEvent } from "../services/telemetryService";
 import { gameSenseService, type GameSenseStatus } from "../services/gameSenseService";
 import { useVaultStore } from "../store/useVaultStore";
+import { setInterfaceMode, useInterfaceMode } from "../lib/interfaceMode";
 import { X, Sparkles, Check, Lock, Flame, Zap, Cpu, Layers } from "lucide-react";
 import "../styles/optionsMenu.css";
 import { VTokenCrestIcon, RemixDialIcon, HazardWarningIcon, StageCrestIcon } from "./icons/CustomVectorIcons";
@@ -1007,6 +1008,7 @@ function AutoLatencyCalibrator({
 // ── Main Modal Component ──
 export default function OptionsModal({ isOpen, onClose }: OptionsModalProps) {
   const [, setLocation] = useLocation();
+  const interfaceMode = useInterfaceMode();
   const [opts, setOpts] = useState<GameOpts>(loadOpts());
   const [latencyMode, setLatencyMode] = useState<'auto' | 'manual'>('auto');
   const [activeTab, setActiveTab] = useState<OptionsTab>('gameplay');
@@ -1564,6 +1566,12 @@ export default function OptionsModal({ isOpen, onClose }: OptionsModalProps) {
             {/* ════ GAMEPLAY ════ */}
             {activeTab === 'gameplay' && (
               <div className="opt-stack">
+                <Panel title="Interface" hint="How PIM opens on this device">
+                  <div className="opt-seg opt-seg--2">
+                    <SegButton active={interfaceMode === 'classic'} label="Classic" sub="Pages and menus" onClick={() => setInterfaceMode('classic')} />
+                    <SegButton active={interfaceMode === 'first-person'} label="First person" sub="Home is a room with your packs, binder and PIM. Works in VR too." onClick={() => setInterfaceMode('first-person')} />
+                  </div>
+                </Panel>
                 <Panel title="HUD style" hint="How score, combo and shield are shown in a song">
                   <div className="opt-seg">
                     {([

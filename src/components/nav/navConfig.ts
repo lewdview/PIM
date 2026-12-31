@@ -7,7 +7,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Gamepad2, Waypoints, Compass, CalendarDays, Trophy, GraduationCap, BookOpenText, Sun,
-  Home, Layers, Package, Gem, Bomb, BookOpen, Flame, Sparkles, Image,
+  Armchair, Home, Layers, Package, Gem, Bomb, BookOpen, Flame, Sparkles, Image,
   BarChart3, Zap, Gift, Disc3, Crown,
   User, SlidersHorizontal, Monitor, Bell, LifeBuoy, FileText, PenTool,
 } from 'lucide-react';
@@ -67,6 +67,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'chain', label: 'Poem maker', to: '/chain', icon: Waypoints, desc: 'Join lyrics by the words songs share', keywords: ['word chain', 'words', 'connector', 'lyrics', 'poem', 'chain', 'radio', 'explore'] },
       { id: 'weekly-top5', label: 'Weekly top 5', to: '/audius', icon: Crown, desc: 'Play 5 trending Audius songs, win claw pulls', keywords: ['contest', 'weekly', 'audius', 'trending', 'top 5', 'claw', 'prize'] },
       { id: 'leaderboard', label: 'Leaderboard', to: '/vault/leaderboard', icon: BarChart3, desc: 'Global accuracy and prestige ranks', keywords: ['rank', 'scores', 'top', 'high score', 'prestige', 'compete'] },
+      { id: 'room', label: 'Back room', to: '/room', icon: Armchair, desc: 'Your packs, binder and PIM in first person, or in VR', keywords: ['first person', 'fpv', 'vr', 'headset', 'quest', 'room', '3d', 'immersive', 'interface'] },
       { id: 'academy', label: 'Learn to play', to: '/tutorial', icon: GraduationCap, desc: 'Three moves, one page', keywords: ['tutorial', 'learn', 'training', 'controls', 'mechanics', 'flight academy'] },
     ],
   },

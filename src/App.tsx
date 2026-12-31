@@ -5,6 +5,7 @@ import { useAuthStore } from './store/useAuthStore';
 import { logAnalyticsEvent } from './services/telemetryService';
 import { useVaultStore } from './store/useVaultStore';
 import { useGlobalPlayer } from './store/useGlobalPlayer';
+import { canShowRoom, useInterfaceMode } from './lib/interfaceMode';
 import BackgroundMusic from './components/audio/BackgroundMusic';
 import GamepadCursor from './components/ui/GamepadCursor';
 import GlobalMenuBackground from './components/layout/GlobalMenuBackground';
@@ -109,6 +110,7 @@ const WarpZonePage = lazyWithRetry(() => import('./pages/WarpZonePage'));
 const RunnerWorldMap = lazyWithRetry(() => import('./pages/RunnerWorldMap'));
 const SecretLevel = lazyWithRetry(() => import('./pages/SecretLevel'));
 const VRPage = lazyWithRetry(() => import('./pages/VRPage'));
+const RoomPage = lazyWithRetry(() => import('./pages/RoomPage'));
 const AboutPage = lazyWithRetry(() => import('./pages/AboutPage'));
 const AdminPage = lazyWithRetry(() => import('./pages/AdminPage'));
 const BeatmapEditor = lazyWithRetry(() => import('./pages/BeatmapEditor'));
@@ -133,6 +135,17 @@ function OptionsRouteHandler() {
   }, [setOptionsModalOpen, setLocation]);
 
   return null;
+}
+
+// Home is the room when first person is the interface you picked, and the stage otherwise.
+function HomeRoute() {
+  return useInterfaceMode() === 'first-person' && canShowRoom() ? <RoomPage /> : <StageHome />;
+}
+
+// Wax packs are opened at the desk in first person. Every other pack keeps its own opener.
+function RevealRoute() {
+  const wax = useVaultStore((s) => s.revealPackMeta?.category === 'wax' && s.revealCards.length > 0);
+  return useInterfaceMode() === 'first-person' && wax && canShowRoom() ? <Redirect to="/room" replace /> : <PackRevealPage />;
 }
 
 // Automatic Daily Drop stage launcher
@@ -211,6 +224,9 @@ export default function App() {
   const isVRRoute = location === '/vr' || location.startsWith('/vr/');
   // A song is loaded in VR: it owns the audio and covers the whole screen.
   const isVRGame = location.startsWith('/vr/');
+  // First person: the room is home when it's the interface you picked, and /room always opens it.
+  const interfaceMode = useInterfaceMode();
+  const isRoom = location === '/room' || (location === '/home' && interfaceMode === 'first-person' && canShowRoom());
   const subscribeNotifications = useNotificationStore((s) => s.subscribeRealtime);
 
   useEffect(() => {
@@ -232,6 +248,11 @@ export default function App() {
       unsubscribe();
     };
   }, [subscribeNotifications, user?.id]);
+
+  // Coming in through the room counts as coming in: the splash doesn't wait on the next page.
+  useEffect(() => {
+    if (location === '/room') setShowArcadeSplash(false);
+  }, [location, setShowArcadeSplash]);
 
   // Track page views on route transitions
   useEffect(() => {
@@ -268,7 +289,7 @@ export default function App() {
 
   // Priority 1: Arcade Splash / Attract Gateway Screen
   // Before any onboarding, any landing page, or any route gates, show the arcade splash
-  if (showArcadeSplash && !isLaunchRoute && !isVRRoute) {
+  if (showArcadeSplash && !isLaunchRoute && !isVRRoute && location !== '/room') {
     return (
       <ErrorBoundary sectionName="SPLASH_GATEWAY">
         <AnimatePresence>
@@ -317,8 +338,8 @@ export default function App() {
           paddingRight: 'calc(var(--fc-safe-area-right, 0px) + env(safe-area-inset-right, 0px))',
         }}
       >
-        {!isVRGame && <GlobalMenuBackground />}
-        {!isVRGame && <BackgroundMusic />}
+        {!isVRGame && !isRoom && <GlobalMenuBackground />}
+        {!isVRGame && !isRoom && <BackgroundMusic />}
         <GamepadCursor />
         {/* Global Navigation Header with integrated notification telemetry */}
         {!hideNavbar && <Navbar />}
@@ -350,7 +371,8 @@ export default function App() {
                 <Route path="/hero" component={HeroLandingPage} />
                 <Route path="/hero/day-:dayParam" component={HeroLandingPage} />
                 <Route path="/hero/:dayParam" component={HeroLandingPage} />
-                <Route path="/home" component={StageHome} />
+                <Route path="/home" component={HomeRoute} />
+                <Route path="/room" component={RoomPage} />
                 <Route path="/pim" component={RhythmHome} />
                 <Route path="/play" component={RhythmHome} />
                 <Route path="/arcade" component={RhythmHome} />
@@ -376,8 +398,8 @@ export default function App() {
                 <Route path="/vault" component={HomePage} />
                 <Route path="/vault/collection" component={CollectionPage} />
                 <Route path="/collection" component={CollectionPage} />
-                <Route path="/vault/reveal" component={PackRevealPage} />
-                <Route path="/reveal" component={PackRevealPage} />
+                <Route path="/vault/reveal" component={RevealRoute} />
+                <Route path="/reveal" component={RevealRoute} />
                 <Route path="/vault/finds" component={VaultCollectionPage} />
                 <Route path="/vaultfinds" component={VaultCollectionPage} />
                 <Route path="/bombshells" component={BombshellsPage} />
