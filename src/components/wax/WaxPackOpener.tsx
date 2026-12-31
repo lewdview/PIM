@@ -26,6 +26,9 @@ export default function WaxPackOpener({ packs, prizes, onDone }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
+  // Read when a pack starts. A slow reply mustn't restart the pack on screen: its canvas can't be used twice.
+  const paid = useRef(prizes);
+  paid.current = prizes;
   useChromeHold(true);
   useEffect(() => { useGlobalPlayer.getState().stop(); }, []);
 
@@ -37,12 +40,12 @@ export default function WaxPackOpener({ packs, prizes, onDone }: Props) {
     if (!root.current) return;
     return runWaxPack(root.current, {
       cards: cards.map((c, i) => ({ id: c.id, name: c.card.title, day: c.card.day, audioUrl: c.card.audioUrl, hit: i === cards.length - 1 && ORDER.indexOf(c.card.rarity) >= 2 })),
-      foils: cards.filter((c) => hasFoil(c) && prizes[c.id]).map((c) => FOIL_PRIZES[prizes[c.id]]),
+      foils: cards.filter((c) => hasFoil(c) && paid.current[c.id]).map((c) => FOIL_PRIZES[paid.current[c.id]]),
       doneLabel: more ? 'Next pack' : 'See your cards',
       onDone: () => (more ? setN(n + 1) : done.current()),
       onFail: () => done.current(),
     });
-  }, [cards, more, n, prizes]);
+  }, [cards, more, n]);
 
   return (
     <div className="wx" ref={root} key={n}>
