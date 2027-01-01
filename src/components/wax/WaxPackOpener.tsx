@@ -1,5 +1,5 @@
 /**
- * WaxPackOpener.tsx: opens Gen 1 wax packs, one after another for a hobby box. The unwrap, the shake and the
+ * WaxPackOpener.tsx: opens Gen 1 wax packs, one after another for a hobby box, or a single Gen 1 card won any other way. The unwrap, the shake and the
  * foil stick are in waxEngine.ts; the cards on screen are the real Gen 1 fronts.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -38,13 +38,21 @@ export default function WaxPackOpener({ packs, prizes, onDone }: Props) {
 
   useEffect(() => {
     if (!root.current) return;
-    return runWaxPack(root.current, {
-      cards: cards.map((c, i) => ({ id: c.id, name: c.card.title, day: c.card.day, audioUrl: c.card.audioUrl, hit: i === cards.length - 1 && ORDER.indexOf(c.card.rarity) >= 2 })),
-      foils: cards.filter((c) => hasFoil(c) && paid.current[c.id]).map((c) => FOIL_PRIZES[paid.current[c.id]]),
-      doneLabel: more ? 'Next pack' : 'See your cards',
-      onDone: () => (more ? setN(n + 1) : done.current()),
-      onFail: () => done.current(),
-    });
+    // The pack is drawn with WebGL. If that gives out, the cards are already theirs, so go straight to them.
+    try {
+      return runWaxPack(root.current, {
+        cards: cards.map((c, i) => ({ id: c.id, name: c.card.title, day: c.card.day, audioUrl: c.card.audioUrl, hit: i === cards.length - 1 && ORDER.indexOf(c.card.rarity) >= 2 })),
+        foils: cards.filter((c) => hasFoil(c) && paid.current[c.id]).map((c) => FOIL_PRIZES[paid.current[c.id]]),
+        // The shop's wrapper promises five cards and a foil stick behind every Legendary.
+        wrapper: cards.length === 5 && cards.every((c) => c.source === 'pack_wax') ? 'pack' : 'single',
+        doneLabel: more ? 'Next pack' : cards.length === 1 ? 'See your card' : 'See your cards',
+        onDone: () => (more ? setN(n + 1) : done.current()),
+        onFail: () => done.current(),
+      });
+    } catch (e) {
+      console.error('Wax pack failed:', e);
+      done.current();
+    }
   }, [cards, more, n]);
 
   return (
@@ -65,7 +73,7 @@ export default function WaxPackOpener({ packs, prizes, onDone }: Props) {
       </div>
       <canvas data-w="c" role="img" aria-label="A stick of silver foil. Rub it to find the prize underneath." />
       <header>
-        <h1>Gen 1 wax pack{packs.length > 1 && <small>Pack {n + 1} of {packs.length}</small>}</h1>
+        <h1>{cards.length === 1 ? 'Gen 1 card' : 'Gen 1 wax pack'}{packs.length > 1 && <small>Pack {n + 1} of {packs.length}</small>}</h1>
         <button type="button" data-w="snd" aria-pressed="true">Sound on</button>
       </header>
       <footer>

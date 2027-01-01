@@ -19,7 +19,7 @@ import { audioManager } from '../game/audio';
 import { haptics } from '../utils/haptics';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { FOIL_PRIZES, hasFoil, openWaxFoils, type FoilPrize } from '../lib/waxFoils';
-import { isBoxTopper } from '../lib/gen1';
+import { isBoxTopper, isGen1Card } from '../lib/gen1';
 import { readDevPackParams, buildDevPack } from '../dev/devPackReveal';
 
 const WaxPackOpener = lazy(() => import('../components/wax/WaxPackOpener'));
@@ -35,17 +35,19 @@ export default function PackRevealPage() {
   const [ultraModalOpen, setUltraModalOpen] = useState(false);
   const [tokenReward, setTokenReward] = useState<{ tokenAmount: number; newBalance?: number } | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
+  // Gen 1 cards always come out of a wax pack, however they were won: a claim, a prize, a gift or the shop.
+  const isWax = revealPackMeta?.category === 'wax' || (revealCards.length > 0 && revealCards.every(isGen1Card));
   // 'tap' → PackRipAnimation, 'cinematic' → PackContainer, 'slide' → skip straight to cards
   const [ripDone, setRipDone] = useState(
-    () => !revealPackMeta || (revealPackMeta.revealType !== 'tap' && revealPackMeta.revealType !== 'cinematic')
+    () => !revealPackMeta || (!isWax && revealPackMeta.revealType !== 'tap' && revealPackMeta.revealType !== 'cinematic')
   );
 
   // Sync ripDone and accumulatedCards whenever a new reveal is initiated
   useEffect(() => {
     if (revealPackMeta) {
-      setRipDone(revealPackMeta.revealType !== 'tap' && revealPackMeta.revealType !== 'cinematic');
+      setRipDone(!isWax && revealPackMeta.revealType !== 'tap' && revealPackMeta.revealType !== 'cinematic');
     }
-  }, [revealPackMeta]);
+  }, [revealPackMeta, isWax]);
 
   useEffect(() => {
     if (isRepurchaseRef.current) {
@@ -55,8 +57,7 @@ export default function PackRevealPage() {
     setAccumulatedCards(revealCards);
   }, [revealCards]);
 
-  // Gen 1 wax packs have their own opener. A hobby box is 24 packs, with its Box Topper shown at the end.
-  const isWax = revealPackMeta?.category === 'wax';
+  // A hobby box is 24 packs, with its Box Topper shown at the end.
   const isBox = isWax && revealCards.length > 5;
   const waxPacks = useMemo(() => {
     if (!isWax) return [];
@@ -596,7 +597,7 @@ export default function PackRevealPage() {
             );
           })()}
 
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+          <div className={revealCards.length === 1 ? 'grid w-[min(62vw,260px)] mx-auto' : 'grid grid-cols-3 sm:grid-cols-5 gap-3'}>
             {revealCards.map((owned, i) => (
               <motion.div
                 key={owned.id}
