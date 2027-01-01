@@ -91,7 +91,7 @@ let A;const draw=()=>{const d=Math.min(devicePixelRatio||1,2),w=Math.round(cv.cl
  gl.uniform1i(u.mode,6);gl.uniform1f(u.t,t);gl.uniform1f(u.lvl,lvl);gl.uniform1f(u.on,on);gl.uniform1f(u.glitch,glitch);gl.uniform2f(u.p,p[0],p[1]);gl.uniform3fv(u.au,au);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
 let last=0;const loop=n=>{const dt=Math.min(.05,(n-last)/1000||0);last=n;step(dt);draw();requestAnimationFrame(loop)};
 Promise.race([Promise.all([document.fonts.load('100px Caprasimo'),document.fonts.load('700 38px "Familjen Grotesk"')]),new Promise(r=>setTimeout(r,2500))]).catch(()=>{}).then(()=>bake('without-you',undefined,'#ffc46b','without')).then(x=>{A=x;requestAnimationFrame(loop);document.documentElement.dataset.ready=1}).catch(()=>how('The artwork didn\'t load. Reload the page to try again.'));
-let turned=false;$('flip').onclick=()=>{turned=!turned;$('hold').classList.toggle('turned',turned);$('flip').textContent=turned?'See the front':'Read the back'};
+let turned=false;$('flip').onclick=()=>{turned=!turned;$('hold').classList.toggle('turned',turned);$('flip').textContent=turned?'See the front':'Read the back'};if(MYTHIC.openBack)$('flip').click();
 MYTHIC.back($('back'),'For my dad','About my dad not being here. He died, and my starts erased. Half of the start of me is now gone.','Without You, by TH3SCR1B3.');
 $('fin').textContent='Dedicated.';$('about').textContent=MYTHIC.earned||MYTHIC.about;
 }

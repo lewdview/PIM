@@ -1,4 +1,4 @@
-/* What this copy is, from the link PIM opened: ?n=<copy number>&who=<player>. The number says which finish it is.
+/* What this copy is, from the link PIM opened: ?n=<copy number>&who=<player>, and &back=1 to open it turned over. The number says which finish it is.
    Keep the ranges in step with src/lib/gen1Mythics.ts. Without a number the page shows a Wax Reflector sample. */
 {
   const q = new URLSearchParams(location.search), n = Math.floor(Number(q.get('n'))) || 0;
@@ -18,7 +18,7 @@
   const still = q.has('still');
   if (still) document.documentElement.classList.add('still');
   const who = (q.get('who') || '').slice(0, 40);
-  window.MYTHIC = { i, name, about, sample, still, dedicated: i === 5,
+  window.MYTHIC = { i, name, about, sample, still, openBack: q.has('back'), dedicated: i === 5,
     number: sample || still || i === 5 ? '' : `${String(at).padStart(w, '0')}/${run}`,
     earned: sample ? '' : `Earned by ${who || 'this player'}, the ${place(at)} person to full combo it.`,
     // The back: the usual print, or the story on a Dedicated card. Built as nodes, since the name comes from the link.

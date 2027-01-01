@@ -1,0 +1,30 @@
+/* Gen 1 card back for an owned copy: the printed back's crest on top, this copy's details under it.
+   Sizes are in cqw (hundredths of the card's width), like the front. */
+.g1b{position:absolute;inset:0;border-radius:12px;overflow:hidden;background:#14041f;color:#fff;container-type:inline-size;font-family:'Instrument Serif',Georgia,serif;text-align:left;display:flex;flex-direction:column}
+.g1b::after{content:'';position:absolute;inset:3cqw;border:.5cqw solid #fff;pointer-events:none}
+.g1b-crest{flex:none;height:42cqw;margin:3cqw 3cqw 0;padding:1cqw 0 5cqw;display:grid;place-items:center;background:linear-gradient(156deg,#ff9a1c,#ff3b47 36%,#14041f 36.4% 66%,#2b1fd0 66.4%,#1ba0ff)}
+.g1b-crest img{height:36cqw;width:auto}
+.g1b-tab{flex:none;display:flex;justify-content:space-between;gap:3cqw;margin:-5cqw 7cqw 0 8cqw;padding:1.4cqw 5cqw;background:#fff;color:#14041f;font:400 5.2cqw/1.2 Anton,Impact,sans-serif;clip-path:polygon(2.4cqw 0,100% 0,calc(100% - 2.4cqw) 100%,0 100%);position:relative}
+.g1b-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:3.4cqw 8cqw 7cqw}
+.g1b h3{flex:none;margin:0;font:400 9cqw/1.15 Anton,Impact,sans-serif;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g1b p{margin:0;font-size:5.2cqw;line-height:1.2;color:#fff}
+.g1b .g1b-no{display:flex;align-items:baseline;gap:3cqw;margin-top:1cqw}
+.g1b .g1b-no b{font:400 15cqw/1.1 Anton,Impact,sans-serif;color:#ffc81c}
+.g1b .g1b-what{margin-top:2cqw}
+.g1b-ded{padding:0;border:0;background:none;color:#fff;text-align:left;font:400 5.2cqw/1.2 'Instrument Serif',Georgia,serif;cursor:pointer;display:flex;align-items:center;gap:4cqw;margin-top:1.6cqw}
+.g1b-ded:disabled{cursor:inherit}.g1b-ded u{display:none;text-underline-offset:.8cqw}.g1b-ded:focus-visible{outline:.8cqw solid #ffc81c;outline-offset:1cqw}
+.g1b-ded img{flex:none;width:18cqw;aspect-ratio:5/7;object-fit:cover;border-radius:1cqw}
+.g1b-ded b,.g1b-set b{display:block;font:400 7cqw/1.2 Anton,Impact,sans-serif;color:#ffc81c}
+.g1b-set{display:flex;align-items:center;gap:4cqw;margin-top:1.6cqw}
+.g1b-ten{flex:none;width:50cqw;display:grid;grid-template-columns:repeat(5,1fr);gap:.6cqw}
+.g1b-ten i{aspect-ratio:92/129;background-size:500% 200%;opacity:.5;filter:grayscale(1)}
+.g1b-ten i[data-mine]{opacity:1;filter:none;outline:.9cqw solid #ffc81c;position:relative}
+/* On a small card in a grid these would be too small to tap. */
+.g1b-acts{display:none}.g1b-ded{pointer-events:none}
+@container (min-width:200px){
+  .g1b-ded{pointer-events:auto}.g1b-ded u{display:block}
+  .g1b-acts{margin-top:auto;display:flex;flex-wrap:wrap;gap:1.8cqw}
+  .g1b-acts button,.g1b-acts a{min-height:11.5cqw;padding:0 4cqw;border:0;border-radius:1.2cqw;display:inline-flex;align-items:center;cursor:pointer;background:#1673ff;color:#fff;font:400 5.2cqw/1.2 Anton,Impact,sans-serif;text-decoration:none;white-space:nowrap}
+  .g1b-acts button:first-child{background:#ffc81c;color:#14041f}
+  .g1b-acts :hover{filter:brightness(1.12)}.g1b-acts :focus-visible{outline:.8cqw solid #fff;outline-offset:.6cqw}
+}

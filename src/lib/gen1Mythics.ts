@@ -45,11 +45,11 @@ export function mythicStill(cardId: string, edition?: number | null): string | n
   return `/mythics/stills/${m.page}-${finish}.jpg`;
 }
 
-/** Its page, for this copy. */
-export function mythicUrl(cardId: string, edition?: number | null, who?: string): string | null {
+/** Its page, for this copy. `back` opens it already turned over. */
+export function mythicUrl(cardId: string, edition?: number | null, who?: string, back?: boolean): string | null {
   const m = MYTHICS[cardId];
   if (!m) return null;
-  const q = new URLSearchParams({ ...(edition ? { n: String(edition) } : {}), ...(who ? { who } : {}) });
+  const q = new URLSearchParams({ ...(edition ? { n: String(edition) } : {}), ...(who ? { who } : {}), ...(back ? { back: '1' } : {}) });
   return `/mythics/${m.page}.html?${q}`;
 }
 

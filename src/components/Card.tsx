@@ -10,6 +10,7 @@ import { formatDate } from '../utils/dayCalc';
 import { Gift, Flame, ShieldCheck } from 'lucide-react';
 import OneOfOneOutline from './OneOfOneOutline';
 import { getAudiusCard, parseAudiusCardId } from '../lib/audiusCardRegistry';
+import Gen1CardBack from './Gen1CardBack';
 import { gen1Number, isGen1Card, weeklySongOf } from '../lib/gen1';
 import Gen1CardFront from './Gen1CardFront';
 import ShardCardFront from './ShardCardFront';
@@ -1150,7 +1151,7 @@ export default memo(function Card({
           </div>
         </div>
 
-        {gen1Back}
+        {gen1 && edition !== undefined && !card.fromShards ? <Gen1CardBack card={card} coverUrl={coverUrl} edition={edition} onPlay={onPlay} /> : gen1Back}
 
         {/* Scanlines for rare+ */}
         {!gen1 && ['rare','legendary','mythic'].includes(card.rarity) && (

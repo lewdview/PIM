@@ -51,7 +51,13 @@ export async function fetchClaimedUltraIds(): Promise<Set<string>> {
   return new Set(data.map((r: { collection_id: string }) => r.collection_id));
 }
 
-export interface StemsClaimResult { ok: boolean; url?: string; day?: number; error?: string }
+export interface StemsClaimResult { ok: boolean; url?: string; /** Asked for, but the stems aren't made yet. */ requested?: boolean; day?: number; error?: string }
+
+/** Vault card ids whose stems the signed-in player has already asked for. */
+export async function fetchAskedStemIds(): Promise<string[]> {
+  const { data } = await supabase.from('mythic_stem_claims').select('collection_id');
+  return (data ?? []).map((r: { collection_id: string }) => r.collection_id);
+}
 
 /** Claim the stems for one Mythic card in the caller's vault and get its download link. */
 export async function claimMythicStems(collectionId: string): Promise<StemsClaimResult> {
@@ -63,7 +69,8 @@ export async function claimMythicStems(collectionId: string): Promise<StemsClaim
       headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ cardId: collectionId }),
     });
-    const body = await res.json().catch(() => null) as { url?: string; day?: number; error?: string } | null;
+    const body = await res.json().catch(() => null) as { url?: string; requested?: boolean; day?: number; error?: string } | null;
+    if (res.ok && body?.requested) return { ok: true, requested: true, day: body.day ?? 0 };
     if (!res.ok || !body?.url) return { ok: false, error: body?.error || 'Could not claim stems. Try again.' };
     return { ok: true, url: body.url, day: body.day ?? 0 };
   } catch {

@@ -3,7 +3,7 @@
 .g1{position:absolute;inset:0;border-radius:12px;overflow:hidden;background:#14041f;color:#1f0a2c;container-type:inline-size;font-family:'Instrument Serif',Georgia,serif;text-align:left}
 .g1 .card{position:absolute;inset:0;padding:4cqw 4cqw 0;display:flex;flex-direction:column}
 .g1 .frame{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;padding:2.2cqw;border-radius:2.4cqw;background:radial-gradient(circle,#14041f55 32%,#0000 36%) 0 0/2.2cqw 2.2cqw,linear-gradient(145deg,#ff1b5e,#ff7a00 24%,#7a1fc4 52%,#1673ff 82%,#08e4ff)}
-.g1 .bar{flex:none;height:9.8cqw;display:flex;align-items:center;justify-content:space-between;gap:2cqw;background:#f6ead0;position:relative;z-index:1;margin:0 -1cqw;padding:0 5cqw 0 4cqw;clip-path:polygon(0 0,100% 0,calc(100% - 3cqw) 100%,0 100%);box-shadow:inset 1.6cqw 0 #ff1b5e}
+.g1 .bar{color:#1f0a2c;flex:none;height:9.8cqw;display:flex;align-items:center;justify-content:space-between;gap:2cqw;background:#f6ead0;position:relative;z-index:1;margin:0 -1cqw;padding:0 5cqw 0 4cqw;clip-path:polygon(0 0,100% 0,calc(100% - 3cqw) 100%,0 100%);box-shadow:inset 1.6cqw 0 #ff1b5e}
 .g1 .bar.type{padding:0 4cqw 0 6cqw;clip-path:polygon(3cqw 0,100% 0,100% 100%,0 100%);box-shadow:inset -1.6cqw 0 #1673ff}
 .g1 .bar b{font:400 6.2cqw/1.25 Anton,Impact,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .g1 .bar.type b{font:400 5.4cqw/1.2 'Instrument Serif',Georgia,serif}
