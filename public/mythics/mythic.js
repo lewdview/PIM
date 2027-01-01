@@ -40,7 +40,7 @@
       d.className = 'db';
       const b = d.appendChild(document.createElement('div'));
       const add = (tag, cls, text) => { const x = b.appendChild(document.createElement(tag)); x.className = cls; if (text) x.textContent = text; return x; };
-      add('h2', '', to); add('p', 'st', story);
+      add('h2', '', to); add('p', story.length > 140 ? 'st long' : 'st', story);
       const im = add('img', 'rec'); im.src = '/data/logos/card_back_logo.png'; im.alt = 'PIM th3v4ult';
       add('p', 'sm', `${credit} ${this.earned}`);
     },

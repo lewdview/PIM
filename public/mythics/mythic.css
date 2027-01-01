@@ -22,6 +22,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
 .db{width:100%;height:100%;border-radius:4.8cqw;background:#1b0638;padding:4.6cqw;box-shadow:0 22px 50px #0009}
 .db>div{height:100%;background:#f6ead0;color:#2a0f33;border:1.1cqw solid #1b0638;outline:.7cqw solid #fff6dd;padding:7cqw 7cqw 5cqw;display:flex;flex-direction:column}
 .db h2{font:400 14cqw/1 Chicle,Georgia,serif;margin:0 0 5cqw;color:#b0123f}.db .st{font:500 7.6cqw/1.28 Alegreya,Georgia,serif;flex:1;max-width:none}
+.db .st.long{text-wrap:pretty;font-size:5.4cqw;line-height:1.28}.db .st.long+.rec{width:28cqw;padding:2cqw 2.6cqw;margin:2cqw 0 3cqw}.db h2:has(+.long){margin-bottom:3cqw}
 .db .rec{width:46cqw;padding:3cqw 4cqw;border-radius:3cqw;background:#1b0638;object-fit:contain;align-self:center;margin-bottom:4cqw}.db .sm{font:400 3.7cqw/1.4 Outfit,sans-serif;max-width:none;border-top:.4cqw solid #2a0f3344;padding-top:3cqw}
 @media(min-width:860px){main{grid-template-columns:auto 1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
