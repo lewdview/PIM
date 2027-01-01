@@ -10,7 +10,7 @@ const ART='/data/gen1/wax/',BACK='/data/logos/gen1_back_bombshell.jpg';
 
 export interface WaxCard { id: string; name: string; day: number; audioUrl: string; hit: boolean }
 export interface WaxFoil { art: number; heat: number; name: string; paid: string }
-export interface WaxOptions { cards: WaxCard[]; foils: WaxFoil[]; /** The printed wrapper: a shop pack says what's in one, and anything else can't. */ wrapper: 'pack' | 'single'; doneLabel: string; onDone: () => void; onFail: () => void }
+export interface WaxOptions { cards: WaxCard[]; foils: WaxFoil[]; /** The printed wrapper: a shop pack says what's in one, and anything else can't. */ wrapper: 'pack' | 'single' | 'dedicated'; doneLabel: string; onDone: () => void; onFail: () => void }
 
 /** Runs one pack inside `root`. Returns a function that stops it. */
 export function runWaxPack(root: HTMLElement, opts: WaxOptions): () => void {
@@ -18,7 +18,9 @@ const {cards}=opts;
 
 // Background colours, one set per song.
 const PALETTES=[{bg:'#9a75e0',band:'#8c66d4',ink:'#1a0d2a'},{bg:'#c4d000',band:'#b4bf00',ink:'#12130a'},{bg:'#4a1a99',band:'#5723b0',ink:'#8df3ff'},{bg:'#e0187e',band:'#cd0f70',ink:'#1a0512'},{bg:'#272c94',band:'#3036aa',ink:'#b9ff55'}],HOME={bg:'#2b0b63',band:'#34107a',ink:'#fff0d2'};
-const paint=c=>{for(const i of['bg','band','ink'])root.style.setProperty('--'+i,c[i])};
+// A Dedicated card keeps to gold on ink from start to finish.
+const GOLD={bg:'#14041f',band:'#2a0c3a',ink:'#ffd76a'},gold=opts.wrapper=='dedicated';
+const paint=p=>{const c=gold?GOLD:p;for(const i of['bg','band','ink'])root.style.setProperty('--'+i,c[i])};
 const A=2.2,$=i=>root.querySelector(`[data-w="${i}"]`),cv=$('c') as HTMLCanvasElement,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 {let s='';for(let r=780,i=0;r>0;r-=52,i++){let d='';for(let k=0;k<=180;k++){const t=k/180*6.2832,q=r+Math.min(1,r/250)*(20*Math.sin(9*t+i*.45)+11*Math.sin(5*t-i*.7));d+=(k?'L':'M')+(q*Math.cos(t)).toFixed(0)+' '+(q*Math.sin(t)).toFixed(0)}s+=`<path d="${d}Z" style="fill:var(${i%2?'--bg':'--band'})"/>`}$('rings').innerHTML=s}
 const gl=cv.getContext('webgl2',{antialias:true,alpha:true});
@@ -138,7 +140,7 @@ const say=(t,b)=>{$('hint').textContent=t;if(b)$('go').textContent=b};
 const last=()=>cards.length-1;
 const fresh=()=>{press.fill(0);tint.fill(0);hot.fill(0);dirty=true;cover=peel=peelTo=grow=fin=u=arrive=spin=0;auto=-1;mode='sealed';idx=0;busy=false;stopSong();cv.className='';paint(HOME);$('rays').className='soft';$('fan').className='';
  [...$('fan').children].forEach(e=>e.classList.remove('up','charge','drag'));lay();
- say('Tap to open. Drag to spin it.','Open the pack')};
+ say(gold?'You hit every note. This one is yours.':'Tap to open. Drag to spin it.',gold?'Open it':'Open the pack')};
 // Where every card sits: in the opened pack, centre stage, in the row of seen cards, or fanned above the foil.
 const lay=()=>{const w=innerWidth,h=innerHeight,foot=root.querySelector('footer').offsetHeight,row=Math.min(w*.115,h*.062,54),rh=row*1.4,B=Math.round(Math.min(w*.86,(h-foot-62-rh-20)/1.4,430)),H=B*1.4,cb=62+rh+12+H/2,f=[...$('fan').children],fan=fanW(),gap=Math.min((w-fan*1.4-24)/4,fan*1.02);
  $('fan').style.setProperty('--c',B+'px');$('rays').style.top=(mode=='cards'?cb:h/2-(foil()?cy:py0)*unit)+'px';mid=(h/2-cb)/unit;
@@ -153,7 +155,7 @@ const unwrap=()=>{if(mode!='sealed')return;mode='unwrap';spin=Math.atan2(Math.si
  cues=[[0,()=>bump(.4)],[T.ends[0],()=>snap(1)],[T.right[0],()=>snap(.8)],[T.left[0],()=>snap(.9)],[T.go,()=>{snap(.6);$('fan').className='on';mode='cards';lay();$('rays').className='';setTimeout(()=>show(0),still?0:200)}]]};
 // Turn a card over: its art, its colours, its song. The rare one winds up first.
 const show=i=>{const c=cards[i],e=$('fan').children[i],turn=()=>{e.classList.remove('charge');e.classList.add('up');paint(PALETTES[c.day%5]);snap(c.hit?1:.45);if(c.hit){$('rays').className='on';if(navigator.vibrate)navigator.vibrate([30,40,60])}playSong(c);
-  const end=i==last();say(end&&opts.foils.length?`${c.name}. Look behind it.`:end?`${c.name}. That's the pack.`:`${c.name}. Card ${i+1} of ${cards.length}`,end&&opts.foils.length?'Look behind it':end?opts.doneLabel:'Next card');setTimeout(()=>busy=false,c.hit?450:120)};
+  const end=i==last();say(end&&opts.foils.length?`${c.name}. Look behind it.`:end?gold?`${c.name}. Somebody has this song.`:`${c.name}. That's the pack.`:`${c.name}. Card ${i+1} of ${cards.length}`,end&&opts.foils.length?'Look behind it':end?opts.doneLabel:'Next card');setTimeout(()=>busy=false,c.hit?450:120)};
  busy=true;if(c.hit&&!still){stopSong();say('Last card.');e.classList.add('charge');bump(.8);if(navigator.vibrate)navigator.vibrate([10,60,14,50,18,40,24,30,30]);setTimeout(turn,620)}else setTimeout(turn,still?0:90)};
 // The foil stick. A pack with two Legendaries has two.
 const stick=()=>{press.fill(0);tint.fill(0);hot.fill(0);dirty=true;cover=peel=peelTo=fin=grow=0;auto=-1;tick=0;mode='deal';lay();cv.className='live';$('rays').className='soft';snap(.8);say(foilNo?'And another foil stick! Rub it.':'You got a foil stick! Rub it.','Rub it for me')};
@@ -220,7 +222,7 @@ const draw=()=>{gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUF
  if(mode!='prize'){const w=mode=='lift'?Math.max(0,peel-.5)*4:0;drawFoil({fit,rot,off:[off[0]-w*k*2,off[1]+w*k*1.6,0],size,L:peel<.004?9:L})}};
 let was=0,raf=0,off=false;const loop=t=>{if(off)return;const dt=Math.min(.05,(t-was)/1000||0);was=t;step(dt);draw();raf=requestAnimationFrame(loop)};
 let ro:ResizeObserver|null=null;
-Promise.all([load(ART+'crumple.png',true).then(t=>crumpleT=t),load(ART+(opts.wrapper=='pack'?'sheet.jpg':'sheet-single.jpg')).then(t=>printT=t),load(BACK).then(t=>backT=t),...[0,1,2,3,4].flatMap(i=>[load(`${ART}p${i}.jpg`).then(t=>cT[i]=t),load(`${ART}r${i}.jpg`).then(t=>rT[i]=t)])]).then(()=>{
+Promise.all([load(ART+'crumple.png',true).then(t=>crumpleT=t),load(ART+{pack:'sheet.jpg',single:'sheet-single.jpg',dedicated:'sheet-dedicated.jpg'}[opts.wrapper]).then(t=>printT=t),load(BACK).then(t=>backT=t),...[0,1,2,3,4].flatMap(i=>[load(`${ART}p${i}.jpg`).then(t=>cT[i]=t),load(`${ART}r${i}.jpg`).then(t=>rT[i]=t)])]).then(()=>{
  if(off)return;size();fresh();ro=new ResizeObserver(size);ro.observe(root.querySelector('footer'));raf=requestAnimationFrame(loop)}).catch(()=>{if(!off)opts.onFail()});
 return()=>{off=true;cancelAnimationFrame(raf);ro?.disconnect();removeEventListener('resize',size);stopSong();ac?.close().catch(()=>{});gl.getExtension('WEBGL_lose_context')?.loseContext()};
 }

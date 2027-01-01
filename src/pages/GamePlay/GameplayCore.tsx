@@ -12,6 +12,7 @@ import { gateShadows, shadowScaleFor } from './shadowGate';
 import { AdaptiveQuality, gfxAt, gfxRank } from './adaptiveQuality';
 import { audioManager, AudioManager, HEALING_LANE_FREQUENCIES } from "@/game/audio";
 import { useVaultStore, ownsCardForDay, getShardsForDay, SONG_SHARDS_NEEDED } from "@/store/useVaultStore";
+import { claimOnTheWay } from '@/store/useCardGrab';
 import { useGlobalPlayer } from "@/store/useGlobalPlayer";
 import { haptics } from "../../utils/haptics";
 import { motion, AnimatePresence } from "framer-motion";
@@ -3326,7 +3327,7 @@ export default function Game() {
     if (!lockedSong || claimingCard) return;
     setClaimingCard(true);
     try {
-      const card = await useVaultStore.getState().silentClaimDailyDrop(lockedSong.day);
+      const card = await claimOnTheWay(lockedSong.day);
       if (card || ownsCardForDay(useVaultStore.getState().collection, lockedSong.day)) {
         setLockedSong(null);
         phaseRef.current = "loading";
@@ -9076,7 +9077,7 @@ export default function Game() {
           let isOwned = ownsCardForDay(collection, song.day);
           // Today's card is free, so take it and play instead of stopping to ask.
           if (!isOwned && song.day === getFeaturedDay()) {
-            const card = await useVaultStore.getState().silentClaimDailyDrop(song.day).catch(() => null);
+            const card = await claimOnTheWay(song.day).catch(() => null);
             if (cancelled) return;
             isOwned = !!card || ownsCardForDay(useVaultStore.getState().collection, song.day);
           }

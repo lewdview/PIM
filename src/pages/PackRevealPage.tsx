@@ -19,6 +19,7 @@ import { audioManager } from '../game/audio';
 import { haptics } from '../utils/haptics';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { FOIL_PRIZES, hasFoil, openWaxFoils, type FoilPrize } from '../lib/waxFoils';
+import PimLoader from '../components/PimLoader';
 import { isBoxTopper, isGen1Card } from '../lib/gen1';
 import { readDevPackParams, buildDevPack } from '../dev/devPackReveal';
 
@@ -430,8 +431,8 @@ export default function PackRevealPage() {
 
   if (isWax && !ripDone) {
     return foils
-      ? <Suspense fallback={null}><WaxPackOpener packs={waxPacks} prizes={foils} onDone={() => { setRipDone(true); setShowSummary(true); }} /></Suspense>
-      : <p className="flex-1 grid place-items-center min-h-[100dvh]">Getting your pack…</p>;
+      ? <Suspense fallback={<PimLoader size="page" label="Getting your pack" />}><WaxPackOpener packs={waxPacks} prizes={foils} onDone={() => { setRipDone(true); setShowSummary(true); }} /></Suspense>
+      : <PimLoader size="page" label="Getting your pack" />;
   }
 
   // ── CINEMATIC reveal (third animation) ─────────────────────────────

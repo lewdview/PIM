@@ -7,7 +7,7 @@
 // One step timeline drives every reveal and every sound, so nothing plays that
 // the player can't see. Tap or press any key to skip to the end.
 
-import MythicViewer from '@/components/MythicViewer';
+import DedicatedOpening from '@/components/wax/DedicatedOpening';
 import { useChromeHold } from '@/hooks/useChromeHold';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, Film, Home, Lock, Play, RotateCcw, Share2 } from 'lucide-react';
@@ -257,7 +257,7 @@ export default function OnDemandResults(p: OnDemandResultsProps) {
     return () => clearTimeout(t);
   }, [passed, step, count]);
 
-  const [heldMythic, setHeldMythic] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [revealCard, setRevealCard] = useState<string | null>(null);
   const revealPlayed = useRef(false);
   useEffect(() => {
@@ -481,10 +481,10 @@ export default function OnDemandResults(p: OnDemandResultsProps) {
               <>
                 <p className="cs-hook">{p.dedicated.fresh ? `Full combo. You’re number ${p.dedicated.place} to earn it.` : 'You already earned this one.'}</p>
                 <div className="cs-detail-actions">
-                  <button type="button" className="btn-3d" data-tone="gold" onClick={() => setHeldMythic(true)}>Pick it up</button>
+                  <button type="button" className="btn-3d" data-tone="gold" onClick={() => setOpening(true)}>{p.dedicated.fresh ? 'Open it' : 'Open it again'}</button>
                 </div>
-                <p className="cs-lock-note">Who the song is for is on the back. It’s never sold.</p>
-                {heldMythic && p.dedicated.cardId && <MythicViewer cardId={p.dedicated.cardId} edition={1000 + (p.dedicated.place ?? 1)} onClose={() => setHeldMythic(false)} />}
+                <p className="cs-lock-note">Inside is who the song is for. It’s never sold.</p>
+                {opening && p.dedicated.cardId && <DedicatedOpening cardId={p.dedicated.cardId} number={p.dedicated.place ?? 1} onClose={() => setOpening(false)} />}
               </>
             ) : p.dedicated.status === 'claiming' ? (
               <button type="button" className="btn-3d cr-claim" data-tone="quiet" disabled>

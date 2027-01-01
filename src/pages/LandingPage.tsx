@@ -5,10 +5,12 @@ import { Link, useLocation } from 'wouter';
 import { Layers, Flame, Star, Zap, Monitor, Clock, Play, Gift, Shield, Sparkles, AlertTriangle, Image as ImageIcon, Terminal } from 'lucide-react';
 import Card from '../components/Card';
 import Gen0Shelf from '../components/Gen0Shelf';
+import Quiet from '../components/Quiet';
 import { Gen1WeeklySong, useWeeklyLeads } from '../components/Gen1WeeklySong';
 import GenShopLinks from '../components/GenShopLinks';
 import { gen1Number, isGen1Card } from '../lib/gen1';
 import { useVaultStore, ownsDropForDay } from '../store/useVaultStore';
+import { claimOnTheWay } from '../store/useCardGrab';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
 import {
@@ -386,7 +388,7 @@ export default function LandingPage() {
     if (songId) {
       if (!ownsDropForDay(collection, featured)) {
         try {
-          await useVaultStore.getState().silentClaimDailyDrop(featured);
+          await claimOnTheWay(featured);
         } catch (err) {
           console.error("[LandingPage] Claim-first failed:", err);
         }
@@ -456,7 +458,7 @@ export default function LandingPage() {
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
           className="relative flex flex-col items-center justify-center my-4 select-none w-full"
         >
-          <MainBrandLogo size="hero" priority={true} interactive={true} />
+          <Quiet name="LOGO" fallback={<img src="/data/logos/card_back_logo.png" alt="" width={320} height={206} />}><MainBrandLogo size="hero" priority={true} interactive={true} /></Quiet>
           <h1 className="sr-only">PIM : th3v4ult</h1>
         </motion.div>
 
@@ -471,7 +473,7 @@ export default function LandingPage() {
       </section>
 
       {/* ===== THIS WEEK'S NEW SONG, UNTIL IT'S CLAIMED ===== */}
-      {weeklyLeads && <section className="relative z-10 px-4 md:px-8 pt-2 pb-14"><Gen1WeeklySong /></section>}
+      {weeklyLeads && <section className="relative z-10 px-4 md:px-8 pt-2 pb-14"><Quiet name="WEEKLY_SONG"><Gen1WeeklySong /></Quiet></section>}
 
       {/* ===== HERO ONBOARDING DASHBOARD ===== */}
       <section className="relative z-10 px-4 md:px-8 py-4 max-w-6xl mx-auto mb-12">
@@ -534,13 +536,13 @@ export default function LandingPage() {
                       0 0 34px ${RARITY_CONFIG[dailyCard.rarity]?.color || '#ff9900'}20
                     `,
                   }}>
-                    <Card
+                    <Quiet name="DAILY_CARD" fallback={<img src={dailyCard.coverUrl} alt={dailyCard.title} className="w-full h-full object-cover" />}><Card
                       card={isGen1Card(dailyCard) ? { ...dailyCard, rarity: 'uncommon', claimedCount: realClaimedCount } : { ...dailyCard, claimedCount: realClaimedCount }}
                       interactive={false}
                       showAudio
                       isDailyOrigin={false}
                       onInfo={() => setLocation(`/day/${dailyCard.day}`)}
-                    />
+                    /></Quiet>
                   </div>
                 </motion.div>
 
@@ -680,17 +682,17 @@ export default function LandingPage() {
 
       {/* ===== TWO MAIN CTAs: th3scr1b3 × AUDIUS WEEKLY TOP 5 + BONUS CLAW ===== */}
       <div className="home-cta-pair">
-        <AudiusHomeCta />
-        <ClawHomeCta />
+        <Quiet name="AUDIUS"><AudiusHomeCta /></Quiet>
+        <Quiet name="CLAW"><ClawHomeCta /></Quiet>
       </div>
 
       {/* Hard divider */}
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
       {/* ===== GEN 1 ===== */}
-      <section className="px-4 md:px-8 pt-12 grid gap-5">{!weeklyLeads && <Gen1WeeklySong />}<GenShopLinks /></section>
+      <section className="px-4 md:px-8 pt-12 grid gap-5">{!weeklyLeads && <Quiet name="WEEKLY_SONG"><Gen1WeeklySong /></Quiet>}<GenShopLinks /></section>
 
-      <Gen0Shelf />
+      <Quiet name="GEN0_SHELF"><Gen0Shelf /></Quiet>
 
       {user && (
         <>

@@ -1,0 +1,13 @@
+.dd{position:fixed;inset:0;z-index:300;overflow-y:auto;display:grid;place-items:center;align-content:safe center;gap:clamp(28px,5vh,64px) clamp(48px,8vw,120px);padding:48px 24px calc(28px + env(safe-area-inset-bottom,0px));background:radial-gradient(circle at 50% 34%,#7a3d08,#3a1046 46%,#14041f 78%);color:#fff6dd;outline:0}
+.dd-card{width:min(66vw,44vh,380px);aspect-ratio:5/7;animation:dd-in .5s cubic-bezier(.2,1.5,.4,1)}
+.dd-card>div{position:absolute;inset:0;border-radius:12px;overflow:hidden}
+.dd-card.g1-pop::before{background:#ffc81c}.dd-card.g1-pop::after{background:#fff6dd}
+.dd-say{display:grid;gap:14px;justify-items:stretch;text-align:center;width:min(100%,400px)}
+.dd h1{margin:0;font:400 clamp(44px,12vw,76px)/1.05 Anton,Impact,sans-serif;color:#ffc81c;text-wrap:balance}
+.dd p{margin:0 0 8px;font:500 18px/1.45 'Space Grotesk',system-ui,sans-serif;text-wrap:pretty}
+.dd button{min-height:52px;padding:0 24px;border:2px solid #ffc81c;border-radius:999px;background:#ffc81c;color:#14041f;font:700 17px 'Space Grotesk',system-ui,sans-serif;cursor:pointer}
+.dd button.is-line{background:none;color:#fff6dd;border-color:#fff6dd}
+.dd button:focus-visible{outline:3px solid #fff6dd;outline-offset:3px}
+@keyframes dd-in{from{scale:.7;opacity:0}}
+@media(min-width:860px){.dd{grid-template-columns:auto auto;justify-content:center}.dd-say{text-align:left}.dd-card{width:min(30vw,54vh,420px)}}
+@media(prefers-reduced-motion:reduce){.dd-card{animation:none}}

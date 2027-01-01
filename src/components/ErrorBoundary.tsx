@@ -47,7 +47,8 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
-      if (this.props.fallback) {
+      // A fallback of null means: show nothing in its place.
+      if (this.props.fallback !== undefined) {
         return this.props.fallback;
       }
 

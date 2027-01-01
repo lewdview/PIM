@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Layers, Flame, Star, Zap, Gift } from 'lucide-react';
 import HeroCard from '../components/HeroCard';
+import Quiet from '../components/Quiet';
 import Gen0Shelf from '../components/Gen0Shelf';
 import GenShopLinks from '../components/GenShopLinks';
 import SolitaireCanvas from '../components/SolitaireCanvas';
@@ -308,12 +309,12 @@ export default function HomePage() {
                   transition: 'transform 0.15s ease-out',
                   transformStyle: 'preserve-3d',
                 }}>
-                  <HeroCard
+                  <Quiet name="DAILY_CARD"><HeroCard
                     card={dailyCard}
                     hasClaimed={hasClaimed}
                     onClaim={handleClaim}
                     day={featured}
-                  />
+                  /></Quiet>
                 </div>
               )}
             </div>
@@ -410,7 +411,7 @@ export default function HomePage() {
 
       <section className="px-4 md:px-8 pt-6"><GenShopLinks /></section>
 
-      <Gen0Shelf />
+      <Quiet name="GEN0_SHELF"><Gen0Shelf /></Quiet>
 
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
