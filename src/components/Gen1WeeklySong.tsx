@@ -36,7 +36,8 @@ export function useWeeklyLeads(): boolean {
   return !userId || !(claimed || remembered(claimedKey(userId, week)));
 }
 
-export function Gen1WeeklySong() {
+/** This week's new song and its free claim, or null when there isn't one. Shared by every place that offers the card. */
+function useWeeklyClaim() {
   const user = useAuthStore((s) => s.user);
   const setShowAuthModal = useAuthStore((s) => s.setShowAuthModal);
   const collection = useVaultStore((s) => s.collection);
@@ -47,10 +48,7 @@ export function Gen1WeeklySong() {
   const weekly = currentWeeklySong();
   if (!weekly) return null;
   const { week, song } = weekly;
-  const id = weeklyCardId(week);
   const owned = user ? claimedCopy(collection, week) : null;
-  const card = owned?.card ?? weeklyVaultCard(id, 'uncommon')!;
-  const number = gen1Number(card.day);
 
   const claim = async () => {
     if (!user) { setShowAuthModal(true); return; }
@@ -70,6 +68,38 @@ export function Gen1WeeklySong() {
       setError(e instanceof Error ? e.message : 'Could not claim the card. Please try again.');
     } finally { setBusy(false); }
   };
+  return { week, song, owned, busy, error, claim };
+}
+
+/** The same card as a slim row, for the quick grab page behind the logo. */
+export function WeeklyGrab() {
+  const weekly = useWeeklyClaim();
+  if (!weekly) return null;
+  const { week, song, owned, busy, error, claim } = weekly;
+  return (
+    <section className="sh-weekly" aria-labelledby="weekly-grab">
+      {song.art && <img src={song.art.poster} alt="" width={96} height={96} />}
+      <div className="sh-weekly-text">
+        <span>New song, week {week}</span>
+        <h2 id="weekly-grab">{song.title}</h2>
+        <p>{owned ? 'Your free card is in the vault.' : 'One free card for every player, this week only.'}</p>
+        {error && <p role="alert"><b>{error}</b></p>}
+      </div>
+      <div className="sh-weekly-actions">
+        {!owned && <button type="button" className="btn-3d" data-tone="gold" data-size="sm" onClick={claim} disabled={busy}>{busy ? 'Getting your card…' : 'Claim free'}</button>}
+        <Link href={`/play/audius-${song.slug}`} className="btn-3d" data-tone="quiet" data-size="sm">Play</Link>
+      </div>
+    </section>
+  );
+}
+
+export function Gen1WeeklySong() {
+  const weekly = useWeeklyClaim();
+  const [, setLocation] = useLocation();
+  if (!weekly) return null;
+  const { week, song, owned, busy, error, claim } = weekly;
+  const card = owned?.card ?? weeklyVaultCard(weeklyCardId(week), 'uncommon')!;
+  const number = gen1Number(card.day);
 
   return (
     <section aria-labelledby="weekly-title" className="w-full max-w-4xl mx-auto grid gap-6 sm:grid-cols-[minmax(0,260px)_1fr] items-center p-5 sm:p-7 rounded-xl text-left"
