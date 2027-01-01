@@ -6,6 +6,7 @@ import type { GameSong } from "@/game/api";
 import { audioManager } from "@/game/audio";
 import { getActiveTheme } from "@/lib/options";
 import { useVaultStore, ownsCardForDay, ownsDropForDay, getShardsForDay, SONG_SHARDS_NEEDED } from "../store/useVaultStore";
+import { claimOnTheWay } from '../store/useCardGrab';
 import { getFeaturedDay, getMonthNumFromDay, getRelativeDay } from "../utils/dayCalc";
 import { CHAPTERS, type ChapterMeta } from "@/game/campaign";
 import { getMedalForSong, getHighScore, getScoreHistory } from "@/game/progress";
@@ -376,7 +377,7 @@ export default function SongSelect() {
     // so the destination ownership gate always sees it.
     if (s.day === today && !ownsDropForDay(collection, s.day)) {
       try {
-        await useVaultStore.getState().silentClaimDailyDrop(s.day);
+        await claimOnTheWay(s.day);
       } catch (err) {
         console.error("[SongSelect] Claim-first failed:", err);
       }

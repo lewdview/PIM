@@ -14,6 +14,9 @@ import './styles/CardShowcaseStyles.css';
 // Layout & UI Shell components (eagerly loaded for immediate shell render)
 import Navbar from './components/Navbar';
 import LoadingToast from './components/LoadingToast';
+import PimLoader from './components/PimLoader';
+import Quiet from './components/Quiet';
+import CardGrab from './components/CardGrab';
 import { TransmissionToastContainer } from './components/TransmissionToastContainer';
 import GlobalPlayerBar from './components/GlobalPlayerBar';
 import AuthModal from './components/AuthModal';
@@ -281,15 +284,7 @@ export default function App() {
   // Priority 2: Neural link loading check (if still loading after splash dismiss)
   if (!isLaunchRoute && !authTimedOut && (authStatus === 'idle' || authStatus === 'loading')) {
     return (
-      <div className="fixed inset-0 bg-[#050402] flex flex-col items-center justify-center">
-        <div
-          className="w-8 h-8 border-2 border-white/10 rounded-full animate-spin mb-4"
-          style={{ borderTopColor: '#ff3800' }}
-        />
-        <p className="font-mono text-[10px] tracking-widest text-[#ff3800] uppercase">
-          Loading
-        </p>
-      </div>
+      <PimLoader size="page" />
     );
   }
 
@@ -317,23 +312,18 @@ export default function App() {
           paddingRight: 'calc(var(--fc-safe-area-right, 0px) + env(safe-area-inset-right, 0px))',
         }}
       >
-        {!isVRGame && <GlobalMenuBackground />}
-        {!isVRGame && <BackgroundMusic />}
-        <GamepadCursor />
+        {!isVRGame && <Quiet name="BACKGROUND"><GlobalMenuBackground /></Quiet>}
+        {!isVRGame && <Quiet name="MENU_MUSIC"><BackgroundMusic /></Quiet>}
+        <Quiet name="GAMEPAD"><GamepadCursor /></Quiet>
         {/* Global Navigation Header with integrated notification telemetry */}
         {!hideNavbar && <Navbar />}
-        {!hideNavbar && <SystemAlertBanner />}
+        {!hideNavbar && <Quiet name="ALERTS"><SystemAlertBanner /></Quiet>}
 
         <main className="flex-1 flex flex-col relative">
           <ErrorBoundary sectionName="PAGE_ROUTER">
             <Suspense
               fallback={
-                <div className="flex-1 flex items-center justify-center p-8 font-mono text-xs text-[#00E5FF] tracking-widest uppercase">
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="w-6 h-6 border-2 border-[#00E5FF]/20 border-t-[#00E5FF] rounded-full animate-spin" />
-                    <span>LOADING_MODULE...</span>
-                  </div>
-                </div>
+                <PimLoader />
               }
             >
               <Switch>
@@ -484,6 +474,7 @@ export default function App() {
         </main>
 
         <LoadingToast />
+        <Quiet name="CARD_GRAB"><CardGrab /></Quiet>
         <TransmissionToastContainer />
         <GlobalPlayerBar />
         <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />

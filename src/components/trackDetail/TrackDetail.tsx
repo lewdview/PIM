@@ -17,6 +17,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import type { OwnedCard } from '../../services/vaultService';
 import { useGlobalPlayer } from '../../store/useGlobalPlayer';
 import { useVaultStore, ownsDropForDay, getShardsForDay, SONG_SHARDS_NEEDED } from '../../store/useVaultStore';
+import { claimOnTheWay } from '../../store/useCardGrab';
 import { RARITY_CONFIG, getCardSupplyCap, type Rarity } from '../../utils/rarity';
 import { getCoverUrlForRarity, useSmartCoverArt } from '../../utils/rarityArtwork';
 import { getBombshellCoverUrl, getOwnBombshellCoverFile, isBombshellCard } from '../../utils/bombshellCards';
@@ -75,7 +76,6 @@ export default function TrackDetail({
   const fragments = useVaultStore((s) => s.fragments);
   const equippedCardId = useVaultStore((s) => s.equippedCardId);
   const setPreferredCardCover = useVaultStore((s) => s.setPreferredCardCover);
-  const silentClaimDailyDrop = useVaultStore((s) => s.silentClaimDailyDrop);
 
   const currentTrack = useGlobalPlayer((s) => s.currentTrack);
   const isGlobalPlaying = useGlobalPlayer((s) => s.isPlaying);
@@ -189,7 +189,7 @@ export default function TrackDetail({
     // Claim-first: today's free card is claimed before entering play so PIM's gate sees it.
     if (!weekly && day === today && !ownsDropForDay(ownedCopies, day)) {
       setClaiming(true);
-      try { await silentClaimDailyDrop(day); } catch (err) { console.error('[TrackDetail] claim-first failed', err); }
+      try { await claimOnTheWay(day); } catch (err) { console.error('[TrackDetail] claim-first failed', err); }
       setClaiming(false);
     }
     const playId = opts.deluxe ? deluxeSongId(day) : songId;

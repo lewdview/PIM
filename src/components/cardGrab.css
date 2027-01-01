@@ -1,0 +1,25 @@
+.cg{position:fixed;inset:0;z-index:10000;overflow:hidden;display:grid;place-items:center;align-content:center;gap:5vh;background:#2b0b63;color:#fff6dd;cursor:pointer;--w:min(66vw,46vh,330px);animation:cg-in .12s;transition:opacity .22s .24s;-webkit-user-select:none;user-select:none}
+.cg-rays{position:absolute;left:50%;top:44%;width:240vmax;height:240vmax;margin:-120vmax;border-radius:50%;background:repeating-conic-gradient(#fff6dd 0 7deg,#0000 7deg 20deg);-webkit-mask:radial-gradient(#000 10%,#0000 46%);mask:radial-gradient(#000 10%,#0000 46%);opacity:.08;animation:cg-rays .5s .55s both}
+.cg-spot{position:relative;width:var(--w);aspect-ratio:5/7}
+.cg-rip{position:absolute;inset:0;background:url(/data/gen1/wax/front-single.jpg) center/cover;border-radius:6px;clip-path:polygon(0 0,52% 0,47% 12%,54% 24%,46% 37%,53% 50%,47% 63%,54% 76%,47% 88%,52% 100%,0 100%);animation:cg-drop .34s cubic-bezier(.2,1.4,.4,1) both,cg-left .42s .56s cubic-bezier(.5,0,.9,.5) forwards}
+.cg-rip+.cg-rip{clip-path:polygon(100% 0,52% 0,47% 12%,54% 24%,46% 37%,53% 50%,47% 63%,54% 76%,47% 88%,52% 100%,100% 100%);animation-name:cg-drop,cg-right}
+.cg-card{position:absolute;inset:0;animation:cg-pop .42s .58s cubic-bezier(.2,1.5,.4,1) both,cg-rush .34s 2.36s cubic-bezier(.6,0,.9,.4) forwards}
+.cg-card>div{position:absolute;inset:0}
+.cg-card>i{position:absolute;inset:0;border-radius:12px;background:#ff3b47;animation:cg-red .34s .72s cubic-bezier(.2,1.5,.4,1) both}
+.cg-card>i+i{background:#1ba0ff;animation-name:cg-blue}
+.cg p{position:relative;margin:0;display:grid;justify-items:center;gap:6px;animation:cg-say .3s .9s cubic-bezier(.2,1.4,.4,1) both}
+.cg p b{font:400 40px/1.1 Anton,Impact,sans-serif}
+.cg p span{padding:4px 16px;background:#fff6dd;color:#14041f;font:700 18px/1.4 'Space Grotesk',system-ui,sans-serif}
+.cg[data-rarity=rare] p span{background:#39e614}.cg[data-rarity=uncommon] p span{background:#00c8e8}.cg[data-rarity=legendary] p span{background:#ffb800}.cg[data-rarity=mythic] p span{background:#c79bff}
+/* The song is coming up underneath, so the cards clear off first and the colour goes last */
+.cg[data-leaving]{opacity:0;pointer-events:none}.cg[data-leaving]>*{visibility:hidden}
+@keyframes cg-in{from{opacity:0}}
+@keyframes cg-rays{from{scale:.2;opacity:0}to{opacity:.24}}
+@keyframes cg-drop{from{transform:translateY(-120%) rotate(-9deg)}}
+@keyframes cg-left{12%{transform:translate(2%,0) rotate(-2deg)}to{transform:translate(-190%,34%) rotate(-48deg)}}
+@keyframes cg-right{12%{transform:translate(-2%,0) rotate(2deg)}to{transform:translate(190%,-20%) rotate(44deg)}}
+@keyframes cg-pop{from{transform:scale(.78)}}
+@keyframes cg-rush{to{transform:scale(3.4)}}
+@keyframes cg-red{to{transform:translate(-5%,1.5%) rotate(-4deg)}}@keyframes cg-blue{to{transform:translate(5%,2.5%) rotate(4deg)}}
+@keyframes cg-say{from{opacity:0;transform:translateY(26px)}}
+@media(prefers-reduced-motion:reduce){.cg *{animation:none!important}.cg-rip{display:none}}

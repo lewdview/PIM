@@ -1,8 +1,9 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLoadingToast } from '../store/useLoadingToast';
+import PimLoader from './PimLoader';
 
 // ═══════════════════════════════════════════════════════════════
-// Loading Toast — fixed bottom-center pill that appears during
+// Loading Toast — fixed bottom-center label that appears during
 // async operations (DB calls, audio buffering, fusion, etc.)
 // ═══════════════════════════════════════════════════════════════
 
@@ -14,74 +15,16 @@ export default function LoadingToast() {
       {message && (
         <motion.div
           key="loading-toast"
-          initial={{ y: 30, opacity: 0, scale: 0.9 }}
-          animate={{ y: 0, opacity: 1, scale: 1 }}
-          exit={{ y: 20, opacity: 0, scale: 0.95 }}
+          className="fixed inset-x-0 bottom-[120px] z-[9999] mx-auto w-fit max-w-[calc(100vw-32px)] flex items-center gap-3 pl-3 pr-5 min-h-[48px] rounded-md"
+          style={{ background: '#fff6dd', color: '#14041f', boxShadow: '4px 4px 0 #14041f', font: "700 16px/1.25 'Space Grotesk', system-ui, sans-serif" }}
+          role="status"
+          initial={{ y: 30, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 20, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-          style={{
-            position: 'fixed',
-            bottom: '120px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 9999,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            padding: '10px 20px',
-            background: 'rgba(10, 8, 6, 0.94)',
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
-            border: '1px solid rgba(255, 153, 0, 0.25)',
-            borderRadius: '999px',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.6), 0 0 20px rgba(255,153,0,0.1)',
-          }}
         >
-          {/* Spinner */}
-          <div
-            style={{
-              width: '14px',
-              height: '14px',
-              borderRadius: '50%',
-              border: '2px solid rgba(255,153,0,0.2)',
-              borderTopColor: '#ff9900',
-              animation: 'loading-toast-spin 0.7s linear infinite',
-              flexShrink: 0,
-            }}
-          />
-
-          {/* Message */}
-          <span
-            style={{
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '0.1em',
-              textTransform: 'uppercase',
-              color: 'rgba(255, 255, 255, 0.7)',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {message}
-          </span>
-
-          {/* Pulse dot */}
-          <motion.div
-            animate={{ opacity: [0.3, 1, 0.3] }}
-            transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
-            style={{
-              width: '5px',
-              height: '5px',
-              borderRadius: '50%',
-              background: '#ff9900',
-              flexShrink: 0,
-            }}
-          />
-
-          <style>{`
-            @keyframes loading-toast-spin {
-              to { transform: rotate(360deg); }
-            }
-          `}</style>
+          <PimLoader size="chip" />
+          {message}
         </motion.div>
       )}
     </AnimatePresence>

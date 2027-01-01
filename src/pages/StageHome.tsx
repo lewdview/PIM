@@ -12,6 +12,7 @@ import { useVaultStore } from '../store/useVaultStore';
 import { getCurrentDay, getFeaturedDay, formatDate, getTimeUntilNextDay } from '../utils/dayCalc';
 import staticSongCatalog from '../data/song_catalog.json';
 import { navItem } from '../components/nav/navConfig';
+import Quiet from '../components/Quiet';
 import { WeeklyGrab } from '../components/Gen1WeeklySong';
 import { cardNumberText, currentWeeklySong, dailyCardId, getGen1CoverUrl, gen1Number, isGen1Live } from '../lib/gen1';
 import { useDailyRewards, sparksForStreakDay } from '../hooks/useDailyRewards';
@@ -109,7 +110,7 @@ export default function StageHome() {
 
   return (
     <div className="sh-page">
-      <WeeklyGrab />
+      <Quiet name="WEEKLY_SONG"><WeeklyGrab /></Quiet>
       <section className="sh-hero">
         <div className="sh-drop">
           <Cover song={hero} className="sh-drop-art" numberSize={320} />
