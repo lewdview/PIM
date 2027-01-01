@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════════
 // StageHome.tsx — The player's hub in the "Stage" shell.
-// Today's song as the hero (real cover art) with its card claim and buy right on it,
+// This week's new Gen 1 song, then today's song as the hero (real cover art) with its card claim and buy right on it,
 // then the free pack, the spark streak, vault progress, songs to keep playing and
 // the play modes.
 // ════════════════════════════════════════════════════════════════════════════════
@@ -12,6 +12,8 @@ import { useVaultStore } from '../store/useVaultStore';
 import { getCurrentDay, getFeaturedDay, formatDate, getTimeUntilNextDay } from '../utils/dayCalc';
 import staticSongCatalog from '../data/song_catalog.json';
 import { navItem } from '../components/nav/navConfig';
+import { WeeklyGrab } from '../components/Gen1WeeklySong';
+import { cardNumberText, currentWeeklySong, dailyCardId, getGen1CoverUrl, gen1Number, isGen1Live } from '../lib/gen1';
 import { useDailyRewards, sparksForStreakDay } from '../hooks/useDailyRewards';
 import '../styles/stageShell.css';
 import '../styles/stageHome.css';
@@ -96,15 +98,25 @@ export default function StageHome() {
 
   if (!today) return null;
 
+  // In Gen 1 the free card is the song's Gen 1 card; sparks still buy its Gen 0 one.
+  const gen1 = isGen1Live();
+  const bSide = gen1 && !!currentWeeklySong() && gen1Number(today.day)?.side === 'b';
+  const hero = gen1 ? { ...today, coverArt: getGen1CoverUrl(today.day, 'uncommon') ?? today.coverArt } : today;
+  const eyebrow = gen1
+    ? `${bSide ? 'The B-side' : "Today's drop"} · ${cardNumberText({ id: dailyCardId(), day: today.day })}`
+    : `Today's drop · Day ${today.day} of 365 · ${formatDate(today.day)}`;
+  const cardName = gen1 ? 'Gen 1 card' : `Day ${today.day} card`;
+
   return (
     <div className="sh-page">
+      <WeeklyGrab />
       <section className="sh-hero">
         <div className="sh-drop">
-          <Cover song={today} className="sh-drop-art" numberSize={320} />
+          <Cover song={hero} className="sh-drop-art" numberSize={320} />
           <div className="sh-drop-body">
             <div className="sh-eyebrow">
               <span className="hw-led" data-color="acid" />
-              <span>Today's drop · Day {today.day} of 365 · {formatDate(today.day)}</span>
+              <span>{eyebrow}</span>
             </div>
             <h1>{today.title}</h1>
             <div className="sh-meta">
@@ -126,11 +138,11 @@ export default function StageHome() {
               <div className="sh-daycard-text">
                 <b>
                   <span className="hw-led" data-color={daily.hasClaimed ? 'cyan' : 'gold'} />
-                  {daily.hasClaimed ? `Day ${today.day} card is yours` : `Day ${today.day} card · free today`}
+                  {daily.hasClaimed ? `${cardName} is yours` : `${cardName} · free today`}
                 </b>
                 <small>
                   {daily.hasClaimed
-                    ? `Pull another copy for ${daily.buyCost} sparks · next drop in ${nextIn}`
+                    ? `Pull ${gen1 ? 'its Gen 0 card' : 'another copy'} for ${daily.buyCost} sparks · next drop in ${nextIn}`
                     : `Rarity rolls when you claim · ${nextIn} left`}
                 </small>
               </div>
@@ -149,7 +161,7 @@ export default function StageHome() {
                   disabled={!!daily.busy}
                   title={daily.canAffordBuy ? undefined : 'Not enough sparks yet'}
                 >
-                  <Zap size={15} /> {daily.signedIn && !daily.canAffordBuy ? 'Earn sparks' : `Buy · ${daily.buyCost}`}
+                  <Zap size={15} /> {daily.signedIn && !daily.canAffordBuy ? 'Earn sparks' : `${gen1 ? 'Gen 0 card' : 'Buy'} · ${daily.buyCost}`}
                 </button>
               </div>
             </div>
