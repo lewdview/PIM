@@ -5,15 +5,17 @@
  *   uncommon   the poster, in a taller window
  *   rare       the poster edge to edge, with a foil shine
  *   legendary  one of ten pieces of the wide scene, picked by the copy number
- *   mythic     its own design; the copy number picks the finish, and it opens to play with
+ *   mythic     its own design; the copy number picks the finish, and it plays its moment while hovered or selected
+ *
+ * A card you own and can turn over is art only: its buttons and numbers are on the back (Gen1CardBack).
  *
  * The rules text says what the card does in PIM. Keep it in step with DURATION_LIMITS in AudioPreview.
  */
-import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { VaultCard } from '../services/vaultService';
 import { gen1Number, gen1Run, isBoxTopper, legendaryPiece, weeklySongOf } from '../lib/gen1';
 import { mythicCopy, mythicStill } from '../lib/gen1Mythics';
-import MythicViewer from './MythicViewer';
+import MythicLive from './MythicLive';
 import './Gen1CardFront.css';
 
 const SYMBOL = { common: '#fff6dd', uncommon: '#00c8e8', rare: '#39e614', legendary: '#ffb800', mythic: '#a855f7' };
@@ -43,10 +45,9 @@ function pieceStyle(src: string, piece: number): CSSProperties {
   return { backgroundImage: `url("${src}")`, backgroundSize: `${w}cqw ${h}cqw`, backgroundPosition: `${-col * 92}cqw ${-(top + row * 129)}cqw` };
 }
 
-interface Props { card: VaultCard; coverUrl: string; edition?: number; fullSong?: boolean; children?: ReactNode; onPlay?: () => void; onInfo?: () => void; /** Only show it: no buttons, as while a pack is being opened. */ showOnly?: boolean }
+interface Props { card: VaultCard; coverUrl: string; edition?: number; fullSong?: boolean; children?: ReactNode; onPlay?: () => void; onInfo?: () => void; /** Only show it: no buttons, as while a pack is being opened. */ showOnly?: boolean; /** The back has the buttons, so leave the art clear. */ clean?: boolean; /** Mythic: play its moment. A tap on it calls this. */ live?: () => void }
 
-export default function Gen1CardFront({ card, coverUrl, edition, fullSong, children, onPlay, onInfo, showOnly }: Props) {
-  const [held, setHeld] = useState(false);
+export default function Gen1CardFront({ card, coverUrl, edition, fullSong, children, onPlay, onInfo, showOnly, clean, live }: Props) {
   const rarity = card.rarity;
   const n = gen1Number(card.day);
   const song = weeklySongOf(card.day)?.song;
@@ -55,7 +56,7 @@ export default function Gen1CardFront({ card, coverUrl, edition, fullSong, child
   const digits = String(run).length;
   const copy = `${topper ? 'BOX TOPPER' : rarity[0].toUpperCase()} ${edition ? String(edition).padStart(digits, '0') : '?'.repeat(digits)}/${run}`;
   const press = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); fn(); };
-  const acts = (onPlay || onInfo) && (
+  const acts = !clean && (onPlay || onInfo) && (
     <div className="acts">
       {onPlay && <button type="button" onClick={press(onPlay)}>Play PIM</button>}
       {onInfo && <button type="button" onClick={press(onInfo)}>Info</button>}
@@ -72,18 +73,9 @@ export default function Gen1CardFront({ card, coverUrl, edition, fullSong, child
     return (
       <div className="g1 mythic">
         <img className="still" src={still} alt={`${card.title} Mythic${copyOf ? `, ${copyOf.name} ${copyOf.text}` : ''}`} />
-        {!showOnly && (
-          <div className="mx">
-            {children}
-            <div className="acts">
-              <button type="button" className="up" onClick={press(() => setHeld(true))}>Pick it up</button>
-              {onPlay && <button type="button" onClick={press(onPlay)}>Play PIM</button>}
-              {onInfo && <button type="button" onClick={press(onInfo)}>Info</button>}
-            </div>
-          </div>
-        )}
-        <span className="no">{copyOf ? `${copyOf.name} ${copyOf.text}` : 'Mythic'}</span>
-        {held && <MythicViewer cardId={card.id} edition={edition} onClose={() => setHeld(false)} />}
+        {live && <MythicLive cardId={card.id} edition={edition} onTap={live} />}
+        {!showOnly && !clean && !live && <div className="mx">{children}{acts}</div>}
+        {!clean && !live && <span className="no">{copyOf ? `${copyOf.name} ${copyOf.text}` : 'Mythic'}</span>}
       </div>
     );
   }
@@ -93,7 +85,7 @@ export default function Gen1CardFront({ card, coverUrl, edition, fullSong, child
     return (
       <div className="g1 legendary"><div className="card">
         <div className="frame" style={pieceStyle(coverUrl, piece)} role="img" aria-label={`${card.title}, piece ${piece} of 10`}>
-          <div className="bar"><b>{edition ? `${piece} of 10` : 'One of 10'}</b><Tape rarity={rarity} /></div>
+          {!clean && <div className="bar"><b>{edition ? `${piece} of 10` : 'One of 10'}</b><Tape rarity={rarity} /></div>}
           <div className="extra">{children}{acts}</div>
         </div>
         {foot}

@@ -92,7 +92,7 @@ let last=0;const loop=now=>{requestAnimationFrame(loop);if(!seen||!G.t)return;co
  $('card').style.transform=still?'':`rotateY(${tl[0]*13}deg) rotateX(${-tl[1]*9}deg)`;
  if(ac&&flt)flt.frequency.setTargetAtTime(cur==4?260*Math.pow(70,Math.min(1,pct()*1.5)):18000,ac.currentTime,.1)};
 const fonts=Promise.race([Promise.all(['100px Caprasimo','700 36px "Familjen Grotesk"','700 100px Caveat'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))]).catch(()=>{});
-Promise.all([pic('true-lies-a.jpg'),pic('true-lies-b.jpg'),pic('crumple.png',1),fonts]).then(([a,b,c])=>{G={a,b,c,t:words('True Lies','','TH3SCR1B3',MYTHIC.still?'':MYTHIC.number)};
+Promise.all([pic('true-lies-a.jpg'),pic('true-lies-b.jpg'),pic('crumple.png',1),fonts]).then(([a,b,c])=>{G={a,b,c,t:words('True Lies','','TH3SCR1B3',MYTHIC.still||MYTHIC.live?'':MYTHIC.number)};
  mask.fill(0);if(cur==4&&rubbed()&&!MYTHIC.still)mask.fill(1);else if(cur==4&&MYTHIC.still)[[[.18,.80],[.80,.90]],[[.78,.80],[.24,.70]],[[.30,.62],[.62,.70]]].forEach(([a,b])=>line(a,b,.34));upMask();requestAnimationFrame(loop);document.documentElement.dataset.ready=1}).catch(()=>$('how').textContent='The artwork didn\'t load. Reload the page to try again.');
 }
 }</script></body></html>

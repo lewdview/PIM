@@ -27,3 +27,5 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* A still for PIM's card lists: the card alone, edge to edge */
 .still main{display:block;padding:0;max-width:none}.still .say{display:none}.still #hold{width:500px}.still #card{border-radius:0;box-shadow:none;transform:none!important}
+/* Playing inside a card in PIM: the same, filling the card, which does its own leaning */
+.live body{background:#14041f;overflow:hidden}.live main{display:block;padding:0;max-width:none}.live .say{display:none}.live #hold{width:100vw;height:100vh;aspect-ratio:auto}.live #card{border-radius:0;box-shadow:none;transform:none!important}.live canvas{touch-action:pan-y}

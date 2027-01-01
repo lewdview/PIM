@@ -11,7 +11,7 @@ import { useVaultStore } from '../store/useVaultStore';
 export default function MythicViewer({ cardId, edition, back, onClose }: { cardId: string; edition?: number; /** Open on the back, as for a dedication. */ back?: boolean; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
   const username = useVaultStore((s) => s.username);
-  const url = mythicUrl(cardId, edition, username || undefined, back);
+  const url = mythicUrl(cardId, edition, username || undefined, back ? 'back' : undefined);
   useEffect(() => {
     useGlobalPlayer.getState().stop();
     const d = box.current;

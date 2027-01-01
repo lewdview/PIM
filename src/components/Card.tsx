@@ -13,6 +13,7 @@ import { getAudiusCard, parseAudiusCardId } from '../lib/audiusCardRegistry';
 import Gen1CardBack from './Gen1CardBack';
 import { gen1Number, isGen1Card, weeklySongOf } from '../lib/gen1';
 import Gen1CardFront from './Gen1CardFront';
+import { MYTHICS } from '../lib/gen1Mythics';
 import ShardCardFront from './ShardCardFront';
 import HoloSheen, { type HoloVariant } from './HoloSheen';
 import { useHoloTilt } from '../hooks/useHoloTilt';
@@ -517,12 +518,30 @@ export default memo(function Card({
     }
   }, [isRevealed]); // Removed isFaceDown and rotateY from dependencies
 
+  // A Gen 1 Mythic you own plays its moment on the card: hover wakes it, and so does a tap, and the next tap turns it over.
+  const hasMoment = card?.rarity === 'mythic' && edition !== undefined && card.id in MYTHICS && !showBackOnly;
+  const [awake, setAwake] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const hover = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!awake) return;
+    const away = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setAwake(false); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [awake]);
+  useEffect(() => () => clearTimeout(hover.current), []);
+  const momentProps = hasMoment && isRevealed ? {
+    onPointerEnter: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') { clearTimeout(hover.current); hover.current = setTimeout(() => setAwake(true), 140); } },
+    onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') { clearTimeout(hover.current); setAwake(false); } },
+  } : {};
+
   const handleClick = useCallback(() => {
+    if (hasMoment && isRevealed && !awake && !isFaceDown) { setAwake(true); return; }
     if (!interactive) return;
     const target = isFaceDown ? 0 : 180;
     animate(rotateY, target, { type: 'spring', stiffness: 260, damping: 26, mass: 0.8 });
     setIsFaceDown(!isFaceDown);
-  }, [interactive, isFaceDown, rotateY]);
+  }, [interactive, isFaceDown, rotateY, hasMoment, isRevealed, awake]);
 
   const { src: smartCoverUrl, failed: imgFailed, handleError: handleImgError, isSquare: smartIsSquare } = useSmartCoverArt(
     card?.coverUrl || '',
@@ -780,6 +799,10 @@ export default memo(function Card({
   // ════════════════════════════════════════════════════════════════════
   // CARD BACK — ultra reward override OR standard vault design
   // ════════════════════════════════════════════════════════════════════
+  const preview = gen1 && showAudio && audioUrl && (
+    <AudioPreview audioUrl={audioUrl} title={title} rarity={card.rarity} isDailyClaim={isDailyClaim || isDailyOrigin} coverUrl={coverUrl} day={day} dense noStems={interactive && edition !== undefined} />
+  );
+
   // Gen 1 has its own printed back, sealed or not. It is the same for every rarity and covers the drawn one.
   const gen1Back = gen1 && (
     <img src="/data/logos/gen1_back_bombshell.jpg" alt="Gen 1 Bombshell card back"
@@ -1151,7 +1174,7 @@ export default memo(function Card({
           </div>
         </div>
 
-        {gen1 && edition !== undefined && !card.fromShards ? <Gen1CardBack card={card} coverUrl={coverUrl} edition={edition} onPlay={onPlay} /> : gen1Back}
+        {gen1 && edition !== undefined && !card.fromShards ? <Gen1CardBack card={card} coverUrl={coverUrl} edition={edition} onPlay={onPlay} onInfo={onInfo}>{preview}</Gen1CardBack> : gen1Back}
 
         {/* Scanlines for rare+ */}
         {!gen1 && ['rare','legendary','mythic'].includes(card.rarity) && (
@@ -1536,8 +1559,9 @@ export default memo(function Card({
 
   const gen1Front = gen1 && (
     <motion.div style={{ ...sharedFrontStyle }}>
-      <Gen1CardFront card={card} coverUrl={coverUrl} edition={edition} fullSong={isDailyClaim || isDailyOrigin} onPlay={onPlay} onInfo={onInfo}>
-        {showAudio && audioUrl && <AudioPreview audioUrl={audioUrl} title={title} rarity={card.rarity} isDailyClaim={isDailyClaim || isDailyOrigin} coverUrl={coverUrl} day={day} dense />}
+      <Gen1CardFront card={card} coverUrl={coverUrl} edition={edition} fullSong={isDailyClaim || isDailyOrigin} onPlay={onPlay} onInfo={onInfo}
+        clean={interactive && edition !== undefined} live={awake && !isFaceDown ? handleClick : undefined}>
+        {!(interactive && edition !== undefined) && preview}
         {claimBtn}
       </Gen1CardFront>
       {proof && <ProofSeal type={proof} />}
@@ -1582,8 +1606,10 @@ export default memo(function Card({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.45, delay: delay * 0.09, ease: [0.22, 1, 0.36, 1] }}
       className="relative group"
-      style={{ perspective: '900px' }}
+      style={awake ? { zIndex: 5 } : undefined}
+      ref={root}
     >
+      <div className={hasMoment ? 'g1-pop' : undefined} data-awake={awake || undefined} style={{ perspective: '900px' }} {...momentProps}>
       <div ref={tiltRef} className="holo-tilt" style={{ borderRadius: '12px' }}>
       <motion.div
         onClick={handleClick}
@@ -1651,6 +1677,7 @@ export default memo(function Card({
           </motion.div>
         )}
       </motion.div>
+      </div>
       </div>
 
       {/* Hover glow — legendary/mythic/daily */}

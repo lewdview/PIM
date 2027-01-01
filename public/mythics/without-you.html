@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Chicle&family=Outfit:wght@400;600&family=Alegreya:wght@500&family=Familjen+Grotesk:wght@700&display=swap">
 <link rel="stylesheet" href="mythic.css"><script src="mythic.js"></script>
-<style>:root{--bg:#123c40;--ink:#fff;--lime:#ffc46b}h1{font-family:Caprasimo,Georgia,serif}canvas{touch-action:none;cursor:pointer}</style></head><body>
+<style>:root{--bg:#123c40;--ink:#fff;--lime:#ffc46b}h1{font-family:Caprasimo,Georgia,serif}html:not(.live) canvas{touch-action:none}canvas{cursor:pointer}</style></head><body>
 <main>
 <div id="hold"><div id="card"><canvas id="c" role="img" tabindex="0" aria-label="Without You, Dedicated card. Half of the picture is erased. Hold your hand on it, or hold the space bar, and it comes back."></canvas></div><div id="back"></div></div>
 <div class="say">
@@ -79,7 +79,7 @@ $('snd').onclick=()=>{playing=!playing;$('snd').textContent=playing?'Stop the so
  if(!ac){ac=new(window.AudioContext||window.webkitAudioContext);flt=ac.createBiquadFilter();flt.type='lowpass';gain=ac.createGain();flt.connect(gain).connect(ac.destination)}ac.resume();song()};
 // ---- touch: lay a hand on it and stay
 const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height]};
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);used=down=true;p=at(e)};cv.onpointermove=e=>{if(down)p=at(e)};cv.onpointerup=cv.onpointercancel=()=>down=false;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);used=down=true;p=at(e)};cv.onpointermove=e=>{if(down)p=at(e)};cv.onpointerup=cv.onpointercancel=()=>down=MYTHIC.live;if(MYTHIC.live)used=down=true; // in PIM, being on the card is the hand
 cv.onkeydown=e=>{if(e.key==' '||e.key=='Enter'){e.preventDefault();used=down=true}};cv.onkeyup=cv.onblur=()=>down=false;
 const how=x=>{if($('how').textContent!=x)$('how').textContent=x};
 const step=dt=>{t+=still&&!down?0:dt;const k=x=>Math.min(1,dt*x);

@@ -1,4 +1,5 @@
-/* What this copy is, from the link PIM opened: ?n=<copy number>&who=<player>, and &back=1 to open it turned over. The number says which finish it is.
+/* What this copy is, from the link PIM opened: ?n=<copy number>&who=<player>, and &back=1 to open it turned over.
+   &live=1 is the card alone, edge to edge, playing its moment by itself inside a card in PIM (MythicLive.tsx). The number says which finish it is.
    Keep the ranges in step with src/lib/gen1Mythics.ts. Without a number the page shows a Wax Reflector sample. */
 {
   const q = new URLSearchParams(location.search), n = Math.floor(Number(q.get('n'))) || 0;
@@ -17,8 +18,18 @@
   const place = (k) => `${k}${k % 100 > 10 && k % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][k % 10] ?? 'th'}`;
   const still = q.has('still');
   if (still) document.documentElement.classList.add('still');
+  const live = q.has('live');
+  if (live) {
+    const root = document.documentElement, tell = (pim) => parent.postMessage({ pim }, location.origin);
+    root.classList.add('live');
+    new MutationObserver(() => root.dataset.ready && tell('ready')).observe(root, { attributes: true, attributeFilter: ['data-ready'] });
+    // A quick tap turns the card over in PIM. Anything longer, or that moves, is playing with it.
+    let at = null;
+    addEventListener('pointerdown', (e) => { at = [e.clientX, e.clientY, e.timeStamp]; }, true);
+    addEventListener('pointerup', (e) => { if (at && e.timeStamp - at[2] < 300 && Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 8) tell('tap'); at = null; }, true);
+  }
   const who = (q.get('who') || '').slice(0, 40);
-  window.MYTHIC = { i, name, about, sample, still, openBack: q.has('back'), dedicated: i === 5,
+  window.MYTHIC = { i, name, about, sample, still, live, openBack: q.has('back'), dedicated: i === 5,
     number: sample || still || i === 5 ? '' : `${String(at).padStart(w, '0')}/${run}`,
     earned: sample ? '' : `Earned by ${who || 'this player'}, the ${place(at)} person to full combo it.`,
     // The back: the usual print, or the story on a Dedicated card. Built as nodes, since the name comes from the link.

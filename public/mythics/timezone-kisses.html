@@ -23,7 +23,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hot);margin:0}
 </div></main>
 <script>{
 const $=i=>document.getElementById(i),still=MYTHIC.still||matchMedia('(prefers-reduced-motion:reduce)').matches,GAP=8;
-let hour=14,fin=MYTHIC.i,sent=null,landed=-1,kisses=[],tilt=[0,0],goal=[0,0],drag=null,playing=false;
+let hour=14,fin=MYTHIC.i,sent=null,landed=-1,kisses=[],tilt=[0,0],goal=[0,0],drag=null,playing=false,rest=0,auto=false,lent=null;
 try{kisses=JSON.parse(MYTHIC.still?'[]':localStorage.getItem('tzk-kisses')||'[]').filter(k=>Array.isArray(k)&&k.length==3).slice(0,24)}catch{}
 const clock=h=>{h=((h%24)+24)%24;let H=Math.floor(h),m=Math.floor((h-H)*60);return`${H%12||12}:${String(m).padStart(2,'0')} ${H<12?'am':'pm'}`};
 const say=t=>$('msg').textContent=t;
@@ -34,7 +34,8 @@ const setHour=h=>{ // the slider wraps so time only runs forward past its end
  hour=h;$('hour').value=h;$('ta').textContent=clock(h);$('tb').textContent=clock(h+GAP);$('hour').setAttribute('aria-valuetext',`Her ${clock(h)}, his ${clock(h+GAP)}`);
  if(sent!==null){const p=prog();if(p>=1)land();else say(`On its way. ${Math.ceil(GAP*(1-p))} ${Math.ceil(GAP*(1-p))==1?'hour':'hours'} to go.`)}};
 const land=()=>{sent=null;landed=performance.now();const n=kisses.length;kisses.push([.60+.30*Math.abs(Math.sin(n*12.9+1)),.80+.13*Math.abs(Math.sin(n*78.2+2)),Math.sin(n*37.7)*.6]);if(kisses.length>24)kisses.shift();
- try{localStorage.setItem('tzk-kisses',JSON.stringify(kisses))}catch{}$('send').disabled=false;$('send').textContent='Send another';say(`It landed at ${clock(hour+GAP)}, his time. ${count()}`)};
+ if(lent)kisses=kisses.filter(k=>k!==lent);lent=auto?kisses.at(-1):null; // one it sent by itself isn't kept
+ if(!auto)try{localStorage.setItem('tzk-kisses',JSON.stringify(kisses))}catch{}auto=false;$('send').disabled=false;$('send').textContent='Send another';say(`It landed at ${clock(hour+GAP)}, his time. ${count()}`)};
 $('send').onclick=()=>{if(sent!==null)return;sent=hour;$('send').disabled=true;$('send').textContent='Kiss sent';say(`Sent at ${clock(hour)}, her time. Now turn the hours forward.`)};
 $('hour').oninput=e=>setHour(+e.target.value);
 const turn=on=>{$('hold').classList.toggle('turned',on);$('flip').textContent=on?'See the front':MYTHIC.dedicated?'Read the back':'See the back'};
@@ -52,7 +53,7 @@ $('snd').onclick=async()=>{playing=!playing;$('snd').textContent=playing?'Stop t
 const cv=$('c');
 const lean=e=>{const b=cv.getBoundingClientRect();goal=[(e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2]};
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,hour];lean(e)};
-cv.onpointermove=e=>{if(!drag&&e.pointerType!='mouse')return;lean(e);if(drag){const w=cv.clientWidth;setHour(hour+(e.clientX-drag[0])/w*12);drag[0]=e.clientX}};
+cv.onpointermove=e=>{if(!drag&&e.pointerType!='mouse')return;lean(e);if(drag){auto=false;const w=cv.clientWidth;setHour(hour+(e.clientX-drag[0])/w*12);drag[0]=e.clientX}};
 cv.onpointerup=cv.onpointercancel=()=>drag=null;
 // ---- drawing
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false});
@@ -108,13 +109,14 @@ const over=()=>{const p=prog(),key=[p.toFixed(3),kisses.length,fin].join();if(ke
  kisses.forEach(([x,y,a])=>lips(x,y,.95,a,'#d3123f',.88));
  if(p>=0){const[x,y]=on(p);lips(x,y,1.0+.25*Math.sin(p*3.14),-.12,'#fff0e0',1);lips(x,y,.84+.22*Math.sin(p*3.14),-.12,'#f01848',1)}
  g.font='600 19px Outfit, sans-serif';g.lineWidth=5;g.lineJoin='round';g.strokeStyle='#1c0630';g.fillStyle='#fff4dc';
- const put=(s,x,al)=>{g.textAlign=al;g.strokeText(s,x,1010);g.fillText(s,x,1010)};if(!MYTHIC.still)put('GEN 1 · WK 1 · DAY 1',52,'left');if(!MYTHIC.still)put(MYTHIC.number||MYTHIC.name,698,'right');
+ const put=(s,x,al)=>{g.textAlign=al;g.strokeText(s,x,1010);g.fillText(s,x,1010)};if(!MYTHIC.still&&!MYTHIC.live)put('GEN 1 · WK 1 · DAY 1',52,'left'),put(MYTHIC.number||MYTHIC.name,698,'right');
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,layer);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,L)};
 const sun=h=>{const s=Math.cos((h-13)/24*6.2832);return Math.max(0,Math.min(1,(s+.28)/.62))};
 let seen=true,last=0;new IntersectionObserver(e=>seen=e[0].isIntersecting).observe(cv);
 const frame=now=>{requestAnimationFrame(frame);if(!seen||!layer)return;const dt=Math.min(.05,(now-last)/1000||0);last=now;
  if(!still&&!drag)goal=goal.map((x,i)=>x*(1-dt*.6)+dt*.6*(i?.35*Math.sin(now/2100):.5*Math.sin(now/1500)));tilt=tilt.map((x,i)=>x+(goal[i]-x)*Math.min(1,dt*7));
  const d=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
+ if(MYTHIC.live&&!still&&!drag){if(sent!==null)setHour(hour+dt*2.2);else if(landed<0&&(rest+=dt)>.5){rest=0;$('send').onclick();auto=true}}
  over();const p=prog(),wv=landed<0?-1:(now-landed)/1000;if(wv>3.8)landed=-1;
  gl.viewport(0,0,w,h);gl.uniform1f(U.da,sun(hour));gl.uniform1f(U.db,sun(hour+GAP));gl.uniform1f(U.k,p);gl.uniform1f(U.wave,wv>3.6?-1:wv);gl.uniform1f(U.t,still?0:now/1000);gl.uniform2f(U.r,...tilt);gl.uniform2f(U.kp,...on(Math.max(0,p)));gl.uniform1i(U.f,fin);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  $('card').style.transform=still?'':`rotateY(${tilt[0]*8}deg) rotateX(${tilt[1]*6}deg)`;

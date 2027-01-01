@@ -12,18 +12,25 @@
 .g1b .g1b-no b{font:400 15cqw/1.1 Anton,Impact,sans-serif;color:#ffc81c}
 .g1b .g1b-what{margin-top:2cqw}
 .g1b-ded{padding:0;border:0;background:none;color:#fff;text-align:left;font:400 5.2cqw/1.2 'Instrument Serif',Georgia,serif;cursor:pointer;display:flex;align-items:center;gap:4cqw;margin-top:1.6cqw}
-.g1b-ded:disabled{cursor:inherit}.g1b-ded u{display:none;text-underline-offset:.8cqw}.g1b-ded:focus-visible{outline:.8cqw solid #ffc81c;outline-offset:1cqw}
+.g1b-ded:disabled{cursor:inherit}.g1b-ded u{display:block;text-underline-offset:.8cqw}.g1b-ded:focus-visible{outline:.8cqw solid #ffc81c;outline-offset:1cqw}
 .g1b-ded img{flex:none;width:18cqw;aspect-ratio:5/7;object-fit:cover;border-radius:1cqw}
 .g1b-ded b,.g1b-set b{display:block;font:400 7cqw/1.2 Anton,Impact,sans-serif;color:#ffc81c}
 .g1b-set{display:flex;align-items:center;gap:4cqw;margin-top:1.6cqw}
 .g1b-ten{flex:none;width:50cqw;display:grid;grid-template-columns:repeat(5,1fr);gap:.6cqw}
 .g1b-ten i{aspect-ratio:92/129;background-size:500% 200%;opacity:.5;filter:grayscale(1)}
 .g1b-ten i[data-mine]{opacity:1;filter:none;outline:.9cqw solid #ffc81c;position:relative}
-/* On a small card in a grid these would be too small to tap. */
-.g1b-acts{display:none}.g1b-ded{pointer-events:none}
+/* Two across on a phone: the page puts Play and Info under the card, so only a Mythic needs its buttons here. They take
+   the preview's place, at a size a thumb can hit. */
+.g1b-play:empty{display:none}.g1b-play{min-width:0;margin-top:auto}.g1b-acts{display:none}
+@container (max-width:199px){
+  .g1b[data-mythic] .g1b-play{display:none}
+  .g1b[data-mythic] .g1b-acts{display:flex;gap:4px;margin-top:auto}
+  .g1b-acts button,.g1b-acts a{flex:1;justify-content:center;min-height:36px;padding:0 4px;border:0;border-radius:4px;display:inline-flex;align-items:center;background:#1673ff;color:#fff;font:400 13px/1.2 Anton,Impact,sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
+  .g1b-acts button:first-child{background:#ffc81c;color:#14041f}
+  .g1b-body{padding-bottom:5cqw}
+}
 @container (min-width:200px){
-  .g1b-ded{pointer-events:auto}.g1b-ded u{display:block}
-  .g1b-acts{margin-top:auto;display:flex;flex-wrap:wrap;gap:1.8cqw}
+  .g1b-acts{margin-top:2cqw;display:flex;flex-wrap:wrap;gap:1.8cqw}
   .g1b-acts button,.g1b-acts a{min-height:11.5cqw;padding:0 4cqw;border:0;border-radius:1.2cqw;display:inline-flex;align-items:center;cursor:pointer;background:#1673ff;color:#fff;font:400 5.2cqw/1.2 Anton,Impact,sans-serif;text-decoration:none;white-space:nowrap}
   .g1b-acts button:first-child{background:#ffc81c;color:#14041f}
   .g1b-acts :hover{filter:brightness(1.12)}.g1b-acts :focus-visible{outline:.8cqw solid #fff;outline-offset:.6cqw}

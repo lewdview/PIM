@@ -24,6 +24,8 @@ interface AudioPreviewProps {
   isDailyClaim?: boolean;
   /** Mythic cards link to the stems claim (defaults to /claim#stems) */
   stemsUrl?: string;
+  /** Leave the stems link out, where the card has its own. */
+  noStems?: boolean;
   /** Cover URL for global player */
   coverUrl?: string;
   /** Day number for global player */
@@ -105,6 +107,7 @@ export default function AudioPreview({
   rarity = 'common',
   isDailyClaim = false,
   stemsUrl,
+  noStems,
   coverUrl = '',
   day = 0,
 }: AudioPreviewProps) {
@@ -229,7 +232,7 @@ export default function AudioPreview({
       </div>
 
       {/* Mythic: stems download link */}
-      {isMythic && (
+      {isMythic && !noStems && (
         <Link
           href={stemsUrl || '/claim#stems'}
           className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-all hover:scale-[1.02]"
