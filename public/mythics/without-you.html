@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Chicle&family=Outfit:wght@400;600&family=Alegreya:wght@500&family=Familjen+Grotesk:wght@700&display=swap">
 <link rel="stylesheet" href="mythic.css"><script src="mythic.js"></script>
-<style>:root{--bg:#123c40;--ink:#fff;--lime:#ffc46b}h1{font-family:Caprasimo,Georgia,serif}canvas{touch-action:none;cursor:pointer}</style></head><body>
+<style>:root{--bg:#123c40;--ink:#fff;--lime:#ffc46b}h1{font-family:Caprasimo,Georgia,serif}html:not(.live) canvas{touch-action:none}canvas{cursor:pointer}</style></head><body>
 <main>
 <div id="hold"><div id="card"><canvas id="c" role="img" tabindex="0" aria-label="Without You, Dedicated card. Half of the picture is erased. Hold your hand on it, or hold the space bar, and it comes back."></canvas></div><div id="back"></div></div>
 <div class="say">
@@ -79,7 +79,7 @@ $('snd').onclick=()=>{playing=!playing;$('snd').textContent=playing?'Stop the so
  if(!ac){ac=new(window.AudioContext||window.webkitAudioContext);flt=ac.createBiquadFilter();flt.type='lowpass';gain=ac.createGain();flt.connect(gain).connect(ac.destination)}ac.resume();song()};
 // ---- touch: lay a hand on it and stay
 const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height]};
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);used=down=true;p=at(e)};cv.onpointermove=e=>{if(down)p=at(e)};cv.onpointerup=cv.onpointercancel=()=>down=false;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);used=down=true;p=at(e)};cv.onpointermove=e=>{if(down)p=at(e)};cv.onpointerup=cv.onpointercancel=()=>down=MYTHIC.live;if(MYTHIC.live)used=down=true; // in PIM, being on the card is the hand
 cv.onkeydown=e=>{if(e.key==' '||e.key=='Enter'){e.preventDefault();used=down=true}};cv.onkeyup=cv.onblur=()=>down=false;
 const how=x=>{if($('how').textContent!=x)$('how').textContent=x};
 const step=dt=>{t+=still&&!down?0:dt;const k=x=>Math.min(1,dt*x);
@@ -91,7 +91,7 @@ let A;const draw=()=>{const d=Math.min(devicePixelRatio||1,2),w=Math.round(cv.cl
  gl.uniform1i(u.mode,6);gl.uniform1f(u.t,t);gl.uniform1f(u.lvl,lvl);gl.uniform1f(u.on,on);gl.uniform1f(u.glitch,glitch);gl.uniform2f(u.p,p[0],p[1]);gl.uniform3fv(u.au,au);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
 let last=0;const loop=n=>{const dt=Math.min(.05,(n-last)/1000||0);last=n;step(dt);draw();requestAnimationFrame(loop)};
 Promise.race([Promise.all([document.fonts.load('100px Caprasimo'),document.fonts.load('700 38px "Familjen Grotesk"')]),new Promise(r=>setTimeout(r,2500))]).catch(()=>{}).then(()=>bake('without-you',undefined,'#ffc46b','without')).then(x=>{A=x;requestAnimationFrame(loop);document.documentElement.dataset.ready=1}).catch(()=>how('The artwork didn\'t load. Reload the page to try again.'));
-let turned=false;$('flip').onclick=()=>{turned=!turned;$('hold').classList.toggle('turned',turned);$('flip').textContent=turned?'See the front':'Read the back'};
+let turned=false;$('flip').onclick=()=>{turned=!turned;$('hold').classList.toggle('turned',turned);$('flip').textContent=turned?'See the front':'Read the back'};if(MYTHIC.openBack)$('flip').click();
 MYTHIC.back($('back'),'For my dad','About my dad not being here. He died, and my starts erased. Half of the start of me is now gone.','Without You, by TH3SCR1B3.');
 $('fin').textContent='Dedicated.';$('about').textContent=MYTHIC.earned||MYTHIC.about;
 }

@@ -8,10 +8,10 @@ import { MYTHICS, mythicUrl } from '../lib/gen1Mythics';
 import { useGlobalPlayer } from '../store/useGlobalPlayer';
 import { useVaultStore } from '../store/useVaultStore';
 
-export default function MythicViewer({ cardId, edition, onClose }: { cardId: string; edition?: number; onClose: () => void }) {
+export default function MythicViewer({ cardId, edition, back, onClose }: { cardId: string; edition?: number; /** Open on the back, as for a dedication. */ back?: boolean; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
   const username = useVaultStore((s) => s.username);
-  const url = mythicUrl(cardId, edition, username || undefined);
+  const url = mythicUrl(cardId, edition, username || undefined, back ? 'back' : undefined);
   useEffect(() => {
     useGlobalPlayer.getState().stop();
     const d = box.current;

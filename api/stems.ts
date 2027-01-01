@@ -3,7 +3,8 @@
  *
  * claim_mythic_stems (Supabase) checks that the caller owns that vault card and that it is
  * Mythic, records the claim, and returns the card's day. We answer with the download URL
- * for that day's stems archive. The archive location stays server-side (STEMS_BASE_URL),
+ * for that day's stems archive, or { requested: true } while there isn't one: stems are made
+ * after somebody claims them, and the claim row is the request. The archive location stays server-side (STEMS_BASE_URL),
  * and when STEMS_SIGNING_SECRET is set the URL carries an expiring HMAC so the file host
  * can refuse links that did not come from here.
  *
@@ -62,5 +63,8 @@ export default async function handler(req: Request): Promise<Response> {
     url.searchParams.set('exp', String(exp));
     url.searchParams.set('sig', await sign(`${day}:${exp}`, secret));
   }
+  // Only a plain "not there" counts as not made yet, so a slow or fussy file host never hides real stems.
+  const file = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).catch(() => null);
+  if (file?.status === 404) return json({ requested: true, day });
   return json({ url: url.toString(), day, filename: `th3scr1b3-day-${String(day).padStart(3, '0')}-stems` });
 }

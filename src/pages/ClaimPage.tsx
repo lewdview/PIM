@@ -16,7 +16,7 @@ import { getCoverUrlForRarity } from '../utils/rarityArtwork';
 import { audioManager } from '../game/audio';
 import DecryptionAnimation from '../components/DecryptionAnimation';
 import {
-  getUltraRewardStats, claimUltraRewards, fetchClaimedUltraIds, claimMythicStems,
+  getUltraRewardStats, claimUltraRewards, fetchClaimedUltraIds, claimMythicStems, fetchAskedStemIds,
   type UltraRewardStats,
 } from '../services/rewardClaims';
 
@@ -201,18 +201,27 @@ export default function ClaimPage() {
     const t = setTimeout(() => document.getElementById('stems')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     return () => clearTimeout(t);
   }, [user]);
-  const [stemsState, setStemsState] = useState<Record<string, { busy?: boolean; error?: string; url?: string }>>({});
+  const [stemsState, setStemsState] = useState<Record<string, { busy?: boolean; error?: string; url?: string; asked?: boolean }>>({});
+  useEffect(() => {
+    if (!user) return;
+    let live = true;
+    fetchAskedStemIds().then(ids => { if (live) setStemsState(s => ({ ...Object.fromEntries(ids.map(id => [id, { asked: true }])), ...s })); });
+    return () => { live = false; };
+  }, [user]);
   const handleClaimStems = async (collectionId: string) => {
     audioManager.playSfx('tap_nav', 0.3);
     setStemsState(s => ({ ...s, [collectionId]: { ...s[collectionId], busy: true, error: undefined } }));
     const res = await claimMythicStems(collectionId);
-    if (res.ok) {
+    if (res.requested) {
+      audioManager.playSfx('tap_nav', 0.5);
+      setStemsState(s => ({ ...s, [collectionId]: { asked: true } }));
+    } else if (res.ok) {
       audioManager.playSfx('hidden_secret_found', 0.9);
       setStemsState(s => ({ ...s, [collectionId]: { url: res.url } }));
       window.open(res.url, '_blank', 'noopener');
     } else {
       audioManager.playSfx('locked_out', 0.8);
-      setStemsState(s => ({ ...s, [collectionId]: { url: s[collectionId]?.url, error: res.error } }));
+      setStemsState(s => ({ ...s, [collectionId]: { ...s[collectionId], busy: false, error: res.error } }));
     }
   };
 
@@ -899,7 +908,7 @@ export default function ClaimPage() {
             <span className="text-[8px] font-mono text-zinc-500 uppercase tracking-[0.3em]">// MYTHIC_STEM_VAULT</span>
             <h2 className="text-lg font-mono font-bold uppercase text-white mt-1">Mythic Stem Download</h2>
             <p className="text-[10px] font-mono text-zinc-500 leading-relaxed uppercase mt-1">
-              Every Mythic card unlocks the session stems for its song. Claim them to download and remix.
+              Every Mythic card unlocks its song's stems. They're made after you claim them, so check back here to download.
             </p>
           </div>
 
@@ -943,10 +952,11 @@ export default function ClaimPage() {
                           className="px-3 py-2 font-mono font-bold text-[9px] uppercase tracking-wider text-black bg-[#ffd700] shrink-0 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                           style={{ border: '2px solid #000', boxShadow: '2px 2px 0 #000', minHeight: '36px' }}
                         >
-                          <Download size={11} /> {st.busy ? 'Unlocking…' : 'Claim stems'}
+                          <Download size={11} /> {st.busy ? 'Checking…' : st.asked ? 'Check again' : 'Claim stems'}
                         </button>
                       )}
                     </div>
+                    {st.asked && !st.error && <p className="text-xs text-white/80">You've asked for these. They'll download from here once they're made.</p>}
                     {st.error && (
                       <div className="flex items-center gap-2 text-[10px] font-mono text-[#ff3800]">
                         <AlertTriangle size={12} className="shrink-0" />
