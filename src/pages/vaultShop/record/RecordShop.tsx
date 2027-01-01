@@ -2,15 +2,15 @@
  * RecordShop.tsx: the shop, built around one record that is the player's own. Colour is what they own, a deeper
  * groove is a better run, and silence is what's left to get. Every pack lights up the songs it could add.
  */
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'wouter';
 import { Pause, Play as PlayIcon, Volume2 } from 'lucide-react';
 import Card from '../../../components/Card';
 import FoilPackFace from '../../../components/foil/FoilPackFace';
-import { Gen1WeeklySong } from '../../../components/Gen1WeeklySong';
+import { Gen1WeeklySong, useWeeklyLeads } from '../../../components/Gen1WeeklySong';
 import { useDailyRewards, sparksForStreakDay } from '../../../hooks/useDailyRewards';
 import { cardsLeft, gen0Stock, gen1Stock, packDay, toppersLeft, waxCardIds, type Minted } from '../../../lib/packStock';
-import { currentWeeklySong, getGen1CoverUrl, getGen1Day } from '../../../lib/gen1';
+import { currentWeeklySong, gen1Number, getGen1CoverUrl, getGen1Day } from '../../../lib/gen1';
 import { gen0Item, type Gen0Item } from '../../../lib/gen0Shop';
 import { MYTHICS, MYTHIC_ODDS } from '../../../lib/gen1Mythics';
 import { FOIL_PRIZES } from '../../../lib/waxFoils';
@@ -233,7 +233,9 @@ export default function RecordShop(p: RecordShopProps) {
   const grabs = [p.hasClaimed, p.freeTaken, !!streak && !streak.canClaim].filter(Boolean).length;
   const recent = useMemo(() => { const seen = new Set<number>(); return (plays ?? []).filter((x) => !seen.has(x.day) && seen.add(x.day)).slice(0, 6); }, [plays]);
   const flip = (g: 0 | 1) => { if (g !== gen) { setOpenPack(null); p.onGen(g); } };
-  const weekly = currentWeeklySong();
+  const weekly = gen === 1 && currentWeeklySong() ? <Gen1WeeklySong /> : null;
+  const weeklyLeads = useWeeklyLeads() && gen === 1;
+  const bSide = weeklyLeads && gen1Number(today)?.side === 'b';
 
   return (
     <div className="rec" data-gen={gen} data-player={track ? '' : undefined} ref={page}>
@@ -276,13 +278,15 @@ export default function RecordShop(p: RecordShopProps) {
           </div>
         </header>
 
+        {weeklyLeads && weekly}
+
         <section className="rec-today" aria-labelledby="today-h">
           <h2 id="today-h">{grabs === 3 ? 'All three grabbed' : 'Grab today’s three'}</h2>
           <p>{grabs === 3 ? 'Three more in ' : 'All free. They change in '}<Countdown /></p>
           <div className="rec-three">
             <article data-done={p.hasClaimed || undefined}>
               <div className="rec-grab is-card">{dailyCard ? <Card card={{ ...dailyCard, ...(gen1Out ? { rarity: 'uncommon' as Rarity } : {}), claimedCount: p.claimedCount }} interactive={false} showAudio={false} isDailyOrigin={false} onInfo={() => go(`/day/${dailyCard.day}`)} /> : <span className="rec-wait" />}</div>
-              <h3>The card</h3>
+              <h3>{bSide ? 'The B-side' : 'The card'}</h3>
               <p>{dailyCard ? `Today’s song, ${dailyCard.title}.` : 'Loading today’s song…'}{!gen1Out && ` ${p.claimedCount} of 100 claimed.`}</p>
               {p.hasClaimed ? <button type="button" className="rec-btn is-line" onClick={() => go(p.songId ? `/play/${p.songId}` : '/arcade')}>Play it</button>
                 : <button type="button" className="rec-btn" disabled={!dailyCard || busy} onClick={p.onClaim}>Claim card</button>}
@@ -302,7 +306,7 @@ export default function RecordShop(p: RecordShopProps) {
           </div>
         </section>
 
-        {gen === 1 && weekly && <Suspense fallback={null}><Gen1WeeklySong /></Suspense>}
+        {!weeklyLeads && weekly}
 
         <section className="rec-left" aria-labelledby="left-h">
           <h2 id="left-h">{missing.length ? `${n(missing.length)} still to get` : 'Every song is yours'}</h2>
