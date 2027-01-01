@@ -5,9 +5,9 @@ import { Link, useLocation } from 'wouter';
 import { Layers, Flame, Star, Zap, Monitor, Clock, Play, Gift, Shield, Sparkles, AlertTriangle, Image as ImageIcon, Terminal } from 'lucide-react';
 import Card from '../components/Card';
 import Gen0Shelf from '../components/Gen0Shelf';
-import { Gen1WeeklySong } from '../components/Gen1WeeklySong';
+import { Gen1WeeklySong, useWeeklyLeads } from '../components/Gen1WeeklySong';
 import GenShopLinks from '../components/GenShopLinks';
-import { isGen1Card } from '../lib/gen1';
+import { gen1Number, isGen1Card } from '../lib/gen1';
 import { useVaultStore, ownsDropForDay } from '../store/useVaultStore';
 import { useLoadingToast } from '../store/useLoadingToast';
 import { useAuthStore } from '../store/useAuthStore';
@@ -118,6 +118,8 @@ export default function LandingPage() {
   const user = useAuthStore(s => s.user);
   const today = getCurrentDay();        // newest day that's out
   const featured = getFeaturedDay();    // today's free card and song
+  const weeklyLeads = useWeeklyLeads(); // this week's new song goes first until it's claimed
+  const bSide = weeklyLeads && gen1Number(featured)?.side === 'b';
 
   const [isClaimingAnimation, setIsClaimingAnimation] = useState(false);
 
@@ -468,13 +470,16 @@ export default function LandingPage() {
         </motion.p>
       </section>
 
+      {/* ===== THIS WEEK'S NEW SONG, UNTIL IT'S CLAIMED ===== */}
+      {weeklyLeads && <section className="relative z-10 px-4 md:px-8 pt-2 pb-14"><Gen1WeeklySong /></section>}
+
       {/* ===== HERO ONBOARDING DASHBOARD ===== */}
       <section className="relative z-10 px-4 md:px-8 py-4 max-w-6xl mx-auto mb-12">
         <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] gap-12 items-center">
           
           {/* LEFT: Giant Floating 3D Card and Main Button */}
           <div className="flex flex-col items-center justify-center">
-            <SectionLabel label="Today's Drop" accent="var(--color-neon-gold)" />
+            <SectionLabel label={bSide ? 'The B-side' : "Today's Drop"} accent="var(--color-neon-gold)" />
             
             {dailyCard ? (
               <div
@@ -683,7 +688,7 @@ export default function LandingPage() {
       <div className="h-px mx-4 md:mx-8 bg-white/10" />
 
       {/* ===== GEN 1 ===== */}
-      <section className="px-4 md:px-8 pt-12 grid gap-5"><Gen1WeeklySong /><GenShopLinks /></section>
+      <section className="px-4 md:px-8 pt-12 grid gap-5">{!weeklyLeads && <Gen1WeeklySong />}<GenShopLinks /></section>
 
       <Gen0Shelf />
 
