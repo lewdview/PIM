@@ -40,7 +40,7 @@ $('send').onclick=()=>{if(sent!==null)return;sent=hour;$('send').disabled=true;$
 $('hour').oninput=e=>setHour(+e.target.value);
 const turn=on=>{$('hold').classList.toggle('turned',on);$('flip').textContent=on?'See the front':MYTHIC.dedicated?'Read the back':'See the back'};
 $('flip').onclick=()=>{turn(!$('hold').classList.contains('turned'));$('hold').scrollIntoView({block:'nearest',behavior:still?'auto':'smooth'})};
-MYTHIC.back($('back'),'For Jessica','My own version of the James Blunt song you showed me.','TimeZone Kisses, by TH3SCR1B3. gen1/wk1/day1.');
+MYTHIC.back($('back'),'For Jessica','','TimeZone Kisses, by TH3SCR1B3. gen1/wk1/day1.');
 turn(MYTHIC.openBack);$('fin').textContent=[MYTHIC.name,MYTHIC.number].filter(Boolean).join(' ');$('about').textContent=MYTHIC.dedicated?MYTHIC.earned||MYTHIC.about:MYTHIC.about;
 // ---- song: muffled like a phone line until a kiss lands
 let ac,src,lp,hp;
