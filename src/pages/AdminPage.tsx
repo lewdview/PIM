@@ -305,6 +305,9 @@ export default function AdminPage() {
   const [filteredEvents, setFilteredEvents] = useState<any[]>([]);
   const [summaryStats, setSummaryStats] = useState({
     totalUsers: 0,
+    members: 0,
+    guests: 0,
+    crawlers: 0,
     usersWithCards: 0,
     usersWithoutCards: 0,
     totalCards: 0,
@@ -424,6 +427,9 @@ export default function AdminPage() {
         if (!statsErr && statsData) {
           setSummaryStats({
             totalUsers: Number(statsData.total_users) || 0,
+            members: Number(statsData.members) || 0,
+            guests: Number(statsData.guests) || 0,
+            crawlers: Number(statsData.crawlers) || 0,
             usersWithCards: Number(statsData.users_with_cards) || 0,
             usersWithoutCards: Number(statsData.users_without_cards) || 0,
             totalCards: Number(statsData.total_cards) || 0,
@@ -445,6 +451,9 @@ export default function AdminPage() {
           if (edgeRes?.success && edgeRes.stats) {
             setSummaryStats({
               totalUsers: Number(edgeRes.stats.total_users) || 0,
+              members: Number(edgeRes.stats.members) || 0,
+              guests: Number(edgeRes.stats.guests) || 0,
+              crawlers: Number(edgeRes.stats.crawlers) || 0,
               usersWithCards: Number(edgeRes.stats.users_with_cards) || 0,
               usersWithoutCards: Number(edgeRes.stats.users_without_cards) || 0,
               totalCards: Number(edgeRes.stats.total_cards) || 0,
@@ -469,13 +478,20 @@ export default function AdminPage() {
       }
 
       // 4. Fetch users list with exact count (uncapped total count header)
-      const { data: users, count: exactUserCount, error: usersErr } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact' })
-        .order('created_at', { ascending: false })
-        .limit(1000);
-
-      if (usersErr) throw usersErr;
+      // People only, marked member or guest. Anyone but an admin account falls back to the plain list.
+      const { data: people } = await supabase.rpc('admin_accounts');
+      let users: any[] | null = Array.isArray(people) ? people : null;
+      let exactUserCount: number | null = null;
+      if (!users) {
+        const { data, count, error: usersErr } = await supabase
+          .from('profiles')
+          .select('*', { count: 'exact' })
+          .order('created_at', { ascending: false })
+          .limit(1000);
+        if (usersErr) throw usersErr;
+        users = data;
+        exactUserCount = count;
+      }
       setUsersList(users || []);
 
       // If neither RPC nor vault-engine succeeded, fallback to basic count
@@ -1984,7 +2000,9 @@ export default function AdminPage() {
               <div className="stat-readout" style={{ '--stat-color': '#00ffff' } as React.CSSProperties}>
                 <div className="stat-value">{summaryStats.totalUsers.toLocaleString()}</div>
                 <div className="stat-label">Total Users (Uncapped)</div>
-                <div style={{ fontSize: '9px', opacity: 0.5, fontFamily: 'monospace', marginTop: '4px' }}>100% Registered</div>
+                <div style={{ fontSize: '9px', opacity: 0.5, fontFamily: 'monospace', marginTop: '4px' }}>
+                  {summaryStats.members.toLocaleString()} members · {summaryStats.guests.toLocaleString()} guests · {summaryStats.crawlers.toLocaleString()} crawlers left out
+                </div>
               </div>
               <div className="stat-readout" style={{ '--stat-color': '#00d4aa' } as React.CSSProperties}>
                 <div className="stat-value">{summaryStats.usersWithCards.toLocaleString()}</div>
@@ -2128,7 +2146,9 @@ export default function AdminPage() {
                           const hasCards = cardOwnerIds.has(user.id);
                           return (
                             <tr key={user.id} style={{ background: selectedUser === user.id ? 'rgba(0,255,255,0.05)' : 'transparent' }}>
-                              <td style={{ fontWeight: 700 }} title={user.wallet_address || user.id}>{display}</td>
+                              <td style={{ fontWeight: 700 }} title={user.wallet_address || user.id}>
+                                {display}{user.kind === 'guest' && <span style={{ opacity: 0.5, fontWeight: 400 }}> (guest)</span>}
+                              </td>
                               <td style={{ textAlign: 'center' }}>
                                 {hasCards ? (
                                   <span style={{

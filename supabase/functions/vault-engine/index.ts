@@ -209,6 +209,62 @@ function cardSupplyCap(cardId: unknown, rarity: string, day: number, today: numb
 }
 
 /**
+ * Search and AI crawlers run the site like a browser and get signed in as guests. In December 2026 Meta's
+ * took 235 daily cards, every rare and legendary of day 364 among them. Same list as src/utils/crawler.ts.
+ */
+const CRAWLER = /(^|[^u])bot\b|crawler|spider|externalagent|webindexer|facebookexternalhit|headless/i;
+const isCrawler = (req: Request) => CRAWLER.test(req.headers.get('user-agent') ?? '');
+
+/**
+ * Three identical cards into one of the next tier. Everything that can say no is checked while the
+ * three are still in the collection; after that, any failure puts them back.
+ */
+async function fuseThree(svc: any, userId: string, cardIds: unknown, today: number): Promise<{ card: any; from: string }> {
+  if (!Array.isArray(cardIds) || new Set(cardIds).size !== 3) throw new Error('Must provide exactly 3 card IDs');
+  const { data: held, error: readErr } = await svc.from('vault_collections').select('*').in('id', cardIds).eq('owner_id', userId);
+  if (readErr || held?.length !== 3) throw new Error('Cards not found, not owned, or already consumed');
+  if (held.some((c: any) => c.source === 'shards')) throw new Error('Shard cards can’t be fused');
+  const { card_id, rarity } = held[0];
+  if (!held.every((c: any) => c.card_id === card_id && c.rarity === rarity)) throw new Error('All 3 cards must be identical (same day + rarity)');
+  const next = upgradeRarity(rarity as Rarity);
+  if (rarity === 'mythic' || next === rarity) throw new Error('This card is already at the top tier');
+
+  const key = supplyKey(card_id, next, today);
+  const run = cardSupplyCap(card_id, next, cardDay(card_id) || today, today);
+  const soldOut = () => new Error(`The ${next} version of this card is sold out: all ${run} copies are taken. Your 3 cards are safe.`);
+  const { data: row } = await svc.from('global_supply').select('supply').eq('card_id_rarity', key).maybeSingle();
+  if ((row?.supply ?? 0) >= run) throw soldOut();
+
+  // Delete-and-return, so the same three can't be spent twice at once.
+  const { data: taken, error: takeErr } = await svc.from('vault_collections').delete().in('id', cardIds).eq('owner_id', userId).select('*');
+  const putBack = async () => {
+    if (!taken?.length) return;
+    const { error } = await svc.from('vault_collections').insert(taken);
+    if (error) console.error(`[fuse] could not return cards to ${userId}: ${error.message}`, JSON.stringify(taken));
+  };
+  if (takeErr || taken?.length !== 3) {
+    await putBack();
+    throw new Error('Cards not found, not owned, or already consumed');
+  }
+  const { data: edition, error: supplyErr } = await svc.rpc('increment_supply', { p_card_id_rarity: key, p_max_supply: run });
+  if (supplyErr || !edition || edition === -1) {
+    await putBack();
+    throw edition === -1 ? soldOut() : new Error('Fusion didn’t go through. Your 3 cards are safe, try again.');
+  }
+  const { data: fused, error: insErr } = await svc.from('vault_collections').insert({
+    owner_id: userId, card_id, rarity: next, source: 'fusion',
+    is_echo: false, echo_generation: 0, echo_source_day: null,
+    edition, max_supply: run, claimed_at: new Date().toISOString(),
+  }).select('*').single();
+  if (insErr || !fused) {
+    await putBack();
+    console.error(`[fuse] insert failed: ${insErr?.message}`);
+    throw new Error('Fusion didn’t go through. Your 3 cards are safe, try again.');
+  }
+  return { card: fused, from: rarity };
+}
+
+/**
  * increment_supply returns -1 once an edition cap is reached (and null on RPC failure).
  * Never persist -1 as an edition number: clamp sold-out overflow to the cap instead.
  */
@@ -836,6 +892,7 @@ serve(async (req) => {
     const svc = createClient(Deno.env.get('SUPABASE_URL') || '', serviceKey);
 
     const isServiceRole = !!(serviceKey && token === serviceKey);
+    if (!isServiceRole && isCrawler(req)) throw new Error('Unauthorized: automated visitors can’t collect or claim');
 
     const supabaseClient = createClient(
       Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_ANON_KEY') || '',
@@ -1559,53 +1616,10 @@ serve(async (req) => {
       // DUPLICATE FUSION (3 identical → 1 upgraded)
       // ═══════════════════════════════════════════════════════════
       case 'duplicateFusion': {
-        const { cardIds } = payload;
-        if (!cardIds || cardIds.length !== 3) throw new Error('Must provide exactly 3 card IDs');
+        const { card: fusedCard, from } = await fuseThree(svc, user.id, payload?.cardIds, today);
+        await logTelemetry(svc, 'duplicate_fusion', user.id, { baseCardId: fusedCard.card_id, from, to: fusedCard.rarity });
 
-        // C3 FIX: Atomic delete-and-return to prevent double-spend race condition.
-        const { data: cards, error: fetchErr } = await svc
-          .from('vault_collections').delete().in('id', cardIds).eq('owner_id', user.id).select('*');
-        if (cards?.some((c: any) => c.source === 'shards')) {
-          await svc.from('vault_collections').insert(cards);
-          throw new Error('Shard cards can’t be fused');
-        }
-        if (fetchErr || !cards || cards.length !== 3) throw new Error('Cards not found, not owned, or already consumed');
-
-        // Verify all same card_id and rarity
-        const baseCardId = cards[0].card_id;
-        const baseRarity = cards[0].rarity;
-        if (!cards.every((c: any) => c.card_id === baseCardId && c.rarity === baseRarity)) {
-          // Cards already deleted but don't match — re-insert them to roll back
-          await svc.from('vault_collections').insert(cards);
-          throw new Error('All 3 cards must be identical (same day + rarity)');
-        }
-
-        // Create 1 upgraded card
-        const newRarity = upgradeRarity(baseRarity as Rarity);
-        const day = cardDay(baseCardId) || today;
-        const card_id_rarity = supplyKey(baseCardId, newRarity, today);
-        const fusionMaxSupply = cardSupplyCap(baseCardId, newRarity, day, today);
-        const { data: supplyData } = fusionMaxSupply > 0 ? await svc.rpc('increment_supply', { p_card_id_rarity: card_id_rarity, p_max_supply: fusionMaxSupply }) : { data: -1 };
-        if (supplyData === -1 || (isGen1Card(baseCardId) && !supplyData)) {
-          // Target tier is sold out for this day — give the 3 cards back rather than destroying them.
-          await svc.from('vault_collections').insert(cards);
-          throw new Error(`Fusion unavailable: ${newRarity} edition for this day is sold out`);
-        }
-
-        const fusedCard = {
-          owner_id: user.id, card_id: baseCardId, rarity: newRarity, source: 'fusion',
-          is_echo: false, echo_generation: 0, echo_source_day: null,
-          edition: supplyData || 1, max_supply: fusionMaxSupply,
-          claimed_at: new Date().toISOString()
-        };
-        const { data: insertedCard, error: insErr } = await svc.from('vault_collections')
-          .insert(fusedCard)
-          .select('*')
-          .single();
-        if (insErr) throw new Error(`Failed to insert fused card record: ${insErr.message}`);
-        await logTelemetry(svc, 'duplicate_fusion', user.id, { baseCardId, from: baseRarity, to: newRarity });
-
-        return new Response(JSON.stringify({ success: true, fusedCard: insertedCard || fusedCard }),
+        return new Response(JSON.stringify({ success: true, fusedCard }),
           { headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' } });
       }
 

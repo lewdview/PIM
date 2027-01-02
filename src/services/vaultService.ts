@@ -1196,8 +1196,9 @@ export async function targetedPull(day: number): Promise<OwnedCard | null> {
       body: { action: 'targetedPull', payload: { day } }
     });
     if (error || !data?.success) {
-      console.error('Targeted pull failed:', data?.error);
-      if (data?.error) alert(`Error: ${data.error}`);
+      const reason = await extractDetailedError(error) || data?.error;
+      console.error('Targeted pull failed:', reason);
+      alert(reason || 'That didn’t go through. Try again.');
       return null;
     }
     const pool = await fetchAllCards();
@@ -1222,7 +1223,7 @@ export async function upgradeRarity(cardOwnedId: string): Promise<{ success: boo
       body: { action: 'rarityUpgrade', payload: { cardOwnedId } }
     });
     if (error || !data?.success) {
-      if (data?.error) alert(`Error: ${data.error}`);
+      alert(await extractDetailedError(error) || data?.error || 'That didn’t go through. Try again.');
       return { success: false };
     }
     return { success: true, oldRarity: data.oldRarity, newRarity: data.newRarity };
@@ -1236,7 +1237,7 @@ export async function fuseDuplicates(cardIds: string[]): Promise<OwnedCard | nul
       body: { action: 'duplicateFusion', payload: { cardIds } }
     });
     if (error || !data?.success) {
-      if (data?.error) alert(`Error: ${data.error}`);
+      alert(await extractDetailedError(error) || data?.error || 'That didn’t go through. Try again.');
       return null;
     }
     const pool = await fetchAllCards();

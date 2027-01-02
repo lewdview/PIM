@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { getCandidateAudioUrls } from '../game/api';
+import { REWIND_TRACKS, startRewindClip } from '../game/audio';
 
 const LANE_FREQS = [392, 523.25, 659.25]; // G4 C5 E5: a bright triad for hit ticks
 
@@ -20,6 +21,8 @@ export class SongClock {
   private startAt = 0;
   private offsetSec = 0;
   private playing = false;
+  private rewindClips: AudioBuffer[] = [];
+  private nextClip = 0;
   onEnded: (() => void) | null = null;
 
   constructor() {
@@ -72,12 +75,25 @@ export class SongClock {
         }
         this.buffer = await this.ctx.decodeAudioData(bytes);
         onProgress?.(100);
+        void this.loadRewindClips();
         return;
       } catch (err) {
         lastErr = err;
       }
     }
     throw new Error(`Could not load the song audio (${String(lastErr)})`);
+  }
+
+  /** The flat game's rewind sounds. Three are enough for a run's three rewinds. */
+  private async loadRewindClips(): Promise<void> {
+    if (this.rewindClips.length) return;
+    const from = Math.floor(Math.random() * REWIND_TRACKS.length);
+    for (let i = 0; i < 3; i++) {
+      try {
+        const res = await fetch(`/audio/sfx/${REWIND_TRACKS[(from + i) % REWIND_TRACKS.length]}.wav`);
+        if (res.ok) this.rewindClips.push(await this.ctx.decodeAudioData(await res.arrayBuffer()));
+      } catch { /* the synth whine stands in */ }
+    }
   }
 
   /** Start the track `leadIn` seconds from now; song time is negative until then. */
@@ -103,8 +119,13 @@ export class SongClock {
   /** Song time in seconds, corrected for output latency and the player's offset. */
   now(): number {
     if (!this.playing && !this.source) return -1;
+    return this.ctx.currentTime - this.startAt - this.lag;
+  }
+
+  /** How far what's heard runs behind the buffer: output latency plus the player's offset. */
+  get lag(): number {
     const latency = (this.ctx as AudioContext & { outputLatency?: number }).outputLatency || this.ctx.baseLatency || 0;
-    return this.ctx.currentTime - this.startAt - latency - this.offsetSec;
+    return latency + this.offsetSec;
   }
 
   /** Jump the song to `songTime` and keep playing from there. */
@@ -135,8 +156,12 @@ export class SongClock {
     this.playing = true; // the clock keeps counting from startAt until seek()
   }
 
-  /** A tape spinning backwards: a falling whine over hiss. */
+  /** The rewind clips, or until one has loaded a tape spinning backwards: a falling whine over hiss. */
   rewindSound(seconds: number): void {
+    if (this.rewindClips.length) {
+      startRewindClip(this.ctx, this.rewindClips[this.nextClip++ % this.rewindClips.length], this.sfx, seconds, 0.8, 1);
+      return;
+    }
     const t0 = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();

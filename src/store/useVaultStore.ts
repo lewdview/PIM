@@ -1,3 +1,4 @@
+import { isCrawler } from '../utils/crawler';
 import { create } from 'zustand';
 import { submitGameplayRecord, type VaultCard, type OwnedCard } from '../services/vaultService';
 import { supabase } from '../services/supabaseClient';
@@ -482,6 +483,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   setDailyCard: (card) => set({ dailyCard: card }),
   setHasClaimed: (claimed) => set({ hasClaimed: claimed }),
   silentClaimDailyDrop: async (day: number) => {
+    if (isCrawler()) return null;
     const currentState = get();
 
     // 1. Strict check: If user already owns the card for this day in collection, do not re-claim

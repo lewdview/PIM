@@ -13,6 +13,7 @@ import { AdaptiveQuality, gfxAt, gfxRank } from './adaptiveQuality';
 import { audioManager, AudioManager, HEALING_LANE_FREQUENCIES } from "@/game/audio";
 import { useVaultStore, ownsCardForDay, getShardsForDay, SONG_SHARDS_NEEDED } from "@/store/useVaultStore";
 import { claimOnTheWay } from '@/store/useCardGrab';
+import { isCrawler, onceTouched } from '@/utils/crawler';
 import { useGlobalPlayer } from "@/store/useGlobalPlayer";
 import { haptics } from "../../utils/haptics";
 import { motion, AnimatePresence } from "framer-motion";
@@ -40,6 +41,7 @@ import JudgmentBadge, { getJudgmentBadgeSvgHtml, getJudgmentStreamItemHtml } fro
 import GameplayVisualizer from './GameplayVisualizer';
 import TutorialOverlay, { type TutorialStepType } from './TutorialOverlay';
 import PlayCoach from './PlayCoach';
+import { REWIND_ANIM, REWIND_BACK, comesBack, resumePoint } from './rewind';
 import { isFirstSong } from '@/lib/playCoach';
 import { loadLyricsForDay, drawTrackLyrics, drawLyricBackdrop, drawLyricTextHtml, type TimedLine, type LyricAvoidRect } from './trackLyrics';
 import { PoeticHtmlLayer, htmlInCanvasSupported, htmlLyricsWanted } from './poeticHtml';
@@ -548,7 +550,8 @@ function getMedal(pp: number, p: number, g: number, m: number) {
 
 // ── rewind sound (Sample based) ──────────────────────────
 function playRewindSound() {
-  audioManager.playSfx("rewind", 0.8);
+  audioManager.stopSfx("gmeover"); // still ringing when the player continues fast
+  audioManager.playRewind(REWIND_ANIM);
 }
 
 // ── interfaces ───────────────────────────────────────────────────
@@ -1458,6 +1461,8 @@ export default function Game() {
   // PERF: M9 — frame-synced rewind completion data (replaces setTimeout)
   const rewindCompletionRef = useRef<{
     rewindTo: number;
+    /** Note time until which a passing note can't count as a miss. */
+    graceUntil: number;
     audio: HTMLAudioElement | null;
     restoreLane: (lane: number) => void;
   } | null>(null);
@@ -2176,9 +2181,11 @@ export default function Game() {
     const nowWall = performance.now();
 
     if (audio.paused || !isAudioClockCalibratedRef.current) {
+      // play() clears `paused` before any sound comes out. Hold still until the song really
+      // moves, or the notes run ahead and then snap back.
+      isAudioClockCalibratedRef.current = !audio.paused && rawT > lastAudioCurrentTimeRef.current + 1e-4;
       lastAudioCurrentTimeRef.current = rawT;
       lastAudioWallTimeRef.current = nowWall;
-      isAudioClockCalibratedRef.current = !audio.paused;
       return rawT - audioOffsetRef.current / 1000;
     }
 
@@ -3390,7 +3397,7 @@ export default function Game() {
       audioManager.stopAllHoldTones();
       const audio = audioRef.current;
       if (audio) {
-        rewindToRef.current = Math.max(0, audio.currentTime - 2.5);
+        rewindToRef.current = Math.max(0, audio.currentTime - REWIND_BACK);
         audio.pause();
       }
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -3401,6 +3408,7 @@ export default function Game() {
         phaseRef.current = "continue";
         setPhase("continue");
         audioManager.playSfx("gmeover", 0.7);
+        void audioManager.loadSfx("rewind"); // no-op once loaded; a failed download gets another go
         laneRestoreTimers.current.forEach(clearTimeout);
         if (continueTimeoutRef.current) {
           clearTimeout(continueTimeoutRef.current);
@@ -3442,17 +3450,26 @@ export default function Game() {
     }
 
     const audio = audioRef.current;
-    const rewindTo = rewindToRef.current;
-    const fromT = audio?.currentTime ?? (rewindTo + 2.5);
+    const offset = audioOffsetRef.current / 1000;
+    const failAt = audio?.currentTime ?? (rewindToRef.current + REWIND_BACK);
+    const failT = failAt - offset;
+    const missedTimes = notesRef.current.filter((ns) => ns.missed).map((ns) => ns.note.time);
+    const rewindTo = Math.max(0, resumePoint(failT, missedTimes) + offset);
+    rewindToRef.current = rewindTo;
 
-    // Pre-seek audio element immediately so it is ready by the end of the 1.2s rewind animation
+    // Pre-seek audio element immediately so it is ready by the end of the rewind animation
     if (audio) {
       audio.currentTime = rewindTo;
     }
 
-    // Arm 1-second grace window after rewind so incoming/close notes don't immediately trigger misses
-    rewindGraceUntilWallRef.current = performance.now() + 1200 + 1000;
-    rewindGraceUntilSongTimeRef.current = rewindTo + 1.0;
+    // The misses faded the lanes out. Bring them back now, while the song is silent,
+    // so it returns at full level instead of fading in over the first notes.
+    [0, 1, 2].forEach(restoreLane);
+
+    // Arm the grace window after rewind so incoming/close notes don't immediately trigger misses
+    const graceUntil = failT - REWIND_BACK + 1.0;
+    rewindGraceUntilWallRef.current = performance.now() + REWIND_ANIM * 1000 + 1000;
+    rewindGraceUntilSongTimeRef.current = graceUntil;
 
     // Reset input states immediately so rewinding highway doesn't have ghost touches/keys
     laneRef.current.forEach((l) => {
@@ -3470,10 +3487,10 @@ export default function Game() {
     notesRef.current.forEach((ns) => {
       const holdDur = ns.note.holdDuration || (ns.note.type === "hold" || ns.note.type === "hold-swipe" ? 0.5 : 0);
       const holdEnd = ns.note.time + holdDur;
-      const inRewindWindow = (ns.note.time >= rewindTo - 0.5 && ns.note.time <= fromT + 0.5) ||
-                             (holdEnd >= rewindTo - 0.5 && ns.note.time <= fromT + 0.5);
+      const windowStart = failT - REWIND_BACK - 0.5;
+      const inRewindWindow = (ns.note.time >= windowStart || holdEnd >= windowStart) && ns.note.time <= failT + 0.5;
       if (inRewindWindow) {
-        if (ns.missed) {
+        if (ns.missed && comesBack(ns.note.time, failT)) {
           ns.missed = false;
           unresolvedNotesCountRef.current++;
           gsRef.current.misses = Math.max(0, gsRef.current.misses - 1);
@@ -3490,8 +3507,14 @@ export default function Game() {
       }
     });
 
-    // Arm the backwards animation — draw loop reads this to compute fake time
-    rewindAnimRef.current = { wallStart: performance.now(), fromT, toT: rewindTo };
+    // A stage banner still on its way out would sit on top of the rewind
+    if (stingerTimeout1Ref.current) clearTimeout(stingerTimeout1Ref.current);
+    if (stingerTimeout2Ref.current) clearTimeout(stingerTimeout2Ref.current);
+    setStageStingerNumber(null);
+
+    // Arm the backwards animation — draw loop reads this to compute fake time.
+    // Both ends are note times, so the highway stops exactly where the clock picks up.
+    rewindAnimRef.current = { wallStart: performance.now(), fromT: failT, toT: rewindTo - offset };
 
     // Reset miss counter immediately (pips clear visually)
     missCountRef.current = 0;
@@ -3506,10 +3529,11 @@ export default function Game() {
     rafRef.current = requestAnimationFrame(() => drawRef.current?.());
 
     // PERF: Rewind completion is now driven by the draw loop instead of setTimeout (M9).
-    // The draw loop checks rewindAnimRef.wallStart + 1200ms and calls completeRewind.
-    // This eliminates race conditions from backgrounding, pausing, or unmounting during the 1.2s window.
+    // The draw loop checks rewindAnimRef.wallStart + REWIND_ANIM and calls completeRewind.
+    // This eliminates race conditions from backgrounding, pausing, or unmounting during the window.
     rewindCompletionRef.current = {
       rewindTo,
+      graceUntil,
       audio,
       restoreLane,
     };
@@ -3580,7 +3604,8 @@ export default function Game() {
 
     const audio = audioRef.current;
     const currentT = audio?.currentTime ?? getT();
-    const rewindTo = Math.max(0, currentT - 2.5);
+    const rewindTo = Math.max(0, currentT - REWIND_BACK);
+    const offset = audioOffsetRef.current / 1000;
     rewindToRef.current = rewindTo;
     const fromT = currentT;
 
@@ -3588,7 +3613,7 @@ export default function Game() {
       audio.currentTime = rewindTo;
     }
 
-    rewindGraceUntilWallRef.current = performance.now() + 1200 + 1000;
+    rewindGraceUntilWallRef.current = performance.now() + REWIND_ANIM * 1000 + 1000;
     rewindGraceUntilSongTimeRef.current = rewindTo + 1.0;
 
     laneRef.current.forEach((l) => {
@@ -3625,7 +3650,7 @@ export default function Game() {
     const currentStep = TUTORIAL_STEPS[tutStepIndexRef.current];
     scheduleNotesForStep(currentStep, rewindTo + 2.0);
 
-    rewindAnimRef.current = { wallStart: performance.now(), fromT, toT: rewindTo };
+    rewindAnimRef.current = { wallStart: performance.now(), fromT: fromT - offset, toT: rewindTo - offset };
     missCountRef.current = 0;
     lastMissTimeRef.current = 0;
     setMissCount(0);
@@ -3639,6 +3664,7 @@ export default function Game() {
 
     rewindCompletionRef.current = {
       rewindTo,
+      graceUntil: rewindTo + 1.0,
       audio,
       restoreLane,
     };
@@ -3856,12 +3882,14 @@ export default function Game() {
     if (isRewinding && rewindAnimRef.current) {
       const { wallStart, fromT, toT } = rewindAnimRef.current;
       const elapsed = (performance.now() - wallStart) / 1000;
-      const p = Math.min(1, elapsed / 1.2);
+      const p = Math.min(1, elapsed / REWIND_ANIM);
       const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
       t = fromT - (fromT - toT) * eased;
 
       // PERF: M9 — Complete rewind in the draw loop instead of setTimeout
-      if (p >= 1 && rewindCompletionRef.current) {
+      // (and not before the song has landed on the rewind point, unless that takes forever)
+      const landing = !!rewindCompletionRef.current?.audio?.seeking && elapsed < 4;
+      if (p >= 1 && !landing && rewindCompletionRef.current) {
         const rc = rewindCompletionRef.current;
         rewindCompletionRef.current = null;
 
@@ -3894,8 +3922,9 @@ export default function Game() {
         noteWindowStartRef.current = 0;
         // Arm 1-second post-rewind grace window from the exact moment playback resumes
         rewindGraceUntilWallRef.current = performance.now() + 1000;
-        rewindGraceUntilSongTimeRef.current = rc.rewindTo + 1.0;
-        if (rc.audio) {
+        rewindGraceUntilSongTimeRef.current = rc.graceUntil;
+        // Already there from the pre-seek. Seeking again would empty the buffer and start the song late.
+        if (rc.audio && Math.abs(rc.audio.currentTime - rc.rewindTo) > 0.02) {
           rc.audio.currentTime = rc.rewindTo;
         }
         if (activeTutorial && isTutorialRewindingLessonRef.current) {
@@ -4094,7 +4123,8 @@ export default function Game() {
         oracle: true,
       });
     }
-      if (calculatedStage !== lastDetectedStageRef.current) {
+      // Only going up: a rewind across a stage line shouldn't announce it, or swing the camera, a second time.
+      if (calculatedStage > lastDetectedStageRef.current) {
         const prevStage = lastDetectedStageRef.current;
         lastDetectedStageRef.current = calculatedStage;
         setCurrentStage(calculatedStage);
@@ -9077,9 +9107,16 @@ export default function Game() {
           let isOwned = ownsCardForDay(collection, song.day);
           // Today's card is free, so take it and play instead of stopping to ask.
           if (!isOwned && song.day === getFeaturedDay()) {
-            const card = await claimOnTheWay(song.day).catch(() => null);
-            if (cancelled) return;
-            isOwned = !!card || ownsCardForDay(useVaultStore.getState().collection, song.day);
+            const player = useAuthStore.getState().user;
+            if ((!player || player.is_anonymous) && !isCrawler() && !navigator.userActivation?.hasBeenActive) {
+              // A guest straight off a link: let them in, and hand over the card at their first tap.
+              onceTouched(() => void useVaultStore.getState().silentClaimDailyDrop(song.day).catch(() => {}));
+              isOwned = true;
+            } else {
+              const card = await claimOnTheWay(song.day).catch(() => null);
+              if (cancelled) return;
+              isOwned = !!card || ownsCardForDay(useVaultStore.getState().collection, song.day);
+            }
           }
           console.log("[GamePlay Init] Ownership gate:", isOwned ? "OWNED" : "LOCKED", "for song day:", song.day, "date:", song.date);
           if (!isOwned) {
@@ -13022,7 +13059,7 @@ export default function Game() {
                     letterSpacing: "0.2em",
                   }}
                 >
-                  BACKING UP 2.5 SECONDS
+                  BACKING UP {(rewindAnimRef.current ? rewindAnimRef.current.fromT - rewindAnimRef.current.toT : REWIND_BACK).toFixed(1)} SECONDS
                 </div>
               </div>
             </div>
