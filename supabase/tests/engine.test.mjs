@@ -12,7 +12,7 @@ source = source
   .replace(/^import \{ serve \} from "https:[^\n]+;/m, 'const serve = () => {};')
   .replace(/^import \{ createClient \} from "https:[^\n]+;/m, 'const createClient = () => { throw new Error("Unexpected network client"); };')
   .replace(/^import Stripe from "https:[^\n]+;/m, 'class Stripe {}');
-source += '\nexport { generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, isReleased, getRarityRoll, dailyCardId, supplyKey, newestDayFor, ON_SALE, STRIPE_PACK_CONFIG };';
+source += '\nexport { fuseThree, generateCards, mintReceipt, settleStripe, getDayIndex, getCurrentDay, calendarDay, dailyClaimIndex, rollClawPrize, cardDay, echoFitsPack, isReleased, getRarityRoll, dailyCardId, supplyKey, newestDayFor, ON_SALE, STRIPE_PACK_CONFIG };';
 const { code } = await transformWithEsbuild(source, 'engine.ts', { format: 'esm', target: 'node22' });
 const temp = new URL(`.engine-test-${crypto.randomUUID()}.mjs`, root);
 globalThis.Deno = { env: { get: () => undefined } };
@@ -469,4 +469,73 @@ test('the weekly reward is one Gen 1 card', async (t) => {
   assert.equal(cards.length, 1);
   assert.match(cards[0].card_id, /^genone-/);
   assert.notEqual(cards[0].rarity, 'mythic');
+});
+
+// ── Fusing three copies ──
+/** Just enough of a table store to follow cards in and out of a collection. */
+function fuseDb({ cards, supply = {}, insertFails = false, lostOnDelete = 0 }) {
+  const state = { cards: [...cards], supply: { ...supply } };
+  const svc = {
+    state,
+    from(table) {
+      let op = 'select', rows, key; const ids = [];
+      const run = () => {
+        if (table === 'global_supply') return { data: key in state.supply ? { supply: state.supply[key] } : null };
+        if (op === 'insert') {
+          const list = [].concat(rows);
+          if (insertFails && list[0].source === 'fusion') return { data: null, error: { message: 'boom' } };
+          state.cards.push(...list);
+          return { data: Array.isArray(rows) ? list : { id: 'fused', ...rows } };
+        }
+        const hit = state.cards.filter((c) => ids.includes(c.id)).slice(op === 'delete' ? lostOnDelete : 0);
+        if (op === 'delete') state.cards = state.cards.filter((c) => !hit.includes(c));
+        return { data: hit };
+      };
+      const q = {
+        select: () => q, delete: () => { op = 'delete'; return q; }, insert: (r) => { op = 'insert'; rows = r; return q; },
+        in: (_, v) => { ids.push(...v); return q; }, eq: (c, v) => { if (c === 'card_id_rarity') key = v; return q; },
+        single: async () => run(), maybeSingle: async () => run(), then: (ok) => ok(run()),
+      };
+      return q;
+    },
+    async rpc(_, { p_card_id_rarity: k, p_max_supply: max }) {
+      if ((state.supply[k] ?? 0) >= max) return { data: -1 };
+      return { data: (state.supply[k] = (state.supply[k] ?? 0) + 1) };
+    },
+  };
+  return svc;
+}
+const three = (over = {}) => ['a', 'b', 'c'].map((id) => ({ id, card_id: 'card-364', rarity: 'common', source: 'pack_foil', ...over }));
+const ids = ['a', 'b', 'c'];
+
+test('fusing three commons spends them and makes one uncommon', async () => {
+  const svc = fuseDb({ cards: three() });
+  const { card: made, from } = await engine.fuseThree(svc, 'u', ids, 365);
+  assert.equal(from, 'common');
+  assert.deepEqual([made.rarity, made.edition, made.max_supply], ['uncommon', 1, 100]);
+  assert.equal(svc.state.cards.length, 1);
+});
+
+test('a sold-out tier says so and never touches the three cards', async () => {
+  const svc = fuseDb({ cards: three(), supply: { '364-uncommon': 100 } });
+  await assert.rejects(engine.fuseThree(svc, 'u', ids, 365), /uncommon version of this card is sold out: all 100/);
+  assert.deepEqual(svc.state.cards, three());
+});
+
+test('a fusion that fails part way gives every card back', async () => {
+  for (const fault of [{ insertFails: true }, { lostOnDelete: 1 }]) {
+    const svc = fuseDb({ cards: three(), ...fault });
+    await assert.rejects(engine.fuseThree(svc, 'u', ids, 365));
+    assert.deepEqual(svc.state.cards.map((c) => c.id).sort(), ids);
+  }
+});
+
+test('shard cards, mixed cards, repeats and top-tier cards are refused', async () => {
+  const mixed = three(); mixed[2].rarity = 'rare';
+  for (const cards of [three({ source: 'shards' }), mixed, three({ rarity: 'legendary' })]) {
+    const svc = fuseDb({ cards });
+    await assert.rejects(engine.fuseThree(svc, 'u', ids, 365));
+    assert.equal(svc.state.cards.length, 3);
+  }
+  await assert.rejects(engine.fuseThree(fuseDb({ cards: three() }), 'u', ['a', 'a', 'a'], 365), /exactly 3/);
 });

@@ -69,12 +69,38 @@ export type SfxName =
   | 'upgrade'
   | 'miss';
 
-const REWIND_TRACKS = [
+export const REWIND_TRACKS = [
   'rewind1', 'rewind2', 'rewind3', 'rewind4',
   'rewind5', 'rewind6', 'rewind7', 'rewind8'
 ];
 
 let nextRewindIdx = Math.floor(Math.random() * REWIND_TRACKS.length);
+
+/** Play one rewind clip: from where it starts sounding, levelled to a common peak (they're recorded
+ *  6 dB apart and far under the songs), and faded out over `tail` seconds as the song comes back. */
+export function startRewindClip(ctx: AudioContext, buffer: AudioBuffer, out: AudioNode, seconds: number, tail: number, volume: number): void {
+  const data = buffer.getChannelData(0);
+  let onset = 0;
+  while (onset < data.length && Math.abs(data[onset]) < 0.02) onset++;
+  if (onset === data.length) onset = 0;
+  const end = Math.min(data.length, onset + Math.round((seconds + tail) * buffer.sampleRate));
+  let peak = 0;
+  for (let i = onset; i < end; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const level = volume * Math.min(2.5, 0.95 / Math.max(peak, 0.01));
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const gain = ctx.createGain();
+  const t0 = ctx.currentTime;
+  gain.gain.setValueAtTime(level, t0);
+  gain.gain.setValueAtTime(level, t0 + seconds);
+  gain.gain.linearRampToValueAtTime(0.0001, t0 + seconds + tail);
+  source.connect(gain);
+  gain.connect(out);
+  source.onended = () => { source.disconnect(); gain.disconnect(); };
+  source.start(t0, onset / buffer.sampleRate);
+  source.stop(t0 + seconds + tail + 0.05);
+}
 
 // ── Canonical filename map ─────────────────────────────────────────────────
 // Maps logical SFX names to actual filenames on disk (no .wav extension).
@@ -182,7 +208,6 @@ const PRELOAD_LIST: SfxName[] = [
   'bronze_get',
   'bronxe_get',
   'platinum_get',
-  'results2',
 ];
 
 export class AudioManager {
@@ -284,6 +309,8 @@ export class AudioManager {
     this.preloaded = true;
     await this.init();
     await Promise.allSettled(PRELOAD_LIST.map((n) => this.loadSfx(n)));
+    // 31 MB, and only the results screen plays it. Alongside the rest it held up the gameplay sounds.
+    await this.loadSfx('results2');
   }
 
   // ── playback ───────────────────────────────────────────────────
@@ -321,7 +348,7 @@ export class AudioManager {
     source.start(0);
 
     // Track sounds that need to be manually stopped via stopSfx
-    if (name === "gameover_countdown" || name === "song_completion") {
+    if (name === "gameover_countdown" || name === "song_completion" || name === "gmeover") {
       if (!this.activeSources.has(name)) {
         this.activeSources.set(name, []);
       }
@@ -347,6 +374,32 @@ export class AudioManager {
         try { gain.disconnect(); } catch {}
       };
     }
+  }
+
+  /**
+   * The tape rewind, for `seconds` at full level. Takes whichever clip is ready; if none
+   * is yet, plays the first to arrive for whatever is left of the rewind.
+   */
+  playRewind(seconds: number, tail = 0.8): void {
+    if (!this.ctx || !this.masterGain) return;
+    if (localStorage.getItem("opt_sfxEnabled") === "false") return;
+    const ctx = this.ctx, out = this.masterGain;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const setting = parseFloat(localStorage.getItem("opt_sfxVolume") ?? "0.8");
+    const volume = Number.isFinite(setting) ? Math.max(0, Math.min(1, setting)) : 0.8;
+    const asked = performance.now();
+    let started = false;
+    const start = (track: string) => {
+      const buffer = this.bufferCache.get(track);
+      const left = seconds - (performance.now() - asked) / 1000;
+      if (started || !buffer || left < 0.25) return;
+      started = true;
+      startRewindClip(ctx, buffer, out, left, tail, volume);
+    };
+    const order = REWIND_TRACKS.map((_, i) => REWIND_TRACKS[(nextRewindIdx + i) % REWIND_TRACKS.length]);
+    nextRewindIdx++;
+    order.forEach(start);
+    if (!started) order.forEach((track) => void this._loadSingleSfx(track).then(() => start(track)));
   }
 
   /** Stop all active playing nodes of a specific SFX name. */

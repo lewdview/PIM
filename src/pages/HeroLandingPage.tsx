@@ -14,6 +14,7 @@
  * Routes: /hero, /hero/day-:dayParam, /hero/:dayParam
  */
 
+import { onceTouched } from '../utils/crawler';
 import { useEffect, useState, useRef, useMemo, Fragment, useCallback } from 'react';
 import { motion, useInView, AnimatePresence } from 'framer-motion';
 import { Link, useLocation, useParams, useSearch } from 'wouter';
@@ -456,10 +457,11 @@ export default function HeroLandingPage() {
   const [countdown, setCountdown] = useState(getTimeUntilNextDay());
   const [museumVideoUrl, setMuseumVideoUrl] = useState<string | null>(null);
 
-  // Silent Daily Card Claim for Guest / Unauthenticated users accessing today's release
+  // Silent Daily Card Claim for Guest / Unauthenticated users accessing today's release,
+  // once they touch the page: loading it isn't enough, crawlers do that.
   useEffect(() => {
     if (!activeDay) return;
-    silentClaimDailyDrop(activeDay).catch(() => {});
+    onceTouched(() => void silentClaimDailyDrop(activeDay).catch(() => {}));
   }, [activeDay, silentClaimDailyDrop]);
 
   // Command Palette State

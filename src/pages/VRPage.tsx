@@ -474,7 +474,7 @@ function VRGame({ songId }: { songId: string }) {
     const back = st.phase === 'playing' ? signal.rewindTime(nowMs / 1000) : null;
     if (back === null && signal.rewinding && st.phase === 'playing') {
       const to = signal.finishRewind();
-      void clock.seek(to);
+      void clock.seek(to + clock.lag); // so the clock reads `to`, where the world stopped
     } else if (back !== null) rewinding = true;
     const playing = st.phase === 'playing' && !rewinding;
     const t = rewinding ? back! : st.phase === 'playing' || st.phase === 'results' ? clock.now() : -LEAD_IN;

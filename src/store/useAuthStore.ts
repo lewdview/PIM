@@ -1,3 +1,4 @@
+import { isCrawler } from '../utils/crawler';
 import { create } from 'zustand';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase, SUPABASE_ANON_KEY } from '../services/supabaseClient';
@@ -444,7 +445,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } else {
       // 3. No session found: perform direct anonymous sign-in for seamless gameplay
       const path = window.location.pathname;
-      const isPublicPath = path === '/pitch-deck' || path === '/vault/legal';
+      const isPublicPath = path === '/pitch-deck' || path === '/vault/legal' || isCrawler();
       
       if (!isPublicPath) {
         console.log('[Auth] Attempting direct anonymous sign in...');
